@@ -4,15 +4,41 @@ HyprConfig has two maintainers. Each owns some areas and **reviews the other's P
 Owning an area means: you decide how it works, you review every change to it, and you keep
 its docs up to date. It does not mean nobody else may touch it — it means they ask first.
 
+Each maintainer owns one side of the code in every phase, so the workload stays even as the
+project grows.
+
 | Area | Paths | Owner | Reviewer |
 |------|-------|-------|----------|
 | Core (detection, validation, writers, backups, IPC) | `src/core/` | @nullzeiger507 | @Cmos1155 |
 | Hyprland module + Lua writer | `src/modules/hyprland/`, `schemas/hyprland/` | @nullzeiger507 | @Cmos1155 |
-| System analysis and installation (Phase 2+) | `data/`, `docs/system-analysis.md`, privileged helper | @nullzeiger507 | @Cmos1155 |
-| UI | `qml/` | @Cmos1155 | @nullzeiger507 |
+| Developer tools (schema generator) | `tools/` | @nullzeiger507 | @Cmos1155 |
+| Setup session + privileged helper (Phase 2–3) | `src/setup/`, `src/helper/` | @nullzeiger507 | @Cmos1155 |
+| UI, including the welcome screen | `qml/` | @Cmos1155 | @nullzeiger507 |
 | Caelestia module + schemas | `src/modules/caelestia/`, `schemas/caelestia/` | @Cmos1155 | @nullzeiger507 |
-| Developer tools (schema generator) | `tools/` | @Cmos1155 | @nullzeiger507 |
+| System analysis + install flow (Phase 2–3) | `src/analysis/`, `data/`, `docs/system-analysis.md` | @Cmos1155 | @nullzeiger507 |
+| Testing and test lab | `tests/`, `docs/testing.md` | @Cmos1155 | @nullzeiger507 |
 | Shared: rules, roadmap, build, CI, releases | `CLAUDE.md`, `ROADMAP.md`, `CMakeLists.txt`, `.github/` | both | both must approve |
+
+## Who does what, per phase
+
+| Phase | @nullzeiger507 | @Cmos1155 |
+|-------|----------------|-----------|
+| 1 — Configurator | Core, Hyprland module, Lua writer, schema generator | UI, Caelestia module and schemas, tests |
+| 2 — Welcome + setup session | Setup session config, emergency keybinds, apply-and-reload | Welcome screen, system analysis, coexistence tests |
+| 3 — Bare Arch install | Privileged helper, `hyprconfig init` | Install flow, roles data, fresh-install tests |
+
+## Testing
+
+@Cmos1155 runs the test lab, including spare laptops that can be wiped freely. Typical runs:
+
+- Fresh `archinstall` → `hyprconfig init` → setup session (Phase 3).
+- Hyprland installed next to KDE and GNOME, checking nothing changes in the other desktops
+  (Phase 2).
+- Multi-monitor setups and CachyOS.
+- NVIDIA and AMD/Intel GPUs when available.
+
+Any change to installation, the privileged helper or the setup session must be tested on a
+real machine before it is merged. Write down what was tested in the PR.
 
 ## Contracts between areas
 
@@ -21,16 +47,11 @@ written against it, and changed only by a PR both maintainers approve:
 
 - `docs/contracts/schema-format.md` — the schema format (core ↔ UI ↔ modules).
 - `docs/contracts/ui-bridge.md` — what the C++ core exposes to QML (core ↔ UI).
+- `docs/contracts/analysis-helper.md` — what the analysis asks the privileged helper to do
+  (analysis ↔ helper, Phase 3).
 
 If you need something from the other side that the contract does not offer, open an issue
 for the owner instead of working around it.
-
-## Test machines
-
-Test changes on real setups before approving, especially for Phase 2+:
-
-- Multi-desktop coexistence (Hyprland next to KDE and GNOME): @nullzeiger507.
-- Multi-monitor and CachyOS: @Cmos1155.
 
 ## Changing this file
 

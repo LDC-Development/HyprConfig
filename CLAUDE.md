@@ -23,6 +23,10 @@ qml/            UI. Builds itself from schemas. No file I/O, no business logic h
 src/core/       Detection, schema loading, validation, writers, backups, hyprctl IPC.
 src/modules/    One folder per target: hyprland/, caelestia/, ... Each module reads and
                 writes its own config files through the core.
+src/analysis/   System analysis and install flow (Phase 2+).
+src/setup/      Setup session config and first-run logic (Phase 2+).
+src/helper/     Privileged helper, run via polkit (Phase 3). Security-critical.
+tests/          Automated tests.
 schemas/        Data files that describe every option (type, default, limits, docs).
                 One folder per target, one file per supported version range.
 data/           Other data files, e.g. roles.json for the system analysis (Phase 2+).
