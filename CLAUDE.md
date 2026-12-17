@@ -2,6 +2,8 @@
 
 HyprConfig is a graphical configurator for Hyprland (Lua config, 0.56.2+) and its
 desktop shells. The first supported shell is Caelestia; more shells come later as modules.
+Later phases add a graphical setup flow that installs Hyprland, from an existing desktop or
+a bare Arch install. See `ROADMAP.md` for the phases and `docs/` for designs.
 
 Read this whole file before changing anything. These rules apply to every contributor
 and every Claude Code session.
@@ -23,6 +25,8 @@ src/modules/    One folder per target: hyprland/, caelestia/, ... Each module re
                 writes its own config files through the core.
 schemas/        Data files that describe every option (type, default, limits, docs).
                 One folder per target, one file per supported version range.
+data/           Other data files, e.g. roles.json for the system analysis (Phase 2+).
+docs/           Design documents. Read the relevant one before working on a feature.
 tools/          Python developer scripts. Not shipped.
 ```
 
@@ -58,9 +62,38 @@ never become code on a user's machine.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
    argument list, never through a shell string.
+6. **Privileged helper (Phase 3):** package installation from the GUI goes through a small,
+   separate helper started via polkit. It accepts only a fixed set of operations (install
+   packages from an allowed list, enable a login manager). It never runs arbitrary commands
+   or text coming from the UI, schemas or data files. Only this step runs as root.
+7. AUR packages are built as the normal user, never as root.
 
-When reviewing a PR, explicitly check for: code or commands hidden in schemas, changes to
-the Lua writer or escaping, new process launches, and changes to build or CI scripts.
+When reviewing a PR, explicitly check for: code or commands hidden in schemas or data files,
+changes to the Lua writer or escaping, new process launches, changes to the privileged
+helper, and changes to build or CI scripts.
+
+## System analysis and installation rules (Phase 2+)
+
+Full design: `docs/system-analysis.md`. Non-negotiable:
+
+- Detect the real state of the system. Never assume how it was installed.
+- The analysis is read-only and runs without `sudo`.
+- Nothing is installed, enabled or removed unless it is shown to the user and confirmed.
+- Never remove packages or disable services that already existed.
+- Always `--needed`, always simulate the transaction first, stop on any conflict.
+- Use libalpm for package queries instead of parsing pacman output.
+- Roles (audio, network, login screen, GPU, polkit agent, …) accept several providers.
+  Reuse an active provider; never add a second one for the same role.
+
+## Session and coexistence rules (Phase 2+)
+
+- Everything Hyprland-related lives inside the Hyprland session: env vars, theme settings,
+  polkit agent, notifications, bar. Never write global files such as `/etc/environment`.
+- Never touch the configuration of other desktops (KDE, GNOME, …).
+- Keep the user's existing login manager; Hyprland is just another session.
+- Never overwrite an existing Hyprland config. A fresh setup only happens when none exists.
+- The setup session config must always keep emergency keybinds (terminal, exit Hyprland,
+  help) and must restart HyprConfig if it crashes.
 
 ## C++ rules
 
