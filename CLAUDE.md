@@ -149,6 +149,13 @@ Code sessions) change this repository while you work. Areas, owners and contract
 
 **Branches:** `<github-user>/<short-topic>`, e.g. `cmos1155/caelestia-bar-schema`.
 
+**Labels:** every issue and PR gets one `area: …` label (matching `docs/team.md`) and, when
+relevant, `phase 1|2|3`, `security`, `contract` or `schema`.
+
+**Style and checks:** format C++ with the repo's `.clang-format`, keep `.clang-tidy` clean,
+follow `.editorconfig`. CI (`.github/workflows/build.yml`) builds on Arch Linux with
+warnings as errors and runs tests; a PR must be green before merging.
+
 **Before opening a PR:** rebase on the latest `main`, build with no warnings, fill in the PR
 template, and name the area. CODEOWNERS requests the right reviewer automatically.
 
