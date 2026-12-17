@@ -11,6 +11,8 @@ option(HYPRCONFIG_SANITIZE "Build with address and undefined-behaviour sanitizer
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick)
 qt_standard_project_setup()
 
+enable_testing()
+
 qt_add_executable(hyprconfig
     src/main.cpp
 )
