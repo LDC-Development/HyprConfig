@@ -1,0 +1,9 @@
+qt_add_library(hyprconfig_core STATIC
+    luaescape.cpp
+    luaescape.h
+)
+
+# Headers are included as "core/<file>.h".
+target_include_directories(hyprconfig_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(hyprconfig_core PUBLIC Qt6::Core)
+hyprconfig_set_compile_options(hyprconfig_core)

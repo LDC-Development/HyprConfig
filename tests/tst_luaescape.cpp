@@ -1,0 +1,425 @@
+// Tests for hyprconfig::core::luaStringLiteral, the single Lua string escaping function.
+//
+// Three layers:
+// 1. Exact output for known inputs, including attack strings.
+// 2. For every input (known, attack and random bytes), the literal is read back by a small
+//    decoder that follows Lua's lexer rules. It must end exactly at its last character and give
+//    back the same bytes. This needs no Lua installed.
+// 3. When a Lua interpreter is available (HYPRCONFIG_TEST_LUA), real Lua reads every literal and
+//    must give back the same bytes. Skipped when no interpreter is configured.
+
+#include "core/luaescape.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <QByteArray>
+#include <QList>
+#include <QProcess>
+#include <QString>
+#include <QTemporaryFile>
+#include <QTest>
+#include <random>
+#include <string_view>
+
+using hyprconfig::core::luaStringLiteral;
+using namespace std::string_view_literals;
+
+namespace {
+
+struct KnownCase
+{
+    const char *name;
+    std::string_view input;
+    std::string_view expected;
+};
+
+// Like Lua's \ddd, a C++ octal escape stops after three digits: "\0001" is a NUL byte then '1'.
+constexpr std::array knownCases{
+    KnownCase{.name = "empty", .input = ""sv, .expected = R"("")"sv},
+    KnownCase{.name = "plain text", .input = "hello world"sv, .expected = R"("hello world")"sv},
+    KnownCase{
+        .name = "printable punctuation",
+        .input = "'[]{}()<>=+-*/%^~#&|,;:.!?@$_`"sv,
+        .expected = R"("'[]{}()<>=+-*/%^~#&|,;:.!?@$_`")"sv,
+    },
+    KnownCase{.name = "double quote", .input = R"(say "hi")"sv, .expected = R"("say \"hi\"")"sv},
+    KnownCase{.name = "backslash", .input = R"(C:\path\to)"sv, .expected = R"("C:\\path\\to")"sv},
+    KnownCase{
+        .name = "newline, carriage return and tab",
+        .input = "a\nb\rc\td"sv,
+        .expected = R"("a\nb\rc\td")"sv,
+    },
+    KnownCase{.name = "NUL byte", .input = "a\0b"sv, .expected = R"("a\000b")"sv},
+    KnownCase{.name = "NUL byte before a digit", .input = "\0001"sv, .expected = R"("\0001")"sv},
+    KnownCase{
+        .name = "control bytes",
+        .input = "\x01\x07\x08\x0B\x0C\x1B\x1F\x7F"sv,
+        .expected = R"("\001\007\008\011\012\027\031\127")"sv,
+    },
+    KnownCase{.name = "UTF-8 text", .input = "\xC3\x81rea"sv, .expected = R"("\195\129rea")"sv},
+    KnownCase{
+        .name = "UTF-8 emoji",
+        .input = "\xF0\x9F\x9A\x80"sv,
+        .expected = R"("\240\159\154\128")"sv,
+    },
+    KnownCase{.name = "invalid UTF-8: byte 0xFF", .input = "\xFF"sv, .expected = R"("\255")"sv},
+    KnownCase{
+        .name = "invalid UTF-8: lone continuation byte",
+        .input = "\x80"sv,
+        .expected = R"("\128")"sv,
+    },
+    KnownCase{
+        .name = "invalid UTF-8: truncated sequence",
+        .input = "\xE2\x82"sv,
+        .expected = R"("\226\130")"sv,
+    },
+    KnownCase{
+        .name = "invalid UTF-8: overlong slash",
+        .input = "\xC0\xAF"sv,
+        .expected = R"("\192\175")"sv,
+    },
+    KnownCase{
+        .name = "invalid UTF-8: encoded surrogate",
+        .input = "\xED\xA0\x80"sv,
+        .expected = R"("\237\160\128")"sv,
+    },
+    KnownCase{
+        .name = "attack: close a long bracket",
+        .input = "]] os.execute('x') --"sv,
+        .expected = R"("]] os.execute('x') --")"sv,
+    },
+    KnownCase{
+        .name = "attack: close the quote",
+        .input = R"(" .. os.execute('x') .. ")"sv,
+        .expected = R"("\" .. os.execute('x') .. \"")"sv,
+    },
+    KnownCase{
+        .name = "attack: pre-escaped quote",
+        .input = R"(\" .. os.execute('x') .. \")"sv,
+        .expected = R"("\\\" .. os.execute('x') .. \\\"")"sv,
+    },
+    KnownCase{
+        .name = "attack: trailing backslash",
+        .input = R"(abc\)"sv,
+        .expected = R"("abc\\")"sv,
+    },
+    KnownCase{
+        .name = "attack: newline then code",
+        .input = "x\nos.execute('x')\n--"sv,
+        .expected = R"("x\nos.execute('x')\n--")"sv,
+    },
+    KnownCase{
+        .name = "attack: text that looks like Lua escapes",
+        .input = R"(\x22\u{22}\z\034)"sv,
+        .expected = R"("\\x22\\u{22}\\z\\034")"sv,
+    },
+};
+
+struct AttackCase
+{
+    const char *name;
+    std::string_view input;
+};
+
+// More attempts to end the string early or start code or a comment. Only the guarantees are
+// checked here, not the exact output.
+constexpr std::array attackCases{
+    AttackCase{.name = "new statement", .input = R"("; os.execute('x'); local _ = ")"sv},
+    AttackCase{.name = "quote after two backslashes", .input = R"(\\" os.execute('x') --)"sv},
+    AttackCase{.name = "CRLF then code", .input = "\r\nos.execute('x') --"sv},
+    AttackCase{.name = "NUL then quote", .input = "\0\" os.execute('x') --"sv},
+    AttackCase{.name = "open a long comment", .input = "--[[ "sv},
+    AttackCase{.name = "leveled long brackets", .input = "]==] os.execute('x') --[==["sv},
+    AttackCase{.name = "single-quoted string", .input = "' .. os.execute('x') .. '"sv},
+    AttackCase{.name = "line continuation", .input = "\\\n"sv},
+    AttackCase{.name = "comment out the closing quote", .input = "--\""sv},
+    AttackCase{.name = "overlong byte before a quote", .input = "\xC0\" os.execute('x') --"sv},
+    // The bidi override is the point of this input. It is written as hex escapes, so the
+    // source file itself contains no bidi character.
+    // NOLINTNEXTLINE(misc-misleading-bidirectional)
+    AttackCase{.name = "right-to-left override", .input = "\xE2\x80\xAE os.execute('x') --"sv},
+    AttackCase{.name = "digit after every escape", .input = "\n1\t2\"3\\4\0015"sv},
+};
+
+QByteArray bytes(std::string_view text)
+{
+    return {text.data(), static_cast<qsizetype>(text.size())};
+}
+
+QByteArray quote(const QByteArray &text)
+{
+    return QByteArray::fromStdString(luaStringLiteral(
+        std::string_view(text.constData(), static_cast<std::size_t>(text.size()))));
+}
+
+bool isDecimalDigit(char c)
+{
+    return c >= '0' && c <= '9';
+}
+
+// Reads `literal` the way Lua's lexer reads a double-quoted string (Lua 5.5 manual §3.1,
+// read_string in llex.c), but accepts only the escapes luaStringLiteral may emit. Returns the
+// bytes Lua would see, or nothing when the literal is malformed, uses any other escape, or ends
+// before its last character (the rest would then be read as code).
+std::optional<QByteArray> readLuaStringLiteral(const QByteArray &literal)
+{
+    if (literal.isEmpty() || literal.front() != '"') {
+        return std::nullopt;
+    }
+    QByteArray value;
+    qsizetype i = 1;
+    while (i < literal.size()) {
+        const char c = literal.at(i);
+        if (c == '"') {
+            // Lua ends the string here.
+            if (i != literal.size() - 1) {
+                return std::nullopt;
+            }
+            return value;
+        }
+        if (c == '\n' || c == '\r') {
+            return std::nullopt; // Lua: "unfinished string"
+        }
+        ++i;
+        if (c != '\\') {
+            value += c;
+            continue;
+        }
+        if (i == literal.size()) {
+            return std::nullopt;
+        }
+        switch (literal.at(i)) {
+        case '"':
+            value += '"';
+            ++i;
+            break;
+        case '\\':
+            value += '\\';
+            ++i;
+            break;
+        case 'n':
+            value += '\n';
+            ++i;
+            break;
+        case 'r':
+            value += '\r';
+            ++i;
+            break;
+        case 't':
+            value += '\t';
+            ++i;
+            break;
+        default: {
+            // Like Lua: up to three decimal digits, value at most 255.
+            int code = 0;
+            int digits = 0;
+            while (digits < 3 && i < literal.size() && isDecimalDigit(literal.at(i))) {
+                code = (code * 10) + (literal.at(i) - '0');
+                ++digits;
+                ++i;
+            }
+            if (digits == 0 || code > 255) {
+                return std::nullopt;
+            }
+            value += static_cast<char>(code);
+            break;
+        }
+        }
+    }
+    return std::nullopt; // no closing quote
+}
+
+// Checks the guarantees of luaStringLiteral for one input. Returns an empty string on success,
+// otherwise what went wrong.
+QString checkGuarantees(const QByteArray &input)
+{
+    const QByteArray literal = quote(input);
+    const bool printableAscii = std::ranges::all_of(literal, [](char c) {
+        const auto byte = static_cast<unsigned char>(c);
+        return byte >= 0x20 && byte <= 0x7E;
+    });
+    if (!printableAscii) {
+        return QStringLiteral("non-printable or non-ASCII byte in output for input %1")
+            .arg(QString::fromLatin1(input.toHex()));
+    }
+    const std::optional<QByteArray> value = readLuaStringLiteral(literal);
+    if (!value) {
+        return QStringLiteral("output %1 is not one closed string literal (input %2)")
+            .arg(QString::fromLatin1(literal), QString::fromLatin1(input.toHex()));
+    }
+    if (*value != input) {
+        return QStringLiteral("output %1 reads back as %2 instead of %3")
+            .arg(QString::fromLatin1(literal), QString::fromLatin1(value->toHex()),
+                 QString::fromLatin1(input.toHex()));
+    }
+    return {};
+}
+
+// Random byte strings. About half the bytes come from characters that matter to Lua's lexer,
+// the rest from all 256 values.
+QList<QByteArray> randomInputs(int count)
+{
+    constexpr std::string_view tricky = "\"\\\n\r\t\0'[]=-0123456789xuz{} "sv;
+    // Fixed on purpose: every run tests the same inputs, so a failure can be reproduced.
+    constexpr unsigned int seed = 20261217;
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
+    std::mt19937 generator(seed);
+    std::uniform_int_distribution<int> length(0, 64);
+    std::uniform_int_distribution<int> anyByte(0, 255);
+    std::uniform_int_distribution<std::size_t> trickyIndex(0, tricky.size() - 1);
+    std::bernoulli_distribution pickTricky(0.5);
+
+    QList<QByteArray> inputs;
+    inputs.reserve(count);
+    for (int n = 0; n < count; ++n) {
+        QByteArray input;
+        const int size = length(generator);
+        for (int k = 0; k < size; ++k) {
+            input += pickTricky(generator) ? tricky[trickyIndex(generator)]
+                                           : static_cast<char>(anyByte(generator));
+        }
+        inputs.append(input);
+    }
+    return inputs;
+}
+
+QList<QByteArray> fixedInputs()
+{
+    QList<QByteArray> inputs;
+    for (const KnownCase &known : knownCases) {
+        inputs.append(bytes(known.input));
+    }
+    for (const AttackCase &attack : attackCases) {
+        inputs.append(bytes(attack.input));
+    }
+    // Every single byte value on its own.
+    for (int byte = 0; byte <= 255; ++byte) {
+        inputs.append(QByteArray(1, static_cast<char>(byte)));
+    }
+    return inputs;
+}
+
+// One Lua chunk holding every literal. Lua prints each value back as hex, one per line.
+// If a value broke out of its string, Lua would fail to parse the chunk, or the injected
+// os.execute call would raise an error instead of running a command.
+QByteArray luaRoundTripScript(const QList<QByteArray> &inputs)
+{
+    QByteArray script = "os.execute = function() error('injected code ran') end\n"
+                        "local values = {\n";
+    for (const QByteArray &input : inputs) {
+        script += quote(input) + ",\n";
+    }
+    script +=
+        "}\n"
+        "for _, value in ipairs(values) do\n"
+        "  local hex = value:gsub('.', function(c) return string.format('%02x', c:byte()) end)\n"
+        "  io.write(hex, '\\n')\n"
+        "end\n";
+    return script;
+}
+
+class TestLuaEscape : public QObject
+{
+    Q_OBJECT
+
+  private slots:
+    void knownInputs_data();
+    void knownInputs();
+    void attacksStayInsideTheString_data();
+    void attacksStayInsideTheString();
+    void everySingleByte();
+    void randomBytes();
+    void luaReadsBackTheSameBytes();
+};
+
+void TestLuaEscape::knownInputs_data()
+{
+    QTest::addColumn<QByteArray>("input");
+    QTest::addColumn<QByteArray>("expected");
+    for (const KnownCase &known : knownCases) {
+        QTest::newRow(known.name) << bytes(known.input) << bytes(known.expected);
+    }
+}
+
+void TestLuaEscape::knownInputs()
+{
+    QFETCH(const QByteArray, input);
+    QFETCH(const QByteArray, expected);
+
+    QCOMPARE(quote(input), expected);
+    const QString error = checkGuarantees(input);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+}
+
+void TestLuaEscape::attacksStayInsideTheString_data()
+{
+    QTest::addColumn<QByteArray>("input");
+    for (const AttackCase &attack : attackCases) {
+        QTest::newRow(attack.name) << bytes(attack.input);
+    }
+}
+
+void TestLuaEscape::attacksStayInsideTheString()
+{
+    QFETCH(const QByteArray, input);
+
+    const QString error = checkGuarantees(input);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+}
+
+void TestLuaEscape::everySingleByte()
+{
+    for (int byte = 0; byte <= 255; ++byte) {
+        const QString error = checkGuarantees(QByteArray(1, static_cast<char>(byte)));
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+}
+
+void TestLuaEscape::randomBytes()
+{
+    const QList<QByteArray> inputs = randomInputs(5000);
+    for (const QByteArray &input : inputs) {
+        const QString error = checkGuarantees(input);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+}
+
+void TestLuaEscape::luaReadsBackTheSameBytes()
+{
+    const QString lua = qEnvironmentVariable("HYPRCONFIG_TEST_LUA");
+    if (lua.isEmpty()) {
+        QSKIP("No Lua interpreter configured (HYPRCONFIG_TEST_LUA is not set)");
+    }
+
+    QList<QByteArray> inputs = fixedInputs();
+    inputs.append(randomInputs(1000));
+    const QByteArray script = luaRoundTripScript(inputs);
+
+    QTemporaryFile file;
+    QVERIFY(file.open());
+    QCOMPARE(file.write(script), script.size());
+    QVERIFY(file.flush());
+
+    // -E: ignore LUA_INIT and other environment variables. Arguments are passed as a list.
+    QProcess process;
+    process.start(lua, {QStringLiteral("-E"), file.fileName()});
+    QVERIFY2(process.waitForStarted(), qPrintable(QStringLiteral("could not start %1").arg(lua)));
+    QVERIFY(process.waitForFinished(60000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    QVERIFY2(process.exitCode() == 0, process.readAllStandardError().constData());
+
+    QList<QByteArray> lines = process.readAllStandardOutput().split('\n');
+    QCOMPARE(lines.takeLast(), QByteArray()); // output ends with a newline
+    QCOMPARE(lines.size(), inputs.size());
+    for (qsizetype i = 0; i < inputs.size(); ++i) {
+        QCOMPARE(lines.at(i), inputs.at(i).toHex());
+    }
+}
+
+} // namespace
+
+QTEST_GUILESS_MAIN(TestLuaEscape)
+
+#include "tst_luaescape.moc"
