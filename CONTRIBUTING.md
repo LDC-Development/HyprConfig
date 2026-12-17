@@ -8,6 +8,11 @@ Thanks for helping! A few rules keep the project safe and easy to review.
   Code follows it automatically if you use it.
 - Open an issue first for anything bigger than a small fix, so we can agree on the approach.
 
+## Who reviews what
+
+Each area of the project has an owner, listed in [docs/team.md](docs/team.md). GitHub asks
+the right person to review automatically.
+
 ## Pull Requests
 
 - Branch from `main`, one topic per PR.

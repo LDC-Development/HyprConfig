@@ -118,9 +118,44 @@ cmake --build build
 ./build/hyprconfig
 ```
 
+## Team: several people work on this, with and without Claude Code
+
+You are one of several contributors working in parallel. Other people (and other Claude
+Code sessions) change this repository while you work. Areas, owners and contracts are in
+`docs/team.md`.
+
+**At the start of every session:**
+
+1. `git fetch` and make sure you start from the latest `main`.
+2. Ask the user which issue or task this session is for, if they have not said. Work on
+   that only.
+3. Check open PRs and branches that touch the same files, so work is not duplicated or
+   conflicting. If there is overlap, tell the user before writing code.
+
+**While working:**
+
+- Stay inside the area of the task. If the change needs something in an area owned by the
+  other maintainer, stop and tell the user: the right move is an issue or a comment for
+  the owner, not editing their area silently.
+- Never change a contract in `docs/contracts/` as a side effect. Contract changes are their
+  own PR, approved by both maintainers.
+- Never rewrite, revert or reformat other people's code unless the task is exactly that.
+- Never force-push to a branch someone else is using. Never push to `main`.
+- Keep PRs small. Large PRs are hard to review and conflict with the other person's work.
+
+**Branches:** `<github-user>/<short-topic>`, e.g. `cmos1155/caelestia-bar-schema`.
+
+**Before opening a PR:** rebase on the latest `main`, build with no warnings, fill in the PR
+template, and name the area. CODEOWNERS requests the right reviewer automatically.
+
+**Reviewing a PR (when asked):** check it against this file and `docs/team.md`, flag
+anything outside the PR's area, and always do the security checks listed above.
+
 ## Workflow
 
 - Never commit directly to `main`. Branch, then open a Pull Request.
+- Every PR is reviewed by the other maintainer before merging; nobody merges their own PR
+  without that review.
 - One topic per PR. Explain what changed and why in the description.
 - Commit messages in English, imperative mood ("Add Caelestia bar schema").
 - Code, comments and docs in English (the project is for the whole community).

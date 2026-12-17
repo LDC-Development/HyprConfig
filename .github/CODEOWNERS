@@ -1,0 +1,23 @@
+# Owners are automatically requested for review on PRs that touch their paths.
+# Keep in sync with docs/team.md.
+
+# Shared files: both maintainers
+*                         @nullzeiger507 @Cmos1155
+
+# Core, Hyprland, system analysis
+/src/core/                @nullzeiger507
+/src/modules/hyprland/    @nullzeiger507
+/schemas/hyprland/        @nullzeiger507
+/data/                    @nullzeiger507
+/docs/system-analysis.md  @nullzeiger507
+
+# UI, Caelestia, tools
+/qml/                     @Cmos1155
+/src/modules/caelestia/   @Cmos1155
+/schemas/caelestia/       @Cmos1155
+/tools/                   @Cmos1155
+
+# Contracts and project rules: both
+/docs/contracts/          @nullzeiger507 @Cmos1155
+/CLAUDE.md                @nullzeiger507 @Cmos1155
+/.github/                 @nullzeiger507 @Cmos1155
