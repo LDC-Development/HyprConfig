@@ -14,6 +14,16 @@ starting with **Caelestia**. Built with C++ and QML.
 - Keeps up with fast-moving projects: options are described in data files (`schemas/`),
   so new options usually need no code changes.
 
+## Roadmap
+
+1. **Configurator** for existing Hyprland users.
+2. **Welcome screen and setup session**: install Hyprland next to KDE, GNOME or any other
+   desktop, without conflicts, and configure it graphically.
+3. **From a bare Arch install**: one or two commands after `archinstall`, then everything
+   happens in a graphical setup.
+
+Details in [ROADMAP.md](ROADMAP.md).
+
 ## Planned support
 
 | Target    | Status  |
