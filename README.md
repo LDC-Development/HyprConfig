@@ -1,2 +1,47 @@
 # HyprConfig
-Graphical configurator for Hyprland (Lua config, 0.56.2+) and its desktop shells, starting with Caelestia. Built with C++ and QML.
+
+A graphical configurator for **Hyprland** (Lua config, 0.56.2+) and its desktop shells,
+starting with **Caelestia**. Built with C++ and QML.
+
+> ⚠️ Early development. Nothing works yet.
+
+## Goals
+
+- Pick your shell and configure everything it offers, without editing files by hand.
+- Live preview: changes apply as you make them.
+- Safe by design: a backup before every save, one-click undo, and the app never touches
+  your own `hyprland.lua` — it writes only its own generated file.
+- Keeps up with fast-moving projects: options are described in data files (`schemas/`),
+  so new options usually need no code changes.
+
+## Planned support
+
+| Target    | Status  |
+|-----------|---------|
+| Hyprland 0.56.2+ (Lua) | planned |
+| Caelestia | planned |
+| Other shells | later |
+
+## Building
+
+Dependencies: CMake, Ninja, a C++20 compiler, Qt 6 (Base + Declarative).
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/hyprconfig
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The easiest way to help is updating a schema when a
+shell adds or renames an option.
+
+## About AI
+
+This project is developed with Claude Code and every change is reviewed by the maintainers.
+Project rules for contributors using Claude Code are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
