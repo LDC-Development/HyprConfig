@@ -296,6 +296,14 @@ This is enough for #20: views that show several monitors side by side read
 | `connected` | `bool` | It is connected right now. |
 | `supported` | `bool` | The name passes schema contract §13, rule 3. When `false`, the UI shows the monitor as unsupported, and its values cannot be edited or removed; the core leaves them alone. |
 | `hasOverrides` | `bool` | The target's files, or the unsaved edits, hold per-monitor values for it. |
+| `geometryKnown` | `bool` | `x`, `y`, `width` and `height` are valid. `true` only while the monitor is connected and the core can ask Hyprland (`Core.monitorsKnown`). |
+| `x`, `y` | `int` | Top-left corner of the monitor in Hyprland's layout, in logical pixels, as Hyprland reports it. `0` when `geometryKnown` is `false`. |
+| `width`, `height` | `int` | Size of the monitor in Hyprland's layout, in logical pixels: after scale and rotation, so monitors placed side by side touch. `0` when `geometryKnown` is `false`. |
+
+The geometry is for drawing the monitors where they are, as the Displays pages of KDE and GNOME
+do. It is read-only: it says where Hyprland put each monitor, not a value the UI can edit. The
+core keeps it up to date while Hyprland runs and emits each property's change signal. The UI
+draws a monitor without known geometry apart from the picture (for example, not connected).
 
 ### 5.5 Edits, save and apply
 
