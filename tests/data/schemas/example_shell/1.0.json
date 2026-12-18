@@ -1,0 +1,798 @@
+{
+  "hyprconfigSchema": 1,
+  "target": "example_shell",
+  "title": "Example Shell (development example)",
+  "versions": { "min": "1.0.0", "max": null },
+
+  "$defs": {
+    "gradient": {
+      "type": "object",
+      "description": "Colors blended along an angle.",
+      "properties": {
+        "colors": {
+          "type": "array",
+          "title": "Colors",
+          "items": { "type": "string", "format": "color" },
+          "minItems": 1,
+          "maxItems": 10,
+          "x-ordered": true
+        },
+        "angle": { "type": "integer", "title": "Angle", "minimum": 0, "maximum": 360, "x-unit": "degrees", "x-step": 15 }
+      },
+      "x-order": ["colors", "angle"],
+      "required": ["colors"]
+    }
+  },
+
+  "groups": [
+    {
+      "id": "panel",
+      "title": "Panel",
+      "description": "The bar at the edge of the screen.",
+      "icon": "panel",
+      "sections": [
+        {
+          "id": "layout",
+          "title": "Layout",
+          "options": ["panel.enabled", "panel.position", "panel.height", "panel.margins", "panel.visibility", "panel.autohide"]
+        },
+        {
+          "id": "content",
+          "title": "Content",
+          "description": "What the panel shows, from start to end.",
+          "options": ["panel.entries", "panel.hidden_items"]
+        },
+        {
+          "id": "look",
+          "title": "Look",
+          "options": ["panel.accent", "panel.border", "panel.inactive_border"]
+        }
+      ]
+    },
+    {
+      "id": "appearance",
+      "title": "Appearance",
+      "icon": "palette",
+      "sections": [
+        { "id": "text", "title": "Text", "options": ["appearance.font_family", "appearance.font_size", "appearance.scale"] },
+        {
+          "id": "effects",
+          "title": "Effects",
+          "options": [
+            "appearance.transparency",
+            "appearance.blur",
+            "appearance.animation_duration",
+            "appearance.highlight_gradients"
+          ]
+        },
+        {
+          "id": "icons",
+          "title": "Window icons",
+          "description": "Icons the shell shows for windows, picked from the window class.",
+          "options": ["appearance.icon_rules"]
+        },
+        { "id": "wallpaper", "title": "Wallpaper", "options": ["wallpaper.directory", "wallpaper.fill_mode"] }
+      ]
+    },
+    {
+      "id": "behavior",
+      "title": "Behavior",
+      "sections": [
+        { "id": "pointer", "title": "Pointer", "options": ["pointer.focus_mode", "pointer.follow_delay"] },
+        {
+          "id": "workspaces",
+          "title": "Workspaces",
+          "description": "These options are set per monitor.",
+          "options": ["workspaces.first"]
+        },
+        { "id": "osd", "title": "On-screen display", "options": ["osd.enabled", "osd.monitor", "osd.timeout"] },
+        {
+          "id": "notifications",
+          "title": "Notifications",
+          "options": [
+            "notifications.do_not_disturb",
+            "notifications.urgent_bypass",
+            "notifications.sound",
+            "notifications.sound_volume",
+            "notifications.battery_warning"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "System",
+      "icon": "system",
+      "sections": [
+        {
+          "id": "idle",
+          "title": "Idle",
+          "options": ["idle.timeout", "idle.steps", "idle.lock_command", "idle.before_sleep_command"]
+        },
+        { "id": "game_mode", "title": "Game mode", "options": ["game_mode.options", "game_mode.border_color"] },
+        { "id": "media", "title": "Media", "options": ["media.visualizer_rate", "media.players"] },
+        { "id": "weather", "title": "Weather", "options": ["weather.location", "weather.refresh_interval", "weather.token"] },
+        { "id": "about", "options": ["general.config_version", "general.legacy_mode"] }
+      ]
+    }
+  ],
+
+  "options": {
+    "panel.enabled": {
+      "$comment": "Development example for issue #9. Test data only, never loaded for a real target. See the README of the test schemas.",
+      "type": "boolean",
+      "default": true,
+      "title": "Show the panel",
+      "x-scopes": ["global", "monitor"],
+      "x-apply": "live",
+      "x-keywords": ["bar", "taskbar"]
+    },
+    "panel.position": {
+      "type": "string",
+      "enum": ["top", "bottom", "left", "right"],
+      "x-enumLabels": ["Top", "Bottom", "Left", "Right"],
+      "default": "top",
+      "title": "Position",
+      "description": "Screen edge the panel is attached to.",
+      "x-scopes": ["global", "monitor"],
+      "x-apply": "restart",
+      "x-when": { "option": "panel.enabled", "equals": true }
+    },
+    "panel.height": {
+      "type": "integer",
+      "minimum": 16,
+      "maximum": 96,
+      "default": 32,
+      "title": "Height",
+      "description": "Height of a panel at the top or bottom of the screen.",
+      "x-unit": "px",
+      "x-step": 2,
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["size", "thickness"],
+      "x-when": {
+        "all": [
+          { "option": "panel.enabled", "equals": true },
+          { "option": "panel.position", "in": ["top", "bottom"] }
+        ]
+      }
+    },
+    "panel.margins": {
+      "type": "object",
+      "title": "Margins",
+      "description": "Space between the panel and the edges of the screen.",
+      "properties": {
+        "top": { "type": "integer", "title": "Top", "minimum": 0, "maximum": 64, "x-unit": "px" },
+        "right": { "type": "integer", "title": "Right", "minimum": 0, "maximum": 64, "x-unit": "px" },
+        "bottom": { "type": "integer", "title": "Bottom", "minimum": 0, "maximum": 64, "x-unit": "px" },
+        "left": { "type": "integer", "title": "Left", "minimum": 0, "maximum": 64, "x-unit": "px" }
+      },
+      "x-order": ["top", "right", "bottom", "left"],
+      "required": ["top", "right", "bottom", "left"],
+      "default": { "top": 4, "right": 8, "bottom": 0, "left": 8 },
+      "x-scopes": ["global", "monitor"]
+    },
+    "panel.visibility": {
+      "type": "string",
+      "enum": ["always", "autohide", "hide_on_fullscreen"],
+      "x-enumLabels": ["Always visible", "Hide automatically", "Hide on full-screen windows"],
+      "x-enumDescriptions": [
+        "The panel is always shown.",
+        "The panel slides away and comes back when the pointer touches the screen edge.",
+        "The panel is hidden while a window is full screen."
+      ],
+      "default": "always",
+      "title": "Visibility",
+      "x-when": { "option": "panel.enabled", "equals": true }
+    },
+    "panel.autohide": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide automatically",
+      "deprecated": true,
+      "x-deprecation": {
+        "message": "Replaced by Visibility. The shell still reads this setting for now.",
+        "replacement": "panel.visibility"
+      }
+    },
+    "panel.entries": {
+      "type": "array",
+      "title": "Entries",
+      "description": "Items shown in the panel, in order. A spacer can appear more than once.",
+      "minItems": 1,
+      "maxItems": 32,
+      "x-ordered": true,
+      "x-itemKey": "id",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Item",
+            "enum": ["workspaces", "window_title", "clock", "tray", "battery", "spacer"],
+            "x-enumLabels": ["Workspaces", "Window title", "Clock", "System tray", "Battery", "Spacer"],
+            "default": "spacer"
+          },
+          "enabled": { "type": "boolean", "title": "Enabled", "default": true }
+        },
+        "x-order": ["id", "enabled"],
+        "required": ["id"]
+      },
+      "default": [
+        { "id": "workspaces", "enabled": true },
+        { "id": "spacer", "enabled": true },
+        { "id": "clock", "enabled": true },
+        { "id": "spacer", "enabled": true },
+        { "id": "tray", "enabled": true }
+      ]
+    },
+    "panel.hidden_items": {
+      "type": "array",
+      "title": "Hidden tray items",
+      "description": "Tray items the panel never shows.",
+      "items": { "type": "string", "format": "identifier", "maxLength": 64, "title": "Item name" },
+      "maxItems": 100,
+      "uniqueItems": true,
+      "default": []
+    },
+    "panel.accent": {
+      "type": "string",
+      "format": "color",
+      "x-alpha": false,
+      "default": "#3366FF",
+      "title": "Accent color"
+    },
+    "panel.border": {
+      "$ref": "#/$defs/gradient",
+      "title": "Border",
+      "default": { "colors": ["#33CCFFEE", "#00FF99EE"], "angle": 45 }
+    },
+    "panel.inactive_border": {
+      "$ref": "#/$defs/gradient",
+      "title": "Border on other monitors",
+      "description": "Gradient used on monitors that do not have keyboard focus.",
+      "default": { "colors": ["#595959AA"] },
+      "x-advanced": true
+    },
+
+    "appearance.font_family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 128,
+      "default": "Sans",
+      "title": "Font"
+    },
+    "appearance.font_size": {
+      "type": "number",
+      "minimum": 6,
+      "maximum": 72,
+      "default": 10.5,
+      "title": "Font size",
+      "x-unit": "pt",
+      "x-step": 0.5
+    },
+    "appearance.scale": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 4,
+      "default": 1.0,
+      "title": "Scale",
+      "description": "Size of the whole shell compared to its normal size.",
+      "x-step": 0.25,
+      "x-apply": "reload"
+    },
+    "appearance.transparency": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 100,
+      "default": 0,
+      "title": "Transparency",
+      "description": "How much of what is behind the shell shows through. Fully transparent is not allowed.",
+      "x-unit": "percent",
+      "x-step": 5,
+      "x-keywords": ["opacity", "alpha", "see-through"]
+    },
+    "appearance.blur": {
+      "type": "boolean",
+      "default": true,
+      "title": "Blur what is behind",
+      "x-when": { "option": "appearance.transparency", "notEquals": 0 }
+    },
+    "appearance.animation_duration": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000,
+      "default": 250,
+      "title": "Animation length",
+      "x-unit": "ms",
+      "x-step": 50
+    },
+    "appearance.highlight_gradients": {
+      "$comment": "A $ref below the root: every item is a $defs/gradient. Its fields take their text, and its translations, from $defs/gradient.",
+      "type": "array",
+      "title": "Highlight gradients",
+      "description": "Gradients the shell uses, in turn, to highlight new notifications.",
+      "items": { "$ref": "#/$defs/gradient", "title": "Gradient" },
+      "minItems": 1,
+      "maxItems": 8,
+      "x-ordered": true,
+      "default": [
+        { "colors": ["#FF8800FF", "#FFCC00FF"], "angle": 90 },
+        { "colors": ["#33CCFF80"] }
+      ]
+    },
+    "appearance.icon_rules": {
+      "type": "array",
+      "title": "Icon rules",
+      "description": "The first rule whose pattern matches the window class picks the icon.",
+      "maxItems": 100,
+      "x-ordered": true,
+      "items": {
+        "type": "object",
+        "properties": {
+          "match": {
+            "type": "string",
+            "format": "regex",
+            "minLength": 1,
+            "maxLength": 256,
+            "title": "Window class pattern",
+            "description": "A regular expression that the shell matches against the window class."
+          },
+          "icon": { "type": "string", "format": "icon-name", "minLength": 1, "maxLength": 128, "title": "Icon" }
+        },
+        "x-order": ["match", "icon"],
+        "required": ["match", "icon"]
+      },
+      "default": [ { "match": "^example-game-.*$", "icon": "applications-games" } ]
+    },
+
+    "wallpaper.directory": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 1024,
+      "default": "~/Pictures/Wallpapers",
+      "title": "Wallpaper folder",
+      "description": "Folder the shell picks wallpapers from. When unset, the shell uses the user's pictures folder.",
+      "x-defaultFromTarget": true
+    },
+    "wallpaper.fill_mode": {
+      "type": "string",
+      "enum": ["Fill", "Fit", "Stretch", "Center"],
+      "x-enumLabels": ["Fill the screen", "Fit inside", "Stretch", "Center"],
+      "x-enumCaseInsensitive": true,
+      "default": "Fill",
+      "title": "Fill mode",
+      "x-scopes": ["global", "monitor"]
+    },
+
+    "pointer.focus_mode": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Disabled", "Follow pointer", "Click to focus"],
+      "x-enumDescriptions": [
+        "Popups never take focus on their own.",
+        "A popup takes focus when the pointer enters it.",
+        "A popup takes focus when it is clicked."
+      ],
+      "default": 1,
+      "title": "Popup focus"
+    },
+    "pointer.follow_delay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 0,
+      "title": "Follow delay",
+      "description": "Time to wait before a popup under the pointer takes focus.",
+      "x-unit": "ms",
+      "x-step": 10,
+      "x-when": { "option": "pointer.focus_mode", "equals": 1 }
+    },
+
+    "workspaces.first": {
+      "type": "string",
+      "format": "workspace",
+      "maxLength": 64,
+      "default": "1",
+      "title": "First workspace",
+      "description": "Workspace the panel shows first on this monitor.",
+      "x-scopes": ["monitor"]
+    },
+
+    "osd.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show on-screen display",
+      "description": "Popups for volume and brightness changes."
+    },
+    "osd.monitor": {
+      "type": "string",
+      "format": "monitor",
+      "maxLength": 64,
+      "default": "DP-1",
+      "title": "Monitor",
+      "description": "Monitor that shows the popups. When unset, the shell uses the focused monitor.",
+      "x-defaultFromTarget": true,
+      "x-when": { "option": "osd.enabled", "equals": true }
+    },
+    "osd.timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30,
+      "default": 2,
+      "title": "Hide after",
+      "x-unit": "s",
+      "x-when": { "option": "osd.enabled", "equals": true }
+    },
+
+    "notifications.do_not_disturb": {
+      "type": "boolean",
+      "default": false,
+      "title": "Do not disturb"
+    },
+    "notifications.urgent_bypass": {
+      "type": "boolean",
+      "default": true,
+      "title": "Urgent notifications still play a sound",
+      "x-when": { "option": "notifications.do_not_disturb", "equals": true }
+    },
+    "notifications.sound": {
+      "type": "boolean",
+      "default": true,
+      "title": "Play a sound"
+    },
+    "notifications.sound_volume": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 60,
+      "title": "Sound volume",
+      "x-unit": "percent",
+      "x-step": 5,
+      "x-when": {
+        "all": [
+          { "option": "notifications.sound", "equals": true },
+          {
+            "any": [
+              { "option": "notifications.do_not_disturb", "equals": false },
+              { "option": "notifications.urgent_bypass", "equals": true }
+            ]
+          }
+        ]
+      }
+    },
+    "notifications.battery_warning": {
+      "$comment": "The default contains markup on purpose. The UI must show it as plain text, exactly as written (contract section 10).",
+      "type": "string",
+      "maxLength": 256,
+      "default": "Battery low. Plug in the charger <b>now</b>.",
+      "title": "Low battery message"
+    },
+
+    "idle.timeout": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 86400000,
+      "default": 300000,
+      "title": "Idle after",
+      "description": "Time without input before the session counts as idle.",
+      "x-unit": "ms",
+      "x-step": 1000
+    },
+    "idle.steps": {
+      "type": "array",
+      "title": "Idle steps",
+      "description": "Steps that run one after another while the session stays idle.",
+      "maxItems": 10,
+      "x-itemKey": "name",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "format": "identifier", "maxLength": 32, "title": "Name" },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "title": "After",
+            "description": "Idle time before this step runs.",
+            "x-unit": "s"
+          },
+          "enabled": { "type": "boolean", "default": true, "title": "Enabled" },
+          "action": {
+            "x-anyType": ["string", "array-of-string"],
+            "minLength": 1,
+            "maxLength": 256,
+            "maxItems": 32,
+            "title": "Action",
+            "description": "Command the shell runs for this step.",
+            "x-executes": true
+          }
+        },
+        "x-order": ["name", "seconds", "enabled", "action"],
+        "required": ["name", "seconds"]
+      },
+      "default": [
+        { "name": "dim", "seconds": 120, "enabled": true, "action": "example-dim" },
+        { "name": "lock", "seconds": 300, "enabled": true, "action": ["example-lock", "--now"] }
+      ],
+      "x-keywords": ["sleep", "dim", "screen lock"]
+    },
+    "idle.lock_command": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 256 },
+      "maxItems": 32,
+      "default": ["example-lock"],
+      "title": "Lock command",
+      "description": "Program the shell runs to lock the screen.",
+      "x-executes": true
+    },
+    "idle.before_sleep_command": {
+      "$comment": "A command field that is a single string, the third shape x-executes allows (contract section 5.7).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "example-before-sleep",
+      "title": "Before sleep command",
+      "description": "Command line the shell runs right before the computer goes to sleep.",
+      "x-executes": true
+    },
+
+    "game_mode.options": {
+      "type": "object",
+      "title": "Hyprland options in game mode",
+      "description": "Hyprland options the shell changes while game mode is on.",
+      "propertyNames": { "format": "hyprland-option" },
+      "additionalProperties": { "x-anyType": ["integer", "number", "boolean"], "title": "Value" },
+      "minProperties": 1,
+      "maxProperties": 100,
+      "default": {
+        "animations:enabled": 0,
+        "general:gaps_in": 0,
+        "decoration:active_opacity": 0.95,
+        "decoration:blur:enabled": false
+      }
+    },
+    "game_mode.border_color": {
+      "type": "string",
+      "format": "color",
+      "x-alpha": true,
+      "default": "#FF0000FF",
+      "title": "Border color in game mode"
+    },
+
+    "media.visualizer_rate": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 240,
+      "default": 60,
+      "title": "Visualizer frame rate",
+      "x-unit": "hz",
+      "x-since": "1.2.0"
+    },
+    "media.players": {
+      "type": "object",
+      "title": "Media players",
+      "description": "Settings for each media player, by player name.",
+      "propertyNames": { "format": "identifier", "minLength": 2, "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "title": "Player",
+        "properties": {
+          "label": { "type": "string", "minLength": 1, "maxLength": 64, "title": "Label" },
+          "show_in_panel": { "type": "boolean", "default": true, "title": "Show in the panel" }
+        },
+        "x-order": ["label", "show_in_panel"],
+        "required": ["label"]
+      },
+      "maxProperties": 50,
+      "default": {
+        "music": { "label": "Music", "show_in_panel": true },
+        "video": { "label": "Video", "show_in_panel": false }
+      }
+    },
+
+    "weather.location": {
+      "type": "string",
+      "maxLength": 128,
+      "default": "",
+      "title": "Location",
+      "description": "City used for the forecast.",
+      "x-sensitive": true
+    },
+    "weather.refresh_interval": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 1440,
+      "default": 30,
+      "title": "Refresh every",
+      "x-unit": "min"
+    },
+    "weather.token": {
+      "type": "string",
+      "maxLength": 256,
+      "default": "",
+      "title": "Weather service token",
+      "x-sensitive": true,
+      "x-advanced": true
+    },
+
+    "general.config_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 1,
+      "title": "Config file version",
+      "description": "Written by the shell itself. Shown for information only.",
+      "readOnly": true
+    },
+    "general.legacy_mode": {
+      "type": "boolean",
+      "default": false,
+      "title": "Legacy mode",
+      "description": "Removed in version 1.5.0.",
+      "x-until": "1.5.0"
+    }
+  },
+
+  "storage": {
+    "bindings": {
+      "panel.enabled": {
+        "global": { "location": "main", "path": ["panel", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["panel", "enabled"] }
+      },
+      "panel.position": {
+        "global": { "location": "main", "path": ["panel", "position"] },
+        "monitor": { "location": "main_monitor", "path": ["panel", "position"] }
+      },
+      "panel.height": {
+        "global": { "location": "main", "path": ["panel", "height"] },
+        "monitor": { "location": "main_monitor", "path": ["panel", "height"] }
+      },
+      "panel.margins": {
+        "global": { "location": "extras", "path": ["panel", "margins"] },
+        "monitor": { "location": "extras_monitor", "path": ["monitors", "{monitor}", "panel_margins"] }
+      },
+      "panel.visibility": { "global": { "location": "main", "path": ["panel", "visibility"] } },
+      "panel.autohide": { "global": { "location": "main", "path": ["panel", "autohide"] } },
+      "panel.entries": { "global": { "location": "main", "path": ["panel", "entries"] } },
+      "panel.hidden_items": { "global": { "location": "main", "path": ["panel", "hiddenItems"] } },
+      "panel.accent": {
+        "global": { "location": "main", "path": ["panel", "accent"] },
+        "colorEncoding": "hex_rgb"
+      },
+      "panel.border": {
+        "global": { "location": "main", "path": ["panel", "border"] },
+        "colorEncoding": "hex_argb"
+      },
+      "panel.inactive_border": { "global": { "location": "main", "path": ["panel", "inactiveBorder"] } },
+
+      "appearance.font_family": { "global": { "location": "main", "path": ["appearance", "font", "family"] } },
+      "appearance.font_size": { "global": { "location": "main", "path": ["appearance", "font", "size"] } },
+      "appearance.scale": { "global": { "location": "main", "path": ["appearance", "scale"] } },
+      "appearance.transparency": { "global": { "location": "main", "path": ["appearance", "transparency"] } },
+      "appearance.blur": { "global": { "location": "main", "path": ["appearance", "blur"] } },
+      "appearance.animation_duration": { "global": { "location": "main", "path": ["appearance", "animDuration"] } },
+      "appearance.highlight_gradients": {
+        "global": { "location": "main", "path": ["appearance", "highlightGradients"] },
+        "colorEncoding": "hex_rgba"
+      },
+      "appearance.icon_rules": { "global": { "location": "main", "path": ["appearance", "iconRules"] } },
+
+      "wallpaper.directory": { "global": { "location": "main", "path": ["paths", "wallpaperDir"] } },
+      "wallpaper.fill_mode": {
+        "global": { "location": "main", "path": ["wallpaper", "fillMode"] },
+        "monitor": { "location": "main_monitor", "path": ["wallpaper", "fillMode"] }
+      },
+
+      "pointer.focus_mode": { "global": { "location": "main", "path": ["pointer", "follow"] } },
+      "pointer.follow_delay": { "global": { "location": "main", "path": ["pointer", "followDelay"] } },
+
+      "workspaces.first": { "monitor": { "location": "main_monitor", "path": ["workspaces", "first"] } },
+
+      "osd.enabled": { "global": { "location": "main", "path": ["osd", "enabled"] } },
+      "osd.monitor": { "global": { "location": "main", "path": ["osd", "monitor"] } },
+      "osd.timeout": { "global": { "location": "main", "path": ["osd", "hide-after"] } },
+
+      "notifications.do_not_disturb": { "global": { "location": "main", "path": ["notifications", "dnd"] } },
+      "notifications.urgent_bypass": { "global": { "location": "main", "path": ["notifications", "urgentBypassesDnd"] } },
+      "notifications.sound": { "global": { "location": "main", "path": ["notifications", "sound"] } },
+      "notifications.sound_volume": { "global": { "location": "main", "path": ["notifications", "soundVolume"] } },
+      "notifications.battery_warning": { "global": { "location": "main", "path": ["battery", "warningMessage"] } },
+
+      "idle.timeout": { "global": { "location": "main", "path": ["idle", "timeoutMs"] } },
+      "idle.steps": { "global": { "location": "main", "path": ["idle", "steps"] } },
+      "idle.lock_command": { "global": { "location": "main", "path": ["idle", "lockCommand"] } },
+      "idle.before_sleep_command": { "global": { "location": "main", "path": ["idle", "beforeSleepCommand"] } },
+
+      "game_mode.options": { "global": { "location": "main", "path": ["gameMode", "options"] } },
+      "game_mode.border_color": {
+        "global": { "location": "extras", "path": ["game_mode", "border_color"] },
+        "colorEncoding": "hypr_rgba"
+      },
+
+      "media.visualizer_rate": { "global": { "location": "main", "path": ["media", "visualizerRate"] } },
+      "media.players": { "global": { "location": "main", "path": ["media", "players"] } },
+
+      "weather.location": { "global": { "location": "main", "path": ["weather", "location"] } },
+      "weather.refresh_interval": { "global": { "location": "main", "path": ["weather", "refreshInterval"] } },
+      "weather.token": { "global": { "location": "secrets", "path": ["weather", "token"] } },
+
+      "general.config_version": { "global": { "location": "main", "path": ["configVersion"] } },
+      "general.legacy_mode": { "global": { "location": "main", "path": ["general", "_legacyMode"] } }
+    },
+
+    "migrations": [
+      {
+        "id": "osd_mode_became_enabled",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main", "path": ["osd", "mode"] },
+        "to": { "location": "main", "path": ["osd", "enabled"] },
+        "convert": { "name": "int_to_bool" }
+      },
+      {
+        "id": "pointer_follow_became_mode",
+        "in": "1.0.0",
+        "op": "retype",
+        "at": { "location": "main", "path": ["pointer", "follow"] },
+        "convert": { "name": "bool_to_int" }
+      },
+      {
+        "id": "hidden_items_became_list",
+        "in": "1.0.0",
+        "op": "retype",
+        "at": { "location": "main", "path": ["panel", "hiddenItems"] },
+        "convert": { "name": "wrap_in_list" }
+      },
+      {
+        "id": "idle_timeout_now_in_ms",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main", "path": ["idle", "timeout"] },
+        "to": { "location": "main", "path": ["idle", "timeoutMs"] },
+        "convert": { "name": "scale", "factor": 1000 }
+      },
+      {
+        "id": "visibility_values_renamed",
+        "in": "1.0.0",
+        "op": "rename_value",
+        "at": { "location": "main", "path": ["panel", "visibility"] },
+        "values": { "show": "always", "hide": "autohide" }
+      },
+      {
+        "id": "wallpaper_mode_renamed",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main", "path": ["wallpaper", "mode"] },
+        "to": { "location": "main", "path": ["wallpaper", "fillMode"] }
+      },
+      {
+        "id": "wallpaper_mode_renamed_monitor",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main_monitor", "path": ["wallpaper", "mode"] },
+        "to": { "location": "main_monitor", "path": ["wallpaper", "fillMode"] }
+      },
+      {
+        "id": "lock_command_moved",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main", "path": ["general", "lockCommand"] },
+        "to": { "location": "main", "path": ["idle", "lockCommand"] }
+      },
+      {
+        "id": "weather_token_moved",
+        "in": "1.0.0",
+        "op": "rename",
+        "from": { "location": "main", "path": ["weather", "token"] },
+        "to": { "location": "secrets", "path": ["weather", "token"] },
+        "note": "The token now lives in a separate file."
+      },
+      {
+        "id": "legacy_mode_removed",
+        "in": "1.5.0",
+        "op": "remove",
+        "at": { "location": "main", "path": ["general", "_legacyMode"] }
+      }
+    ]
+  }
+}
