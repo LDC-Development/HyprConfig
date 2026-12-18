@@ -286,7 +286,7 @@ This is enough for #20: views that show several monitors side by side read
 |---|---|---|
 | `scopeMonitor` | `string` | `""` for the global scope, otherwise the name of the monitor being edited. Starts as `""`. |
 | `setScopeMonitor(name: string)` | method, returns `editResult` | Switches the scope; `""` goes back to global. The monitor does not have to be connected. Refused with `NoMonitorScope` when `hasMonitorScope` is `false`, and with `UnsupportedMonitor` when the name fails the check of schema contract §13, rule 3. |
-| `monitors` | `list<Monitor>` | Every monitor that is connected or has per-monitor values in the target's files, connected or not (schema contract §7, "Monitors that are not connected"). |
+| `monitors` | `list<Monitor>` | Every monitor that is connected, or that has per-monitor values in the target's files or in the unsaved edits, connected or not (schema contract §7, "Monitors that are not connected"). A monitor that is disconnected while it has unsaved edits therefore stays in the list. |
 
 `Monitor`:
 
@@ -474,7 +474,18 @@ second step's action (`"--now"` in the default value); in the group option `pane
 
 | Helper | Returns | Meaning |
 |---|---|---|
-| `schemaAt(path: list)` | `ValueSchema` | The schema node for the part of the value at `path`, or `null`. |
+| `schemaAt(path: list)` | `ValueSchema` | The schema node for the part of the value at `path`, or `null`. It follows the schema, not the current value (below). |
+
+`schemaAt()` walks the schema tree only. A number (0 or more) leads to `items`, whatever the
+index, so an index past the end of the current list still has a node. A string leads to the
+field of that name in a group, or to `entries` in a map, whatever the key. In an `AnyType`
+that lists `array-of-string`, a number leads to its `items` (§7). The result is `null` only
+when no value at `path` can exist under the schema: a field the group does not have, a step
+that does not fit the node (a string on a list, a number on a group or map), or any step past
+a scalar. So on `idle.steps`,
+`schemaAt([0, "action", 1])` is the same node as `schemaAt([1, "action", 1])`, even though the
+first step's action is a string. Whether the current value has that part is what
+`Core.valueAt()` says.
 
 Rules:
 
@@ -525,8 +536,8 @@ nodes. Properties that do not apply to a node's kind are `undefined`, empty or `
 | `required` | `bool` | The field is in its group's `required`. |
 | `title`, `description` | `string` | Translated (schema contract §10, nested keys). MAY be empty. |
 | `defaultValue` | `var` | The node's `default`, or `undefined`. |
-| `readOnly`, `deprecated` | `bool` | The annotations of this node. |
-| `executes` | `bool` | This node is a command field (`x-executes`). |
+| `readOnly`, `deprecated` | `bool` | The annotations of this node. `readOnly` is also `true` on every node below a node that has it. |
+| `executes` | `bool` | This node is a command field (`x-executes`), or lies inside one: every node below a command field has `executes` `true` too. A control for one item of a command list, such as an item of `idle.lock_command`, therefore checks only its own node and is locked like the list (schema contract §13, rule 4). |
 | `containsExecutes` | `bool` | This node or any node below it is a command field. |
 | `enumValues` | `list<var>` | The allowed values, or empty when the node has no `enum`. |
 | `enumLabels`, `enumDescriptions` | `list<string>` | Translated, same order as `enumValues`. `enumDescriptions` MAY be empty. |
@@ -880,11 +891,12 @@ SpinBox {
     readonly property ValueSchema schema: option.schema
 
     // A SpinBox holds 32-bit integers: use that range where the schema has no bound.
-    // An exclusive bound itself is not allowed, so move one whole number inside it.
+    // Bounds need not be whole numbers, and an exclusive bound itself is not allowed,
+    // so round each bound inward to the nearest allowed whole number.
     from: schema.minimum === undefined ? -2147483648
-        : schema.minimumExclusive ? schema.minimum + 1 : schema.minimum
+        : schema.minimumExclusive ? Math.floor(schema.minimum) + 1 : Math.ceil(schema.minimum)
     to: schema.maximum === undefined ? 2147483647
-        : schema.maximumExclusive ? schema.maximum - 1 : schema.maximum
+        : schema.maximumExclusive ? Math.ceil(schema.maximum) - 1 : Math.floor(schema.maximum)
     stepSize: schema.step ?? 1
     value: option.effectiveValue ?? 0
     enabled: option.editable && !option.target.busy
