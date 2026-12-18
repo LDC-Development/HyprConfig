@@ -226,6 +226,9 @@ the color has no alpha channel and the UI MUST NOT offer one.
 - One to 8 segments, separated by `:`, at most 128 characters in total.
 - Each segment starts with a lowercase ASCII letter, followed by lowercase ASCII letters,
   digits, `_`, `.` or `-`.
+- A segment MUST NOT contain `--` or `..`. Why: a target may paste the segments into Lua code
+  without escaping them (Caelestia does, §16), and in Lua `--` starts a comment and `..` joins
+  strings, so either one could change the code the target builds.
 - Examples: `general:gaps_in`, `decoration:shadow:enabled`, `general:col.active_border`,
   `input:touchpad:tap-to-click`. All 353 option names in Hyprland 0.56.2 match (§16).
 - Spaces, quotes, brackets, `;`, `=` and `,` are not allowed. A name can therefore never carry
