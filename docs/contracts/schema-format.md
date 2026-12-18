@@ -610,9 +610,12 @@ of a file, or a set of files (one per monitor, for example).
   path root, even when their scopes differ, so the overlap rule (§9.2) sees all of them
   together. Locations with the same path root MUST have the same file format. Locations whose
   values can never meet, such as two different files or two separate parts of one file, have
-  different path roots. A location that shares its paths with no other location uses its own
-  id as its path root. Module docs list every path root, so the schema checker (§17, item 6)
-  can apply the same rule.
+  different path roots. Two locations of one file MUST either have the same path root or
+  start at points where neither lies inside the other's tree. A location that would start
+  inside another one's tree (for example one at the file root and one at its `panel` table)
+  uses that location's path root instead, with longer paths. A location that shares its paths
+  with no other location uses its own id as its path root. Module docs list every path root,
+  so the schema checker (§17, item 6) can apply the same rule.
 - **Schemas refer to locations only by id. A schema never contains a file path.** If schemas
   could hold paths, a bad schema could point the writer at `hyprland.lua`, at a file that
   `hyprland.lua` requires, or at `~/.bashrc`.
@@ -663,8 +666,15 @@ Non-normative examples of what module docs could define:
   two options would write over each other. For this check, `{monitor}` matches any one
   segment, since a monitor can have any name: with `extras` and `extras_monitor` from the
   table in §9.1, a global binding at `["monitors"]` or `["monitors", "default"]` overlaps a
-  monitor binding at `["monitors", "{monitor}", "gaps"]`. The core MUST reject a schema that
-  breaks this rule.
+  monitor binding at `["monitors", "{monitor}", "gaps"]`.
+- The table that holds `{monitor}` holds only monitors, because the module finds per-monitor
+  values by listing its keys (§7). So when one path has `{monitor}` at some position and
+  another path with the same path root has a literal segment at that position, with the
+  segments before it equal, the two overlap, whatever follows: `["monitors", "default", "x"]`
+  overlaps `["monitors", "{monitor}", "gaps"]`. Two monitor bindings that share the
+  placeholder and differ after it (`[…, "{monitor}", "gaps"]` and
+  `[…, "{monitor}", "position"]`) do not overlap.
+- The core MUST reject a schema that breaks either overlap rule.
 
 ### 9.3 Color encodings
 
@@ -1319,3 +1329,7 @@ These are not decided by this contract:
    depend on another field of the same list item.
 8. **Fixed-length number lists**, such as animation curves of 6 numbers, render as generic
    lists, without a label for each position.
+9. **Global values next to per-monitor tables.** A layout with global values in
+   `monitors.default` next to per-monitor values in `monitors.<name>` cannot be described in
+   format version 1, because the table that holds `{monitor}` holds only monitors (§9.2). No
+   version-1 target uses one; Caelestia keeps per-monitor values in separate files.
