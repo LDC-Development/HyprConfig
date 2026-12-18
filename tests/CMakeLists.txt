@@ -22,3 +22,13 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
         ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
     )
 endif()
+
+qt_add_executable(tst_json tst_json.cpp)
+target_link_libraries(tst_json PRIVATE hyprconfig_core Qt6::Test)
+# The example schema and translation used by the test (tests/data/schemas/README.md).
+target_compile_definitions(tst_json PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_json)
+
+add_test(NAME json COMMAND tst_json)
