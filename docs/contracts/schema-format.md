@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/nullzeiger507/HyprConfig/issues/11)). The example schema stays valid. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -57,6 +57,15 @@ schemas/
 - A file MUST be UTF-8 JSON (RFC 8259), with no byte order mark.
 - A file with a **duplicate key** in any object is invalid. Parsers disagree on which
   duplicate wins, so the core MUST reject such files instead of choosing one.
+- A string MUST NOT hold an unpaired surrogate escape, such as `"\ud800"` alone: it is valid
+  JSON grammar, but it stands for no character, and parsers disagree on what to do with it
+  (RFC 8259 §8.2). A pair that encodes one character (`"😀"`) is fine.
+- Every length in this contract (`maxLength`, the text limits in §10, the limits in §13) is
+  counted in Unicode code points, as in JSON Schema (validation §6.3.1): not in bytes and not
+  in UTF-16 code units. `é` counts 1, and so does `😀`.
+- A **control character** is any character of the Unicode category Cc: U+0000 to U+001F,
+  U+007F and U+0080 to U+009F. §5.2 says which ones values may hold, and §10 which ones texts
+  may hold.
 - JSON objects have no order, and Qt's `QJsonObject` sorts keys. Wherever order matters
   (UI order, list items), this format uses arrays or an explicit `x-order` keyword.
 
@@ -84,7 +93,7 @@ schemas/
 | `$defs` | no | Reusable value schemas (§5.6). |
 | `groups` | yes | UI layout: pages and sections (§6). |
 | `options` | yes | The catalog: option id → option definition (§4, §5). |
-| `storage` | yes | The adapter: bindings and migrations (§9, §11). |
+| `storage` | yes | The adapter: `bindings` (required, §9) and `migrations` (optional, §11). |
 
 ---
 
@@ -174,6 +183,18 @@ Everything else in JSON Schema is **not allowed**, including: `$id`, `$schema`, 
 `unevaluatedItems`, `unevaluatedProperties`, `multipleOf`, `examples`, `writeOnly`,
 `contentEncoding` and `contentMediaType`.
 
+Rules that hold wherever these keywords are used:
+
+- A node MUST NOT have both `minimum` and `exclusiveMinimum`, nor both `maximum` and
+  `exclusiveMaximum`.
+- Bounds MUST leave at least one valid value. A range that holds no value of the node's type
+  makes the file invalid: `minimum` 5 with `maximum` 3, or an `integer` with
+  `exclusiveMinimum` 0 and `exclusiveMaximum` 1. In the same way, `minLength`, `minItems` and
+  `minProperties` MUST NOT be greater than `maxLength`, `maxItems` and `maxProperties`.
+- Every `default`, at every level, MUST be valid against the node it is on: at the root of an
+  option, inside `items`, `properties` and `additionalProperties`, next to `$ref` (against
+  the definition it points to) and inside `$defs`.
+
 Why:
 
 - **No `pattern`**: a regular expression from a data file can take exponential time on some
@@ -194,12 +215,17 @@ Why:
 | `type` | Values | Notes |
 |---|---|---|
 | `boolean` | `true`, `false` | Toggle. |
-| `integer` | whole numbers | MUST stay within ±(2^53 − 1), the range a double (and QML) holds exactly. |
+| `integer` | whole numbers | A number with no fractional part is an integer however it is written (`1`, `1.0`, `1e2`), as in JSON Schema (validation §6.1.1). MUST stay within ±(2^53 − 1), the range a double (and QML) holds exactly. |
 | `number` | finite numbers | No NaN or infinity. |
-| `string` | UTF-8 text | MUST NOT contain U+0000 or control characters other than tab and newline. At most 4096 characters; `maxLength` MAY lower this limit, never raise it. |
+| `string` | UTF-8 text | MUST NOT contain a control character (§2) other than tab (U+0009) and newline (U+000A). At most 4096 characters; `maxLength` MAY lower this limit, never raise it. |
 
 `null` is not a type in this format. "No value" is expressed by the option being absent from
 the target's file (§12).
+
+Two values are equal as in JSON Schema (core §4.2.2): numbers when they have the same
+mathematical value (`1` and `1.0`), strings when they have the same code points, arrays when
+they have equal items in the same order, and objects when they have the same keys with equal
+values. This equality applies to duplicates in `enum`, to `uniqueItems` and to `x-when`.
 
 ### 5.3 Formats
 
@@ -208,18 +234,29 @@ are allowed:
 
 | `format` | Value syntax | UI hint |
 |---|---|---|
-| `color` | `#RRGGBB` or `#RRGGBBAA`, hex digits | Color picker. See `x-alpha` below. |
+| `color` | `#RRGGBB` or `#RRGGBBAA`, hex digits in either case | Color picker. See `x-alpha` below. |
 | `path` | A file system path as the target expects it | Text field; the UI MAY offer a file picker that only fills in the text. Never opened or loaded (§13). |
 | `font-family` | A font family name | Font list. |
 | `icon-name` | An icon name from the icon theme | Text field, with no preview. Never resolved or loaded (§13). |
-| `monitor` | A monitor (output) name, e.g. `DP-1` | List of connected monitors. |
-| `workspace` | A workspace name or number | Text field. |
+| `monitor` | A monitor (output) name, e.g. `DP-1`, that passes the check in §13, rule 3 | List of connected monitors. |
+| `workspace` | A workspace name or number. Only the general string rules apply (§5.2). | Text field. |
 | `identifier` | ASCII letters, digits, `_` and `-`, starting with a letter | Text field. |
 | `hyprland-option` | A Hyprland option name (rule below), e.g. `general:gaps_in` | Text field. |
 | `regex` | A regular expression that the target compiles | Text field, with a note that the target interprets the value. HyprConfig never compiles, runs or checks it (§13). |
 
 `x-alpha` (boolean, default `true`) MAY be used next to `"format": "color"`. When `false`,
 the color has no alpha channel and the UI MUST NOT offer one.
+
+- With `x-alpha` `true`, both forms are valid, and `#RRGGBB` is an opaque color (`AA` is
+  `FF`).
+- With `x-alpha` `false`, only `#RRGGBB` and `#RRGGBBFF` are valid.
+- These are the forms a schema and the value check accept. The core then holds every color
+  as `#RRGGBBAA`, and in the target's files the form follows `colorEncoding` (§9.3).
+
+A `monitor` value or map key MUST pass the same check as a monitor name in §13, rule 3: ASCII
+letters, digits, `_`, `-` and `.`, 1 to 64 characters, and not `.` or `..`. Hyprland can also
+name a monitor by its description (`desc:` followed by the make and model). Those names do
+not fit this check and are not supported in format version 1.
 
 `hyprland-option` names a Hyprland option the way `hyprctl` and several shells write it, with
 `:` between the parts:
@@ -243,8 +280,9 @@ the color has no alpha channel and the UI MUST NOT offer one.
 ### 5.4 Enums
 
 `enum` lists the allowed values. Values MUST all be strings or all be integers, matching
-`type`, with no duplicates. The values are exactly what the target stores, so no mapping is
-needed when writing.
+`type`, with no duplicates (equality as in §5.2). Each value MUST also be valid against the
+node's other keywords (`format`, `minLength`, `maxLength`, `minimum`, `maximum`, …). The
+values are exactly what the target stores, so no mapping is needed when writing.
 
 Labels and help for each value use two extension keywords, parallel to `enum`:
 
@@ -307,7 +345,7 @@ Rules for **lists**:
   default bar has two `spacer` entries on purpose). When a value repeats, the UI numbers the
   items that share it, in list order, for example "spacer (1)" and "spacer (2)". It plays no
   part in matching items when writing (§12, rule 3).
-- `uniqueItems` MAY be used for lists of scalars.
+- `uniqueItems` MAY be used for lists of scalars. Items are compared as in §5.2.
 - The property named by `x-itemKey` MUST be listed in `required` and be a `string` or an
   `integer`.
 - `default` values inside `items` are used to fill a new item when the user adds one. They
@@ -316,6 +354,11 @@ Rules for **lists**:
 Rules for **groups**:
 
 - `properties` is required. `additionalProperties` MUST NOT be present.
+- Property names use the path segment syntax of §9.2: an ASCII letter or `_`, then ASCII
+  letters, digits, `_` or `-`, at most 64 characters. A name therefore never holds `/` or `:`,
+  which separate the parts of a translation key (§10). When any binding of the option uses a
+  `lua` location, the property names in its value MUST also be valid Lua names and not Lua
+  reserved words, as path segments are, so the Lua writer never quotes them.
 - `x-order` (array of property names) gives the display order and MUST list every property
   when there are two or more.
 - `required` lists the properties a valid value MUST contain.
@@ -327,15 +370,16 @@ Rules for **maps**:
 - `additionalProperties` is required and is the schema of every value. `properties` MUST NOT
   be present. It MAY use `x-anyType` (§5.8) when values of one map have different types.
 - `propertyNames` MAY restrict keys, using only `format` (`identifier`, `monitor`,
-  `workspace` or `hyprland-option`), `minLength` and `maxLength`. Without it, keys use the
-  `identifier` format.
+  `workspace` or `hyprland-option`), `minLength` and `maxLength`. No other keyword is allowed
+  in it, annotations included. Without it, keys use the `identifier` format.
 - `maxProperties` is required (at most 1000).
 - Entries are matched by key when writing. When the user renames a key, the entry keeps its
   unknown fields under the new key.
 
 Lists, groups and maps MAY nest inside one another, at most **3 levels** deep. For example, a
-list of groups whose fields include a list of strings uses all 3 levels. An `x-anyType` that
-lists `array-of-string` counts as a list.
+list of groups whose fields include a list of strings uses all 3 levels. Levels are counted
+after `$ref` is resolved: a `$ref` counts as the list, group or map it points to. An
+`x-anyType` that lists `array-of-string` counts as a list.
 
 Example: a gradient, as a group.
 
@@ -395,8 +439,15 @@ example, one gradient shape for many border colors).
 
 - `$ref` MUST have the form `#/$defs/<name>`, where `<name>` uses the id syntax (§3).
 - A schema inside `$defs` MUST NOT contain `$ref`. There are no chains, so there are no cycles.
-- Next to `$ref`, only `title`, `description`, `default`, `deprecated`, `readOnly`,
-  `$comment` and `x-` keywords are allowed.
+- Next to `$ref`, only these keywords are allowed: the annotations `title`, `description`,
+  `default`, `deprecated`, `readOnly` and `$comment`, and, when the `$ref` is at the root of
+  an option, the keywords of §4 (`x-scopes`, `x-apply`, `x-when`, `x-keywords`, `x-advanced`,
+  `x-sensitive`, `x-defaultFromTarget`, `x-since`, `x-until`, `x-deprecation`).
+- No other keyword is allowed next to `$ref`, and no keyword of §5.7 either (`x-unit`,
+  `x-step`, `x-alpha`, `x-enumLabels`, `x-enumDescriptions`, `x-enumCaseInsensitive`,
+  `x-ordered`, `x-itemKey`, `x-order`, `x-anyType`, `x-executes`). Those shape the value or
+  how it is edited, and a shared definition is never changed for one use. A use that needs a
+  different shape needs its own definition.
 
 ### 5.7 Extension keywords allowed at any nesting level
 
@@ -490,10 +541,13 @@ each section lists option ids in display order.
 ]
 ```
 
-- Page and section ids use the id syntax (§3); section ids are unique within their page.
+- Page and section ids use the id syntax (§3). Page ids are unique across all pages; section
+  ids are unique within their page.
+- Every page has at least one section, and every section lists at least one option.
 - `title` is required on pages and optional on sections; `description` is optional on both.
-- `icon` is optional and names an icon from the UI's own fixed set. An unknown name falls back
-  to a generic icon. It is never a path or URL.
+- `icon` is optional and names an icon from the UI's own fixed set. It uses the id syntax with
+  a single segment (§3). An unknown name falls back to a generic icon. It is never a path or
+  URL.
 - **Every option appears in exactly one section.** Group placement is presentation only: it
   does not have to follow the option id or the storage path.
 
@@ -553,7 +607,14 @@ format is data with a fixed set of operators. There is no expression language.
 ```
 
 - A leaf condition has `option` and exactly one of `equals`, `notEquals` or `in`.
-- `all` and `any` combine conditions, nested at most 3 levels.
+- `in` is an array with at least one value and no duplicates (equality as in §5.2).
+- Every value in `equals`, `notEquals` and `in` MUST have the referenced option's type (a
+  whole number for `integer`, any finite number for `number`). When the referenced option
+  has an `enum`, every value MUST be one of its `enum` values.
+- `all` and `any` each hold an array of at least one condition.
+- `all` and `any` combine conditions. The condition tree is at most 3 levels deep: a lone
+  leaf is 1 level, and each `all` or `any` adds one. An `all` that holds an `any` that holds
+  leaves uses all 3 levels.
 - The referenced option MUST exist in the same file and have `type` `boolean`, `integer`,
   `number` or `string` (not `x-anyType`). It MUST NOT use `x-defaultFromTarget`, because its
   effective value is unknown while it is unset. Conditions MUST NOT form cycles.
@@ -689,6 +750,10 @@ inside lists and groups.
 | `hex_rgb` | `#RRGGBB` | Only for options with `"x-alpha": false`. |
 | `hypr_rgba` | `rgba(RRGGBBAA)` | Hyprland color strings. |
 
+- `colorEncoding` is only allowed on an option whose value holds at least one `format: color`
+  string, after `$ref` is resolved.
+- `hex_rgb` is only allowed when every color inside the option's value has `"x-alpha": false`.
+
 The conversion code lives in the core. Adding an encoding is a change to this contract.
 
 ---
@@ -704,8 +769,24 @@ English**.
 - The UI MUST render them as plain text (`Text.PlainText` in QML). This rule matters:
   Qt's default `AutoText` renders text that looks like HTML, and an `<img src="https://…">`
   in a description would make the app load something from the network.
-- No markup, no links, no line breaks in titles.
-- Lengths: titles and labels at most 80 characters; descriptions and notes at most 1000.
+- Control characters (§2): titles, labels (`x-enumLabels`) and keywords MUST NOT contain any.
+  Descriptions (`description`, `x-enumDescriptions`), `x-deprecation.message`, migration
+  notes and `$comment` MAY contain newline (U+000A) and no other control character.
+- No markup and no links. These texts, `$comment` and every string in a translation file
+  MUST NOT contain:
+  - `://` right after one or more ASCII letters (a URL scheme, such as `https://`);
+  - `www.` at the start of the text or right after a character that is not an ASCII letter
+    or digit (so `www.example` is caught, and a word that only ends in `www` is not);
+  - `<` followed by an ASCII letter, `/`, `!` or `?` (the start of an HTML or XML tag, a
+    comment or a processing instruction). A `<` followed by anything else, as in `a < b`, is
+    allowed;
+  - the bidirectional controls U+202A to U+202E and U+2066 to U+2069, which can make a text
+    read differently from what it holds.
+
+  Option values and defaults are not structure, so this check does not apply to them (§13,
+  rule 2).
+- Lengths: titles and labels at most 80 characters; descriptions, `x-deprecation.message`,
+  notes and `$comment` at most 1000.
 
 ### Displayed values
 
@@ -729,14 +810,26 @@ location in the file, then `:`, then the field:
 | Enum value label / description | `<optionId>:enum.<value>`, `<optionId>:enumDescription.<value>` |
 | Deprecation message | `<optionId>:deprecation` |
 | Nested field | `<optionId>` + one step per level, then the field: `/items`, `/properties/<name>`, `/additionalProperties`. Example: `idle.steps/items/properties/seconds:title` |
-| `$defs` entry | `$defs/<name>` + the same steps. Options that use `$ref` inherit these keys unless they set their own text. |
+| `$defs` entry | `$defs/<name>` + the same steps. |
 | Migration note | `migration/<migrationId>:note` |
 
 `<value>` is the enum value written as text (`top`, `2`).
 
+The part before the first `:` never contains `:`, since ids, property names (§5.5) and
+`$defs` names cannot. A key is therefore split at its first `:`.
+
+**Keys under `$ref`.** A node with `$ref`, at the root of an option or below it, has its own
+keys only for the text it sets next to `$ref` (`title`, `description`). Text it does not set,
+and all text inside the definition it points to, uses the `$defs/<name>` keys. In the full
+example (§14), `panel.border` sets its title, so it uses `panel.border:title`. The title of
+its `colors` field uses `$defs/gradient/properties/colors:title`, and a key such as
+`panel.border/properties/colors:title` matches nothing.
+
 ### Translation files
 
-`schemas/<target>/i18n/<locale>.json`, where `<locale>` is a name like `pt_BR` or `de`:
+`schemas/<target>/i18n/<locale>.json`, where `<locale>` is a name like `pt_BR` or `de`. It
+MUST match `[a-z]{2,3}(_[A-Z]{2})?`: a language code, then optionally `_` and a region code.
+The file's `locale` field MUST equal `<locale>`.
 
 ```json
 {
@@ -756,7 +849,10 @@ location in the file, then `:`, then the field:
 - Values are plain text with the same rules and limits as above. `:keywords` keys take an
   array of strings; every other key takes a string.
 - A missing key falls back to the English text in the schema. A key that matches nothing is
-  ignored; CI SHOULD warn about it.
+  ignored and reported as a warning; CI SHOULD warn about it. This includes a key whose part
+  after `:` is not one this contract lists, such as `panel.height:tooltip`. Its value MUST
+  still follow the rules above: those of its field, and those of descriptions for a field this
+  contract does not list.
 - Translation files hold text only. Anything else in them makes the file invalid.
 
 ---
@@ -767,9 +863,12 @@ location in the file, then `:`, then the field:
 
 - `versions.min` is inclusive and required. `versions.max` is exclusive, and `null` means
   "no upper bound yet".
-- Versions are `MAJOR.MINOR.PATCH`, digits only, compared number by number. The module turns
-  what it detects (for example a package version with a release suffix) into this form
-  before matching.
+- Versions are `MAJOR.MINOR.PATCH`, digits only, compared number by number. Each part is `0`
+  or a number with no leading zero (`1.02.0` is not valid), at most 2^32 − 1 (4294967295).
+  This holds for every version in a schema: `versions`, `x-since`, `x-until` and migration
+  `in`. The module turns what it detects (for example a package version with a release
+  suffix) into this form before matching.
+- When `versions.max` is not `null`, it MUST be greater than `versions.min`.
 - Ranges of files of the same target MUST NOT overlap. CI checks this.
 
 The core reports one of three states for the detected version:
@@ -789,7 +888,9 @@ range:
   (§8, "Hidden or disabled").
 - `x-until`: the first version that no longer has it. The UI hides it from that version on,
   and a `remove` migration (§11.3) tells the user about the leftover key.
-- Both MUST lie inside the file's range.
+- Both MUST lie inside the file's range: `x-since` at least `min` and less than `max`;
+  `x-until` greater than `min` and at most `max`. When `max` is `null`, only the limits on
+  `min` apply. When an option has both, `x-since` MUST be less than `x-until`.
 
 The UI MAY mark options whose `x-since` is recent as "new".
 
@@ -869,6 +970,11 @@ Rules:
 
 - Every migration has a unique `id` (§3), an `in` version (the first target version that reads
   the new form) and an `op`. `note` is optional plain text.
+- Paths in `from`, `to` and `at` follow the path rules of §9.2, but MUST NOT contain
+  `{monitor}` in format version 1.
+- In `rename_value`, `values` is an object whose keys and values are strings. When a binding
+  entry of any scope has the same location and path as `at`, that option MUST have a string
+  `enum`, and every new value MUST be one of its `enum` values.
 - **Migrations never run on their own.** The core finds the migrations that apply to the user's
   files and the UI shows them, with notes. Only after the user confirms does the core make a
   backup and apply them.
@@ -881,10 +987,12 @@ Rules:
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
-- A migration whose path holds an `x-executes` value, or a value with an `x-executes` field
-  anywhere inside it, MAY only be a `rename` without `convert`, or a `remove`. Never `retype`,
-  `rename_value` or a converting `rename`: converting a command could change what it runs. A
-  `rename` moves the value exactly as it was read (§13, rule 4).
+- A migration **holds a command field** when the path in any of its `from`, `to` or `at`
+  overlaps the binding path of an option whose schema has `x-executes` anywhere, after `$ref`
+  is resolved. Overlap is as in §9.2: the same path root, with `{monitor}` matching as
+  described there. Such a migration MAY only be a `rename` without `convert`, or a `remove`.
+  Never `retype`, `rename_value` or a converting `rename`: converting a command could change
+  what it runs. A `rename` moves the value exactly as it was read (§13, rule 4).
 
 ---
 
@@ -952,11 +1060,12 @@ every PR that touches `schemas/` or this contract.
    file; it never skips the unknown part.
 2. **Nothing executable in the structure.** No code, commands, templates, expressions,
    regular expressions or URLs in the schema's structure: keywords, ids, location ids, path
-   segments, texts (§10), `$comment`, or translation files. Option values and defaults are
-   different. They are the target's data and MAY hold what the target accepts, such as a
-   command (`x-executes`), a regular expression (`format: regex`) or a path (`format: path`,
-   including target-specific forms such as `root:/assets/…`). HyprConfig never runs, compiles,
-   opens or loads them (rule 8), and a default is shown, never written (§12, rule 1).
+   segments, texts (§10), `$comment`, or translation files. §10 lists the exact checks for
+   texts. Option values and defaults are different. They are the target's data and MAY hold
+   what the target accepts, such as a command (`x-executes`), a regular expression
+   (`format: regex`) or a path (`format: path`, including target-specific forms such as
+   `root:/assets/…`). HyprConfig never runs, compiles, opens or loads them (rule 8), and a
+   default is shown, never written (§12, rule 1).
 3. **No paths in the structure.** Files are reached through module-defined location ids
    (§9.1). A monitor name used to build a file path MUST match: ASCII letters, digits, `_`,
    `-` and `.`, 1 to 64 characters, and not `.` or `..`. If a name fails, per-monitor
@@ -1007,16 +1116,16 @@ every PR that touches `schemas/` or this contract.
 |---|---|
 | Schema file size | 2 MiB |
 | Translation file size | 1 MiB |
-| JSON nesting depth in a schema file | 32 |
-| Lists, groups and maps inside one another | 3 levels (§5.5) |
+| JSON nesting depth in a schema file | 32. Every object and array on the path from the root counts one level; the root object is level 1. |
+| Lists, groups and maps inside one another | 3 levels, counted after `$ref` is resolved (§5.5) |
 | Options per file | 5000 |
 | Values in an `enum` | 256 |
 | `maxItems`, `maxProperties` | at most 1000 |
-| Strings in values | 4096 characters (`maxLength` can only lower it) |
+| Strings in values | 4096 characters (`maxLength` can only lower it). All lengths are in code points (§2). |
 | Titles and labels | 80 characters |
-| Descriptions and notes | 1000 characters |
+| Descriptions, notes and `$comment` | 1000 characters |
 | `x-keywords` | 16 words of up to 32 characters |
-| `x-when` nesting | 3 levels |
+| `x-when` nesting | 3 levels: the depth of the condition tree, a lone leaf being 1 (§8) |
 
 ---
 
@@ -1324,7 +1433,8 @@ These are not decided by this contract:
 6. **Tooling** (follow-up PRs, `tools/` and CI): a machine-readable meta-schema for this format
    and a checker for the cross-references JSON Schema cannot express (every option in exactly
    one section, one binding per scope, `x-when` targets and cycles, non-overlapping ranges,
-   translation keys).
+   translation keys). The core's loader and the Python checker run the same conformance cases
+   in `tests/data/schemas/conformance/`, so they accept and reject the same files.
 7. **Conditions inside a list item.** `x-when` refers to options only, so a field cannot
    depend on another field of the same list item.
 8. **Fixed-length number lists**, such as animation curves of 6 numbers, render as generic

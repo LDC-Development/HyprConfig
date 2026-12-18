@@ -35,3 +35,67 @@ jobs:
         env:
           HYPRLAND_INSTANCE_SIGNATURE: fake-ci-instance
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  sanitizers:
+    name: Tests with sanitizers (ASan + UBSan)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative lua
+
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        # HYPRCONFIG_SANITIZE adds -fsanitize=address,undefined to every target of the project.
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DHYPRCONFIG_SANITIZE=ON -DHYPRCONFIG_LUA_EXECUTABLE=/usr/bin/lua
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        # UBSan only prints a report and goes on by default; halt_on_error makes any undefined
+        # behaviour fail the test. detect_leaks turns on LeakSanitizer, so a leak fails too.
+        env:
+          HYPRLAND_INSTANCE_SIGNATURE: fake-ci-instance
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        # clang provides clang-tidy and run-clang-tidy; run-clang-tidy is a Python script.
+        run: |
+          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative lua clang python
+
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        # Built with clang, so compile_commands.json holds only flags clang-tidy understands
+        # (Qt adds a GCC-only flag when built with GCC).
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DHYPRCONFIG_LUA_EXECUTABLE=/usr/bin/lua
+
+      - name: Build
+        # Generates the moc and QML headers the sources include.
+        run: cmake --build build
+
+      - name: clang-tidy
+        # Only the project's own sources under src/ and tests/, never build output or generated
+        # moc files. Each file picks up the nearest .clang-tidy (tests/ has its own). Any warning
+        # fails the job. If the filter matched no file, clang-tidy would check nothing and pass,
+        # so the job first fails when the compilation database has none of our sources.
+        run: |
+          filter="^$PWD/(src|tests)/.*\.cpp$"
+          count=$(grep -oE "\"file\": \"$PWD/(src|tests)/[^\"]*\.cpp\"" build/compile_commands.json | sort -u | wc -l)
+          echo "clang-tidy checks $count source files"
+          test "$count" -gt 0
+          run-clang-tidy -p build -quiet -warnings-as-errors='*' "$filter"
