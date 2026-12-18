@@ -52,11 +52,11 @@ which has `"x-until": "1.5.0"`.
 | §5.3 `identifier` | items of `panel.hidden_items`, `name` in `idle.steps`, keys of `media.players` |
 | §5.3 `hyprland-option` | keys of `game_mode.options` |
 | §5.4 enums | `panel.position` (strings), `panel.visibility` (with `x-enumDescriptions`), `wallpaper.fill_mode` (`x-enumCaseInsensitive`), `pointer.focus_mode` (integers), `id` inside the items of `panel.entries` |
-| §5.5 lists | `panel.hidden_items` (scalars, `uniqueItems`), `panel.entries` (groups, `x-ordered`, `x-itemKey` with `spacer` twice, `minItems`), `appearance.icon_rules` (groups, no `x-itemKey`) |
+| §5.5 lists | `panel.hidden_items` (scalars, `uniqueItems`), `panel.entries` (groups, `x-ordered`, `x-itemKey` with `spacer` twice, `minItems`), `appearance.icon_rules` (groups, no `x-itemKey`), `appearance.highlight_gradients` (groups through `$ref`) |
 | §5.5 groups | `panel.margins`, `$defs/gradient` |
 | §5.5 maps | `game_mode.options` (`propertyNames` with `hyprland-option`, `minProperties`), `media.players` (identifier keys with `minLength`/`maxLength`, values are groups) |
-| §5.5 three levels of nesting | `idle.steps`: list, then group, then `action` as a list of strings |
-| §5.6 `$defs` and `$ref` | `panel.border` (inherits the description), `panel.inactive_border` (sets its own) |
+| §5.5 three levels of nesting | `idle.steps`: list, then group, then `action` as a list of strings; `appearance.highlight_gradients`: list, then the gradient group through `$ref`, then its list of colors |
+| §5.6 `$defs` and `$ref` | `panel.border` (inherits the description), `panel.inactive_border` (sets its own), the `items` of `appearance.highlight_gradients` (a `$ref` below the root, with its own title) |
 | §5.7 `x-unit` | `px` `panel.height`, `pt` `appearance.font_size`, `ms` `appearance.animation_duration`, `s` `osd.timeout`, `min` `weather.refresh_interval`, `percent` `appearance.transparency`, `degrees` gradient angle, `hz` `media.visualizer_rate` |
 | §5.7 `x-step` | whole steps (`panel.height`) and fractional steps (`appearance.font_size`, `appearance.scale`) |
 | §5.8 `x-anyType` | `action` in `idle.steps` (string or list of strings), values of `game_mode.options` (integer, number or boolean; the default has all three) |
@@ -65,9 +65,9 @@ which has `"x-until": "1.5.0"`.
 | §8 `x-when` | `equals` (`panel.position`), `in` inside `all` (`panel.height`), `notEquals` on a number (`appearance.blur`), `equals` on an integer (`pointer.follow_delay`), `all` holding `any` (`notifications.sound_volume`), a condition on an option that is itself conditional (`notifications.urgent_bypass`) |
 | §8 `x-apply` | `live` written out (`panel.enabled`) and by default (most), `reload` (`appearance.scale`), `restart` (`panel.position`) |
 | §8 metadata | `x-keywords` (`panel.enabled`, `panel.height`, `appearance.transparency`, `idle.steps`), `x-advanced` (`panel.inactive_border`, `weather.token`), `x-sensitive` (`weather.location`, `weather.token`), `x-defaultFromTarget` (`wallpaper.directory`, `osd.monitor`), `readOnly` (`general.config_version`), `deprecated` with `x-deprecation` (`panel.autohide`, replaced by `panel.visibility`) |
-| §8, §13 rule 4 `x-executes` | `idle.lock_command` (a list of strings), `action` inside the items of `idle.steps` (other fields of the item stay editable) |
+| §8, §13 rule 4 `x-executes` | all three shapes §5.7 allows: `idle.before_sleep_command` (a string), `idle.lock_command` (a list of strings), `action` inside the items of `idle.steps` (a string or a list of strings; other fields of the item stay editable) |
 | §9.2 bindings | all five locations; the `{monitor}` placeholder in a Lua location (`panel.margins`); a path segment with `-` (`osd.timeout`) and one starting with `_` (`general.legacy_mode`); a one-segment path (`general.config_version`) |
-| §9.3 `colorEncoding` | `hex_rgb` (`panel.accent`), `hex_argb` (`panel.border`), `hypr_rgba` (`game_mode.border_color`), the default `hex_rgba` (`panel.inactive_border`) |
+| §9.3 `colorEncoding` | `hex_rgb` (`panel.accent`), `hex_argb` (`panel.border`), `hypr_rgba` (`game_mode.border_color`), `hex_rgba` written out (`appearance.highlight_gradients`) and by default (`panel.inactive_border`) |
 | §10 plain text | the default of `notifications.battery_warning` contains markup and must be shown as written, never rendered |
 | §11.2 `x-since`, `x-until` | `media.visualizer_rate` (since 1.2.0), `general.legacy_mode` (until 1.5.0) |
 | §11.3 migrations | `rename` (`wallpaper_mode_renamed`, plus `_monitor` for the per-monitor files), `rename` across locations with a `note` (`weather_token_moved`), `rename` with `int_to_bool` (`osd_mode_became_enabled`) and with `scale` (`idle_timeout_now_in_ms`), `retype` with `bool_to_int` (`pointer_follow_became_mode`) and `wrap_in_list` (`hidden_items_became_list`), `rename_value` (`visibility_values_renamed`), `remove` (`legacy_mode_removed`), and a `rename` without `convert` of a command field (`lock_command_moved`) |
@@ -76,7 +76,9 @@ which has `"x-until": "1.5.0"`.
 
 `example_shell/i18n/pt_BR.json` uses every kind of translation key in contract §10: target,
 pages, sections, options, keywords, enum labels and descriptions, a deprecation message,
-nested fields, `additionalProperties`, `$defs` and a migration note.
+nested fields, `additionalProperties`, `$defs` and a migration note. The fields of the gradients
+in `appearance.highlight_gradients` have no text of their own, so they use the `$defs/gradient`
+keys; the `items` node sets its own title and has its own key.
 
 `media.visualizer_rate` and `media.players` have no Portuguese text on purpose, so the UI's
 fallback to English can be tested.

@@ -55,7 +55,16 @@
       "icon": "palette",
       "sections": [
         { "id": "text", "title": "Text", "options": ["appearance.font_family", "appearance.font_size", "appearance.scale"] },
-        { "id": "effects", "title": "Effects", "options": ["appearance.transparency", "appearance.blur", "appearance.animation_duration"] },
+        {
+          "id": "effects",
+          "title": "Effects",
+          "options": [
+            "appearance.transparency",
+            "appearance.blur",
+            "appearance.animation_duration",
+            "appearance.highlight_gradients"
+          ]
+        },
         {
           "id": "icons",
           "title": "Window icons",
@@ -95,7 +104,11 @@
       "title": "System",
       "icon": "system",
       "sections": [
-        { "id": "idle", "title": "Idle", "options": ["idle.timeout", "idle.steps", "idle.lock_command"] },
+        {
+          "id": "idle",
+          "title": "Idle",
+          "options": ["idle.timeout", "idle.steps", "idle.lock_command", "idle.before_sleep_command"]
+        },
         { "id": "game_mode", "title": "Game mode", "options": ["game_mode.options", "game_mode.border_color"] },
         { "id": "media", "title": "Media", "options": ["media.visualizer_rate", "media.players"] },
         { "id": "weather", "title": "Weather", "options": ["weather.location", "weather.refresh_interval", "weather.token"] },
@@ -292,6 +305,20 @@
       "title": "Animation length",
       "x-unit": "ms",
       "x-step": 50
+    },
+    "appearance.highlight_gradients": {
+      "$comment": "A $ref below the root: every item is a $defs/gradient. Its fields take their text, and its translations, from $defs/gradient.",
+      "type": "array",
+      "title": "Highlight gradients",
+      "description": "Gradients the shell uses, in turn, to highlight new notifications.",
+      "items": { "$ref": "#/$defs/gradient", "title": "Gradient" },
+      "minItems": 1,
+      "maxItems": 8,
+      "x-ordered": true,
+      "default": [
+        { "colors": ["#FF8800FF", "#FFCC00FF"], "angle": 90 },
+        { "colors": ["#33CCFF80"] }
+      ]
     },
     "appearance.icon_rules": {
       "type": "array",
@@ -498,6 +525,16 @@
       "description": "Program the shell runs to lock the screen.",
       "x-executes": true
     },
+    "idle.before_sleep_command": {
+      "$comment": "A command field that is a single string, the third shape x-executes allows (contract section 5.7).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "example-before-sleep",
+      "title": "Before sleep command",
+      "description": "Command line the shell runs right before the computer goes to sleep.",
+      "x-executes": true
+    },
 
     "game_mode.options": {
       "type": "object",
@@ -634,6 +671,10 @@
       "appearance.transparency": { "global": { "location": "main", "path": ["appearance", "transparency"] } },
       "appearance.blur": { "global": { "location": "main", "path": ["appearance", "blur"] } },
       "appearance.animation_duration": { "global": { "location": "main", "path": ["appearance", "animDuration"] } },
+      "appearance.highlight_gradients": {
+        "global": { "location": "main", "path": ["appearance", "highlightGradients"] },
+        "colorEncoding": "hex_rgba"
+      },
       "appearance.icon_rules": { "global": { "location": "main", "path": ["appearance", "iconRules"] } },
 
       "wallpaper.directory": { "global": { "location": "main", "path": ["paths", "wallpaperDir"] } },
@@ -660,6 +701,7 @@
       "idle.timeout": { "global": { "location": "main", "path": ["idle", "timeoutMs"] } },
       "idle.steps": { "global": { "location": "main", "path": ["idle", "steps"] } },
       "idle.lock_command": { "global": { "location": "main", "path": ["idle", "lockCommand"] } },
+      "idle.before_sleep_command": { "global": { "location": "main", "path": ["idle", "beforeSleepCommand"] } },
 
       "game_mode.options": { "global": { "location": "main", "path": ["gameMode", "options"] } },
       "game_mode.border_color": {
