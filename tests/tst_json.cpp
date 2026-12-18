@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <QByteArray>
 #include <QDir>
@@ -152,6 +153,8 @@ constexpr std::array errorCases{
     fails("duplicate key, escaped slash", R"({"a/b":1,"a\/b":2})"sv, ParseErrorCode::DuplicateKey,
           9),
     fails("duplicate empty key", R"({"":1,"":2})"sv, ParseErrorCode::DuplicateKey, 6),
+    fails("duplicate key, raw and escaped emoji", "{\"\xF0\x9F\x9A\x80\":1,\"\\uD83D\\uDE80\":2}"sv,
+          ParseErrorCode::DuplicateKey, 10),
     // Strings
     fails("raw tab in string", "\"a\tb\""sv, ParseErrorCode::ControlCharacter, 2),
     fails("raw newline in string", "\"a\nb\""sv, ParseErrorCode::ControlCharacter, 2),
@@ -167,6 +170,7 @@ constexpr std::array errorCases{
     fails("bad hex digit", R"("\u12G4")"sv, ParseErrorCode::BadEscape, 1),
     fails("short hex escape", R"("\u12")"sv, ParseErrorCode::BadEscape, 1),
     fails("lone high surrogate", R"("\uD800")"sv, ParseErrorCode::LoneSurrogate, 1),
+    fails("high surrogate at the end", R"("\uD83D)"sv, ParseErrorCode::LoneSurrogate, 1),
     fails("lone low surrogate", R"("\uDC00")"sv, ParseErrorCode::LoneSurrogate, 1),
     fails("high surrogate then text", R"("\uD83Dx")"sv, ParseErrorCode::LoneSurrogate, 1),
     fails("high surrogate then letter", R"("\uD83D\u0041")"sv, ParseErrorCode::LoneSurrogate, 1),
@@ -188,6 +192,8 @@ constexpr std::array errorCases{
     fails("hex number", "0x10"sv, ParseErrorCode::TrailingContent, 1),
     fails("overflow", "1e309"sv, ParseErrorCode::NumberOutOfRange, 0),
     fails("negative overflow", "-1e309"sv, ParseErrorCode::NumberOutOfRange, 0),
+    fails("just above the largest double", "1.7976931348623159e308"sv,
+          ParseErrorCode::NumberOutOfRange, 0),
     fails("long integer overflow",
           "1000000000000000000000000000000000000000000000000000000000000000000000000000000000"
           "0000000000000000000000000000000000000000000000000000000000000000000000000000000000"
@@ -236,11 +242,17 @@ constexpr std::array numberCases{
            true),
     number("2^63", "9223372036854775808"sv, Kind::Number, std::nullopt, 9223372036854775808.0,
            true),
+    // The double of -2^63 - 1 is -2^63, which fits std::int64_t, so integer() gives that.
+    number("below int64 min", "-9223372036854775809"sv, Kind::Number, INT64_MIN,
+           -9223372036854775808.0, true),
     number("1.0", "1.0"sv, Kind::Number, 1, 1.0, true),
     number("1.5", "1.5"sv, Kind::Number, std::nullopt, 1.5, false),
     number("exponent", "1E2"sv, Kind::Number, 100, 100.0, true),
     number("negative exponent", "25e-2"sv, Kind::Number, std::nullopt, 0.25, false),
     number("1e308", "1e308"sv, Kind::Number, std::nullopt, 1e308, true),
+    number("largest double", "1.7976931348623157e308"sv, Kind::Number, std::nullopt,
+           1.7976931348623157e308, true),
+    number("minus zero with exponent", "-0.0e-0"sv, Kind::Number, 0, -0.0, true),
     number("smallest normal", "2.2250738585072014e-308"sv, Kind::Number, std::nullopt,
            2.2250738585072014e-308, false),
     number("zero with huge exponent", "0e-999"sv, Kind::Number, 0, 0.0, true),
@@ -272,6 +284,13 @@ constexpr std::array stringCases{
     unescapes("raw UTF-8", "\"Programa\xC3\xA7\xC3\xA3o \xF0\x9F\x9A\x80\""sv,
               "Programa\xC3\xA7\xC3\xA3o \xF0\x9F\x9A\x80"sv),
     unescapes("raw U+10FFFF", "\"\xF4\x8F\xBF\xBF\""sv, "\xF4\x8F\xBF\xBF"sv),
+    // The smallest and largest sequences each UTF-8 rule accepts.
+    unescapes("UTF-8 C2 80", "\"\xC2\x80\""sv, "\xC2\x80"sv),
+    unescapes("UTF-8 E0 A0 80", "\"\xE0\xA0\x80\""sv, "\xE0\xA0\x80"sv),
+    unescapes("UTF-8 ED 9F BF", "\"\xED\x9F\xBF\""sv, "\xED\x9F\xBF"sv),
+    unescapes("UTF-8 EF BF BF", "\"\xEF\xBF\xBF\""sv, "\xEF\xBF\xBF"sv),
+    unescapes("UTF-8 F0 90 80 80", "\"\xF0\x90\x80\x80\""sv, "\xF0\x90\x80\x80"sv),
+    unescapes("UTF-8 F4 8F BF BF", "\"\xF4\x8F\xBF\xBF\""sv, "\xF4\x8F\xBF\xBF"sv),
     unescapes("DEL is not a control byte here", "\"\x7F\""sv, "\x7F"sv),
 };
 
@@ -298,8 +317,11 @@ constexpr std::array equalityCases{
     compares("1 and 1e0", "1"sv, "1e0"sv, true),
     compares("0 and -0", "0"sv, "-0"sv, true),
     compares("0 and -0.0", "0"sv, "-0.0"sv, true),
+    compares("0 and -0.0e-0", "0"sv, "-0.0e-0"sv, true),
     compares("1 and 1.5", "1"sv, "1.5"sv, false),
     compares("2^63 - 1 and 2^63", "9223372036854775807"sv, "9223372036854775808"sv, false),
+    compares("int64 min and its double", "-9223372036854775808"sv, "-9.223372036854775808e18"sv,
+             true),
     compares("2^53 + 1 and its double", "9007199254740993"sv, "9007199254740993.0"sv, false),
     compares("number and string", "1"sv, R"("1")"sv, false),
     compares("null and false", "null"sv, "false"sv, false),
@@ -365,6 +387,7 @@ class TestJson : public QObject
     void sizeLimit();
     void depthLimit_data();
     void depthLimit();
+    void depthCeiling();
     void literals();
     void numbers_data();
     void numbers();
@@ -482,6 +505,28 @@ void TestJson::depthLimit()
         parseFails(hugeError, huge, json::Limits{.maxBytes = huge.size(), .maxDepth = maxDepth}));
     QCOMPARE(codeName(hugeError.code), codeName(ParseErrorCode::TooDeep));
     QCOMPARE(hugeError.offset, bracket);
+}
+
+void TestJson::depthCeiling()
+{
+    // A caller's maxDepth above the ceiling counts as the ceiling.
+    const json::Limits unlimited{
+        .maxBytes = std::size_t{16} * 1024 * 1024,
+        .maxDepth = std::numeric_limits<std::size_t>::max(),
+    };
+    json::Value deepest;
+    QVERIFY(parseValid(deepest, nestedArrays(json::maxDepthCeiling), unlimited));
+    QVERIFY(parseValid(deepest, nestedObjects(json::maxDepthCeiling), unlimited));
+
+    json::ParseError arrays{};
+    QVERIFY(parseFails(arrays, nestedArrays(json::maxDepthCeiling + 1), unlimited));
+    QCOMPARE(codeName(arrays.code), codeName(ParseErrorCode::TooDeep));
+    QCOMPARE(arrays.offset, json::maxDepthCeiling);
+
+    json::ParseError objects{};
+    QVERIFY(parseFails(objects, nestedObjects(100000), unlimited));
+    QCOMPARE(codeName(objects.code), codeName(ParseErrorCode::TooDeep));
+    QCOMPARE(objects.offset, json::maxDepthCeiling * 5);
 }
 
 void TestJson::literals()

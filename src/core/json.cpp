@@ -21,7 +21,7 @@ Value::Value(Value &&other) noexcept = default;
 Value &Value::operator=(Value &&other) noexcept = default;
 Value::~Value() = default;
 
-// Recursion is bounded by the nesting depth of the value, at most Limits::maxDepth.
+// Recursion is bounded by the nesting depth of the value, at most maxDepthCeiling.
 Value Value::clone() const // NOLINT(misc-no-recursion)
 {
     Value copy;
@@ -193,7 +193,7 @@ bool isNumber(Kind kind)
 
 } // namespace
 
-// Recursion is bounded by the nesting depth of the values, at most Limits::maxDepth.
+// Recursion is bounded by the nesting depth of the values, at most maxDepthCeiling.
 bool operator==(const Value &lhs, const Value &rhs) // NOLINT(misc-no-recursion)
 {
     const Kind lhsKind = lhs.kind();
@@ -386,12 +386,17 @@ ParseError makeError(std::string_view bytes, ParseErrorCode code, std::size_t of
 
 } // namespace
 
+namespace detail {
+
 // Recursive descent. Each nested array or object adds one level, and the depth is checked
-// before descending, so the recursion is at most Limits::maxDepth deep.
-class Parser
+// before descending, so the recursion is at most Limits::maxDepth (and maxDepthCeiling) deep.
+class JsonParser
 {
   public:
-    Parser(std::string_view bytes, const Limits &limits) : bytes_(bytes), limits_(limits) {}
+    JsonParser(std::string_view bytes, const Limits &limits)
+        : bytes_(bytes), maxDepth_(std::min(limits.maxDepth, maxDepthCeiling))
+    {
+    }
 
     std::variant<Value, ParseError> run()
     {
@@ -409,7 +414,7 @@ class Parser
 
   private:
     std::string_view bytes_;
-    Limits limits_;
+    std::size_t maxDepth_;
     std::size_t pos_ = 0;
     std::size_t depth_ = 0;
     ParseErrorCode error_ = ParseErrorCode::UnexpectedEnd;
@@ -439,7 +444,7 @@ class Parser
         }
     }
 
-    bool parseValue(Value &out) // NOLINT(misc-no-recursion): bounded by Limits::maxDepth
+    bool parseValue(Value &out) // NOLINT(misc-no-recursion): bounded by maxDepth_
     {
         if (atEnd()) {
             return failHere();
@@ -485,7 +490,7 @@ class Parser
 
     bool enterContainer()
     {
-        if (depth_ >= limits_.maxDepth) {
+        if (depth_ >= maxDepth_) {
             return fail(ParseErrorCode::TooDeep, pos_);
         }
         ++depth_;
@@ -493,7 +498,7 @@ class Parser
         return true;
     }
 
-    bool parseArray(Value &out) // NOLINT(misc-no-recursion): bounded by Limits::maxDepth
+    bool parseArray(Value &out) // NOLINT(misc-no-recursion): bounded by maxDepth_
     {
         if (!enterContainer()) {
             return false;
@@ -543,7 +548,7 @@ class Parser
     }
 
     // `"key": value`; pos_ is where the key should start.
-    bool parseMember(Member &member) // NOLINT(misc-no-recursion): bounded by Limits::maxDepth
+    bool parseMember(Member &member) // NOLINT(misc-no-recursion): bounded by maxDepth_
     {
         if (peek() != '"') {
             return failHere();
@@ -560,7 +565,7 @@ class Parser
         return parseValue(member.value);
     }
 
-    bool parseObject(Value &out) // NOLINT(misc-no-recursion): bounded by Limits::maxDepth
+    bool parseObject(Value &out) // NOLINT(misc-no-recursion): bounded by maxDepth_
     {
         if (!enterContainer()) {
             return false;
@@ -846,6 +851,8 @@ class Parser
     }
 };
 
+} // namespace detail
+
 std::variant<Value, ParseError> parse(std::string_view bytes, const Limits &limits)
 {
     if (bytes.size() > limits.maxBytes) {
@@ -857,7 +864,7 @@ std::variant<Value, ParseError> parse(std::string_view bytes, const Limits &limi
     if (const std::optional<std::size_t> invalid = findInvalidUtf8(bytes)) {
         return makeError(bytes, ParseErrorCode::InvalidUtf8, *invalid);
     }
-    return Parser(bytes, limits).run();
+    return detail::JsonParser(bytes, limits).run();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -945,6 +952,14 @@ std::variant<std::string, ReadError> readFile(const std::filesystem::path &path,
     }
     if (std::cmp_less(info.st_size, 0) || std::cmp_greater(info.st_size, maxBytes)) {
         return ReadError{ReadErrorCode::TooLarge};
+    }
+    // It is a regular file: read it in blocking mode, so a FUSE or network file system never
+    // answers a read with EAGAIN.
+    const int flags = ::fcntl(fd.get(), F_GETFL);
+    if (flags < 0 || ::fcntl(fd.get(), F_SETFL,
+                             static_cast<int>(static_cast<unsigned int>(flags) &
+                                              ~static_cast<unsigned int>(O_NONBLOCK))) != 0) {
+        return ReadError{ReadErrorCode::ReadFailed};
     }
 
     // Read at most maxBytes + 1 bytes: the file can grow after fstat.

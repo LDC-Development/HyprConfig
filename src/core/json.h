@@ -41,6 +41,10 @@ enum class Kind : std::uint8_t
 
 struct Member;
 
+namespace detail {
+class JsonParser;
+} // namespace detail
+
 // A parsed JSON value, made by parse() or clone(); a default-constructed Value is null.
 // Values can be moved but not copied, so a large tree is never copied by accident; clone()
 // makes a deep copy when one is really needed.
@@ -90,14 +94,16 @@ class Value
     // nullptr when there is none or this is not an object. O(log n).
     [[nodiscard]] const Value *find(std::string_view key) const;
 
-    // Equality as defined by JSON Schema (core, §4.2.2): same kind of value, numbers equal when
-    // they have the same mathematical value (1 == 1.0, -0 == 0), strings equal byte for byte,
-    // arrays equal item by item in order, objects equal when they have the same keys with equal
-    // values, in any order.
+    // Equality as defined by JSON Schema (core, §4.2.2): same kind of value, strings equal byte
+    // for byte, arrays equal item by item in order, objects equal when they have the same keys
+    // with equal values, in any order. Numbers: two Integers are equal as std::int64_t, two
+    // Numbers as doubles (-0.0 == 0.0), and an Integer equals a Number only when the double holds
+    // exactly that integer (1 == 1.0). Within the contract's integer range, ±(2^53 - 1), this is
+    // equality of mathematical values; beyond it, a Number is only as exact as its double.
     friend bool operator==(const Value &lhs, const Value &rhs);
 
   private:
-    friend class Parser;
+    friend class detail::JsonParser;
 
     struct Object
     {
@@ -116,10 +122,15 @@ struct Member
     Value value;
 };
 
+// The deepest nesting parse() ever allows, whatever Limits::maxDepth says. It keeps the
+// recursion in parse(), ~Value(), clone() and operator== bounded for every caller.
+inline constexpr std::size_t maxDepthCeiling = 256;
+
 struct Limits
 {
     std::size_t maxBytes;
-    // The deepest nesting of arrays and objects. A root object or array is at depth 1.
+    // The deepest nesting of arrays and objects. A root object or array is at depth 1. A value
+    // above maxDepthCeiling counts as maxDepthCeiling.
     std::size_t maxDepth;
 };
 
@@ -130,10 +141,13 @@ inline constexpr Limits translationFileLimits{.maxBytes = std::size_t{1024} * 10
 enum class ParseErrorCode : std::uint8_t
 {
     TooLarge,            // more bytes than Limits::maxBytes
-    TooDeep,             // arrays and objects nested deeper than Limits::maxDepth
+    TooDeep,             // arrays and objects nested deeper than Limits::maxDepth (or than
+                         // maxDepthCeiling)
     ByteOrderMark,       // the file starts with a UTF-8 byte order mark
     InvalidUtf8,         // a byte sequence that is not strict UTF-8
-    UnexpectedEnd,       // the text ends before the value is complete (or is empty)
+    UnexpectedEnd,       // the text is empty or ends before the value is complete; inside a
+                         // string, a cut \uXXXX escape is BadEscape instead, and a high
+                         // surrogate escape at the very end is LoneSurrogate
     UnexpectedCharacter, // a character the grammar does not allow here
     TrailingContent,     // something other than whitespace after the value
     TrailingComma,       // a comma right before `]` or `}`
