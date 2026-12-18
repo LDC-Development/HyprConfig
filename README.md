@@ -48,8 +48,9 @@ Run the tests (Qt Test, part of Qt 6 Base):
 ctest --test-dir build --output-on-failure
 ```
 
-One test reads the generated Lua back with a real Lua interpreter. It runs when `lua` (5.5,
-the version Hyprland uses) is installed, and is skipped otherwise.
+One test reads the generated Lua back with a real Lua interpreter. It runs when `lua5.5` or
+`lua` is installed (Lua 5.2 or later, or LuaJIT; CI uses 5.5, the version Hyprland embeds),
+and is skipped otherwise.
 
 ## Contributing
 

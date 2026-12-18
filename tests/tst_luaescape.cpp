@@ -2,9 +2,9 @@
 //
 // Three layers:
 // 1. Exact output for known inputs, including attack strings.
-// 2. For every input (known, attack and random bytes), the literal is read back by a small
-//    decoder that follows Lua's lexer rules. It must end exactly at its last character and give
-//    back the same bytes. This needs no Lua installed.
+// 2. For every input (known, attack, every one- and two-byte string, long and random), the
+//    literal is read back by a small decoder that follows Lua's lexer rules. It must end exactly
+//    at its last character and give back the same bytes. This needs no Lua installed.
 // 3. When a Lua interpreter is available (HYPRCONFIG_TEST_LUA), real Lua reads every literal and
 //    must give back the same bytes. The script first blocks every standard function that could
 //    act outside the Lua process, and a separate test checks that each of them is blocked.
@@ -214,7 +214,9 @@ std::optional<QByteArray> readLuaStringLiteral(const QByteArray &literal)
             ++i;
             break;
         default: {
-            // Like Lua: up to three decimal digits, value at most 255.
+            // Lua reads up to three decimal digits, value at most 255. luaStringLiteral promises
+            // always three, so a digit that follows is never absorbed: one or two is an error
+            // here, even though Lua would accept them.
             int code = 0;
             int digits = 0;
             while (digits < 3 && i < literal.size() && isDecimalDigit(literal.at(i))) {
@@ -222,7 +224,7 @@ std::optional<QByteArray> readLuaStringLiteral(const QByteArray &literal)
                 ++digits;
                 ++i;
             }
-            if (digits == 0 || code > 255) {
+            if (digits != 3 || code > 255) {
                 return std::nullopt;
             }
             value += static_cast<char>(code);
@@ -231,6 +233,17 @@ std::optional<QByteArray> readLuaStringLiteral(const QByteArray &literal)
         }
     }
     return std::nullopt; // no closing quote
+}
+
+// Text for a failure message, cut short so that a long input does not flood the test log.
+QString preview(const QByteArray &text)
+{
+    constexpr qsizetype maxShown = 200;
+    if (text.size() <= maxShown) {
+        return QString::fromLatin1(text);
+    }
+    return QStringLiteral("%1... (%2 bytes)")
+        .arg(QString::fromLatin1(text.left(maxShown)), QString::number(text.size()));
 }
 
 // Checks the guarantees of luaStringLiteral for one input. Returns an empty string on success,
@@ -244,17 +257,16 @@ QString checkGuarantees(const QByteArray &input)
     });
     if (!printableAscii) {
         return QStringLiteral("non-printable or non-ASCII byte in output for input %1")
-            .arg(QString::fromLatin1(input.toHex()));
+            .arg(preview(input.toHex()));
     }
     const std::optional<QByteArray> value = readLuaStringLiteral(literal);
     if (!value) {
         return QStringLiteral("output %1 is not one closed string literal (input %2)")
-            .arg(QString::fromLatin1(literal), QString::fromLatin1(input.toHex()));
+            .arg(preview(literal), preview(input.toHex()));
     }
     if (*value != input) {
         return QStringLiteral("output %1 reads back as %2 instead of %3")
-            .arg(QString::fromLatin1(literal), QString::fromLatin1(value->toHex()),
-                 QString::fromLatin1(input.toHex()));
+            .arg(preview(literal), preview(value->toHex()), preview(input.toHex()));
     }
     return {};
 }
@@ -287,6 +299,36 @@ QList<QByteArray> randomInputs(int count)
     return inputs;
 }
 
+// Long inputs. The schema format contract (docs/contracts/schema-format.md §5.2) allows string
+// values of up to 4096 characters. The largest output it allows is that limit written with
+// 4-byte UTF-8 characters: 16384 bytes, each escaped as \ddd, so the literal is four times the
+// size of the input. Runs of '"' and '\' double in size, NUL bytes grow fourfold. One random input
+// of 1 MiB goes far beyond the limit.
+QList<QByteArray> longInputs()
+{
+    constexpr qsizetype contractMaxCharacters = 4096;
+    constexpr std::string_view fourByteCharacter = "\xF0\x9F\x9A\x80"sv; // U+1F680
+
+    QList<QByteArray> inputs;
+    inputs.append(bytes(fourByteCharacter).repeated(contractMaxCharacters));
+    inputs.append(QByteArray(contractMaxCharacters, '"'));
+    inputs.append(QByteArray(contractMaxCharacters, '\\'));
+    inputs.append(QByteArray(contractMaxCharacters, '\0'));
+
+    constexpr qsizetype randomSize = 1'048'576; // 1 MiB
+    // Fixed on purpose, like randomInputs().
+    constexpr unsigned int seed = 20261218;
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
+    std::mt19937 generator(seed);
+    std::uniform_int_distribution<int> anyByte(0, 255);
+    QByteArray random(randomSize, Qt::Uninitialized);
+    for (char &c : random) {
+        c = static_cast<char>(anyByte(generator));
+    }
+    inputs.append(random);
+    return inputs;
+}
+
 QList<QByteArray> fixedInputs()
 {
     QList<QByteArray> inputs;
@@ -310,6 +352,11 @@ QList<QByteArray> fixedInputs()
 // and debug libraries, which can load native libraries (package.loadlib, package.searchers) or
 // reach package again (debug.getregistry). The scripts need none of these: they only build
 // strings and print them with io.write.
+//
+// The interpreter can be Lua 5.2 or later, or LuaJIT, since find_program also accepts a plain
+// `lua` (Lua 5.1 does not know the -E option that runLua passes). loadstring, the old name of
+// load, still exists in LuaJIT and in Lua 5.2 built with its compatibility options, and accepts
+// precompiled chunks too; where it does not exist, the stub is just an unused global.
 constexpr std::string_view luaGuard = R"lua(local function blocked(name)
   return function() error('injected code ran: ' .. name, 2) end
 end
@@ -328,6 +375,7 @@ io.tmpfile = blocked('io.tmpfile')
 dofile = blocked('dofile')
 load = blocked('load')
 loadfile = blocked('loadfile')
+loadstring = blocked('loadstring')
 require = blocked('require')
 package = nil
 debug = nil
@@ -343,6 +391,10 @@ struct GuardCase
 // misspelled in either list makes the test fail. The calls pass no arguments: if a function were
 // not blocked, the real one would only complain about the missing argument or do nothing harmful
 // (at worst os.tmpname leaves an empty temporary file), and the test would fail.
+//
+// For the two removed libraries, the expected text is the part of the "attempt to index a nil
+// value" error that every supported Lua prints: Lua 5.3 and later say `(global 'package')`,
+// Lua 5.2 and LuaJIT say `global 'package' (a nil value)`.
 constexpr std::array guardCases{
     GuardCase{.call = "os.execute()", .expectedError = "injected code ran: os.execute"},
     GuardCase{.call = "os.exit()", .expectedError = "injected code ran: os.exit"},
@@ -359,10 +411,11 @@ constexpr std::array guardCases{
     GuardCase{.call = "dofile()", .expectedError = "injected code ran: dofile"},
     GuardCase{.call = "load()", .expectedError = "injected code ran: load"},
     GuardCase{.call = "loadfile()", .expectedError = "injected code ran: loadfile"},
+    GuardCase{.call = "loadstring()", .expectedError = "injected code ran: loadstring"},
     GuardCase{.call = "require()", .expectedError = "injected code ran: require"},
-    GuardCase{.call = "package.loadlib()", .expectedError = "(global 'package')"},
-    GuardCase{.call = "package.searchers[3]()", .expectedError = "(global 'package')"},
-    GuardCase{.call = "debug.getregistry()", .expectedError = "(global 'debug')"},
+    GuardCase{.call = "package.loadlib()", .expectedError = "global 'package'"},
+    GuardCase{.call = "package.searchers[3]()", .expectedError = "global 'package'"},
+    GuardCase{.call = "debug.getregistry()", .expectedError = "global 'debug'"},
 };
 
 // One Lua chunk holding every literal, after luaGuard. Lua prints each value back as hex, one
@@ -423,6 +476,8 @@ class TestLuaEscape : public QObject
     void attacksStayInsideTheString_data();
     void attacksStayInsideTheString();
     void everySingleByte();
+    void everyPairOfBytes();
+    void longInputsStayInsideTheString();
     void randomBytes();
     void luaGuardBlocksEveryWayOut_data();
     void luaGuardBlocksEveryWayOut();
@@ -472,6 +527,33 @@ void TestLuaEscape::everySingleByte()
     }
 }
 
+// Every byte followed by every byte (65536 inputs), so an escape that absorbs or hides the byte
+// after it is caught for every combination, not only for the ones the random inputs happen to hit.
+void TestLuaEscape::everyPairOfBytes()
+{
+    QByteArray input(2, Qt::Uninitialized);
+    for (int first = 0; first <= 255; ++first) {
+        for (int second = 0; second <= 255; ++second) {
+            input[0] = static_cast<char>(first);
+            input[1] = static_cast<char>(second);
+            const QString error = checkGuarantees(input);
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+        }
+    }
+}
+
+void TestLuaEscape::longInputsStayInsideTheString()
+{
+    const QList<QByteArray> inputs = longInputs();
+    for (const QByteArray &input : inputs) {
+        const QString error = checkGuarantees(input);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+    }
+    // The contract's largest case: every one of the 16384 bytes becomes four characters.
+    const QByteArray &largest = inputs.front();
+    QCOMPARE(quote(largest).size(), (largest.size() * 4) + 2);
+}
+
 void TestLuaEscape::randomBytes()
 {
     const QList<QByteArray> inputs = randomInputs(5000);
@@ -518,6 +600,7 @@ void TestLuaEscape::luaReadsBackTheSameBytes()
     }
 
     QList<QByteArray> inputs = fixedInputs();
+    inputs.append(longInputs());
     inputs.append(randomInputs(1000));
 
     LuaResult result;
