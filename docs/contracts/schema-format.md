@@ -234,6 +234,10 @@ the color has no alpha channel and the UI MUST NOT offer one.
 - Spaces, quotes, brackets, `;`, `=` and `,` are not allowed. A name can therefore never carry
   a second keyword, a value or code when a target passes it on to Hyprland.
 - The core checks the syntax only. It does not check that the option exists.
+- It covers option names only, not per-device settings, whose names include a device name.
+  Hyprland lowercases device names but keeps `:` and digits at the start of a part (a touchpad
+  named `ELAN0001:00 04F3:3140 Touchpad` becomes `elan0001:00-04f3:3140-touchpad`), so they do
+  not fit this format. Per-device settings are an open question (§17).
 
 ### 5.4 Enums
 
@@ -948,7 +952,8 @@ every PR that touches `schemas/` or this contract.
    - In a list or map whose items contain a command field, the UI offers no way to add,
      remove or reorder items or entries, and no way to reset an option that contains a
      command field. Those actions would create, delete or move commands; they come with
-     editable commands (§17).
+     editable commands (§17). The UI explains this on screen, next to the list or option,
+     instead of only disabling the controls.
    - A value that the target pastes into code without escaping it counts as a command. The
      schema either marks it `x-executes`, or allows only `boolean`, `integer` and `number`
      there, which cannot carry code (§5.8).
@@ -1283,8 +1288,10 @@ These are not decided by this contract:
    later version adds it, the module declares the precedence between monitor and workspace
    values, and the UI offers only the scopes the loaded schema uses (§7).
 2. **Per-device options** (Hyprland input settings per device) could become a `device` scope.
-3. **Editing `x-executes` fields** after format version 1, including adding, removing and
-   reordering list items or map entries that hold them (§13, rule 4).
+3. **Editing `x-executes` fields**, including adding, removing and reordering list items or
+   map entries that hold them (§13, rule 4). This is the first item for format version 2:
+   version 1 freezes real lists such as Caelestia's idle timeouts, launcher actions and VPN
+   providers.
 4. **A shared catalog** of options common to several shells. Not in version 1: the same idea
    (for example "bar position") has different values and defaults in each shell.
 5. **Hyprland objects that are not options**: keybinds, window rules, monitor rules. They are
