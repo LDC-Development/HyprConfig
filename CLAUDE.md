@@ -192,13 +192,15 @@ warnings as errors and runs tests; a PR must be green before merging.
 **Before opening a PR:** rebase on the latest `main`, build with no warnings, fill in the PR
 template, and name the area.
 
-**After a PR is open:** to bring in a newer `main` (for example, to fix a conflict), merge it
-into the branch with `git merge origin/main`. Do not rebase or force-push an open PR: the
-reviewer's approval points at a commit, and a rebase removes that commit.
-
 **Right after opening a PR:** request the other maintainer's review by hand
 (`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS does not request reviewers while
 the repository is private on GitHub's free plan.
+
+**After a PR is open:** to bring in a newer `main` (for example, to fix a conflict), run
+`git fetch origin`, then merge it into the branch with `git merge origin/main`. Do not rebase
+or force-push an open PR: the reviewer's approval points at a commit, and a rebase removes that
+commit. Then add one line to the PR saying what the merge brought in and how any conflicts were
+resolved, so the reviewer can check the merge commit, even when the approval is older.
 
 **Reviewing a PR (when asked):** check it against this file and `docs/team.md`, flag
 anything outside the PR's area, and always do the security checks listed above.
