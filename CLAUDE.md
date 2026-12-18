@@ -137,10 +137,11 @@ Tests and every run of the app during development leave the developer's real des
   run only in Cmos's test lab, never automatically (not in a default `ctest` run, not in CI).
 
 Safety net: `ctest` runs every test with `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
-`XDG_STATE_HOME` and `XDG_CACHE_HOME` pointing into `build/test-home/` (see
-`cmake/TestIsolation.cmake`), so a test that forgets to isolate itself still cannot reach the
-real configuration. Running a test binary directly skips this, so tests must still isolate
-themselves.
+`XDG_STATE_HOME`, `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` pointing into `build/test-home/`, and
+without `HYPRLAND_INSTANCE_SIGNATURE` (see `cmake/TestIsolation.cmake`), so a test that forgets
+to isolate itself still cannot reach the real configuration or Hyprland's IPC socket.
+`build/test-home/` is emptied at the start of every `ctest` run. Running a test binary
+directly skips all this, so tests must still isolate themselves.
 
 ## Names
 
