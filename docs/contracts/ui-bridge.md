@@ -64,15 +64,10 @@ The words **MUST**, **MUST NOT**, **SHOULD** and **MAY** are used as in RFC 2119
 
 `Core` is the only entry point. `main()` creates the one `Core` instance before it loads any
 QML, because the core needs its modules, paths and IPC set up first. It exposes that instance
-as a singleton:
-
-- **Qt 6.5 to 6.11:** the type has `QML_SINGLETON` and a static
-  `create(QQmlEngine *, QJSEngine *)` that sets `QQmlEngine::CppOwnership` on the instance
-  `main()` made and returns it.
-- **Qt 6.12 and later** MAY use `QQmlEngine::setExternalSingletonInstance()`, which the Qt
-  documentation now recommends.
-
-QML code is the same either way.
+as a singleton, the same way on every supported Qt version: the type has `QML_SINGLETON` and a
+static `create(QQmlEngine *, QJSEngine *)` that sets `QQmlEngine::CppOwnership` on the instance
+`main()` made and returns it (§15). Qt 6.12 added `QQmlEngine::setExternalSingletonInstance()`
+for this case, but `create()` still works there, and one code path is simpler.
 
 Rules:
 
@@ -98,8 +93,8 @@ the GUI thread.
 Core                                   singleton (§4)
  └─ targets: list<Target>              one per module: Hyprland, Caelestia, … (§5)
      ├─ status, version detection, problems, notices
-     ├─ pages: list<Page>              (§5.3)
-     │   └─ sections: list<Section>
+     ├─ pages: list<OptionPage>        (§5.3)
+     │   └─ sections: list<OptionSection>
      │       └─ options: list<Option>  (§6)
      │           └─ schema: ValueSchema, a tree for lists, groups and maps (§7)
      ├─ monitors: list<Monitor>        (§5.4)
@@ -112,15 +107,15 @@ Core                                   singleton (§4)
 |---|---|---|
 | `Core` | singleton | The whole app run. |
 | `Target` | object | The whole app run. |
-| `Page`, `Section`, `Option`, `ValueSchema` | objects | From the moment the target's status first becomes `Ready` until the app quits. In bridge version 1 a target loads its schema once per app run. |
-| `Monitor`, `Conflict`, `Migration`, `Backup` | objects | Until the list that holds them changes. QML MUST NOT keep a reference to one after that list's change signal. |
+| `OptionPage`, `OptionSection`, `Option`, `ValueSchema` | objects | From the moment the target's status first becomes `Ready` until the app quits. In bridge version 1 a target loads its schema once per app run. |
+| `Monitor`, `Conflict`, `Migration`, `Backup` | objects | Until the list that holds them changes. QML MUST NOT keep a reference to one after that list's change signal. The core deletes each object that left the list with `deleteLater()`, after it emitted that signal, so a delegate that is being torn down never touches a deleted object. |
 | `editResult`, `issue`, `operationResult` | value types | Copies, like any QML value type. |
 
 **Lists.** Every list is a QML `list<T>` property with a change signal. When a list changes,
 the core replaces the whole list, and a `Repeater` or `ListView` built on it is rebuilt. That
-is fine for these lists: they are short or never change (pages, sections and options are
-fixed once loaded). A list that turns out to need finer updates becomes a
-`QAbstractListModel`, through a change to this contract.
+is fine for these lists: `monitors`, `conflicts`, `migrations` and `backups` are short, and
+pages, sections and options are fixed once loaded. A list that turns out to need finer
+updates becomes a `QAbstractListModel`, through a change to this contract.
 
 **Enums** are reached through an uppercase type name: `Target.Ready`, `Option.Restart`,
 `Issue.TooLong`, `Operation.Save`. Value types have lowercase names, as Qt requires, so their
@@ -182,7 +177,7 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `title` | `string` | Display name: the schema's `title`, translated, once loaded; the module's own name before that. |
 | `status` | `Target.Status` | See the table below. |
 | `problems` | `list<issue>` | Why the status is `Unsupported` or `Failed`. Empty otherwise. |
-| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own (open question 7). |
+| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `OwnFileNotLoaded` (below). |
 | `busy` | `bool` | An operation is running (§9.3). |
 
 | `Target.Status` | Meaning |
@@ -191,7 +186,32 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `Loading` | The core is loading the schema and reading the user's files. |
 | `Ready` | Everything in this contract is available. |
 | `Unsupported` | No schema is loaded (§5.2). Nothing can be viewed or edited, and `pages` is empty. |
-| `Failed` | The user's files could not be read safely: unreadable, not valid JSON or TOML, or over a size limit. Or the shipped schema itself is invalid. Nothing is written, because unknown content could not be preserved. `problems` says which file and why. `backups` stays available, so the user can restore one. The core keeps watching the files and loads them again when they change; the status becomes `Ready` once they can be read. |
+| `Failed` | The user's files could not be read safely: unreadable, not valid JSON or TOML, or over a size limit. Or the shipped schema itself is invalid. Nothing is written, because unknown content could not be preserved. `problems` says which file and why. `backups` stays available, so the user can restore one. The core keeps watching the files and loads them again when they change; the status becomes `Ready` once they can be read. Unsaved edits survive this (below). |
+
+**A file that becomes unreadable while the user edits.** The status can go from `Ready` to
+`Failed`, for example when the user saves a broken `shell.json` in an editor while HyprConfig
+has unsaved edits. The core finds this out when it reads the file again: when the file changes
+and has no unsaved edits (§10.1), and at the latest in step 1 of a save (§8.1), which then
+writes nothing. Then:
+
+- `problems` says which file and why (`ReadFailed`, `ParseFailed` or `FileTooLarge`).
+- The unsaved edits are kept. `hasUnsavedChanges` stays `true`, and `modifiedOptions` still
+  lists them. The options keep their last values, with the edits on top, and are locked with
+  `lockReason` `TargetNotReady` (§6.4).
+- Nothing can be saved while the status is `Failed`. `save()` and the edit methods (§6.7)
+  return an `editResult` with `ok` `false` and the issue `TargetNotReady`, never an exception.
+  `discardChanges()` still works, so the user can drop the edits, for example to restore a
+  backup (§8.3).
+- When the file can be read again, the core puts the edits back on top of its new content, as
+  in §10.2: edits to options the other program did not change are kept quietly, and each
+  option and scope that both changed becomes a conflict in `conflicts`. Then the status
+  becomes `Ready`. The user resolves the conflicts and saves again (§10.2).
+
+**`OwnFileNotLoaded`.** The app never reads the user's `hyprland.lua` (`CLAUDE.md`), so it
+cannot see whether that file loads the generated `hyprconfig.lua`. When the Hyprland module
+can tell that saved values are not loaded (#15), it adds a notice with the issue code
+`OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add to `hyprland.lua`,
+`require("hyprconfig")`. The code lets the UI show that line set apart from the text.
 
 ### 5.2 Version detection
 
@@ -222,7 +242,7 @@ What the UI does in each state:
 
 | Member | Type | Meaning |
 |---|---|---|
-| `pages` | `list<Page>` | The schema's pages, in schema order (schema contract §6). Empty until `Ready`. |
+| `pages` | `list<OptionPage>` | The schema's pages, in schema order (schema contract §6). Empty until `Ready`. |
 | `hasMonitorScope` | `bool` | At least one option has `monitor` in `x-scopes`. The UI offers per-monitor editing only then (schema contract §7). |
 | `option(id: string)` | method, returns `Option` | The option with that id, or `null`. |
 | `findOptions(text: string)` | method, returns `list<Option>` | Search (below). |
@@ -231,28 +251,36 @@ What the UI does in each state:
 keywords, in the loaded language and in English, ignoring case and accents. Options whose
 title matches come first, then the rest, each group in schema order. Hidden options (§6.5) are
 never returned. Advanced options are returned with `advanced` set, so the UI applies its own
-"show advanced options" setting. An empty `text` returns an empty list.
+"show advanced options" setting. An empty `text` returns an empty list. Search is done in the
+core, not in QML: it needs the translations and the accent folding, and a command-line tool
+can reuse it.
 
-`Page`:
+`OptionPage` and `OptionSection` are not named `Page` and `Section`: `QtQuick.Controls` exports
+a `Page` type, and a bridge type with the same name would clash with it in every file that
+imports both modules.
+
+`OptionPage`:
 
 | Property | Type | Meaning |
 |---|---|---|
 | `id`, `title`, `description` | `string`, constant | From the schema, translated. `description` MAY be empty. |
 | `icon` | `string`, constant | An icon name from the UI's own fixed set, or empty. An unknown name means the generic icon (schema contract §6). Never a path or URL. |
-| `sections` | `list<Section>`, constant | In schema order. |
+| `sections` | `list<OptionSection>`, constant | In schema order. |
 
-`Section`:
+`OptionSection`:
 
 | Property | Type | Meaning |
 |---|---|---|
 | `id`, `title`, `description` | `string`, constant | From the schema, translated. `title` and `description` MAY be empty. |
-| `page` | `Page`, constant | The page that holds it. |
+| `page` | `OptionPage`, constant | The page that holds it. |
 | `options` | `list<Option>`, constant | In schema order, hidden options included. The UI filters on `hidden` and `advanced` (§6.5). |
 
 ### 5.4 Scope and monitors
 
 The UI edits one scope at a time: global, or one monitor (schema contract §7). The scope
 belongs to the target, and every `Option` of the target shows and edits values in it (§6.3).
+This is enough for #20: views that show several monitors side by side read
+`Option.valueIn()` and `overriddenOn` (§6.3).
 
 | Member | Type | Meaning |
 |---|---|---|
@@ -274,7 +302,7 @@ belongs to the target, and every `Option` of the target shows and edits values i
 | Member | Type | Meaning |
 |---|---|---|
 | `hasUnsavedChanges` | `bool` | Some option has unsaved edits, in any scope. |
-| `modifiedOptions` | `list<Option>` | The options with unsaved edits, in any scope, in schema order. For a review before saving, and to say beforehand which changes need a reload or a restart (§8.2). |
+| `modifiedOptions` | `list<Option>` | The options with unsaved edits, in any scope, in schema order. For a review before saving (§6.3, "Review across scopes"), and to say beforehand which changes need a reload or a restart (§8.2). |
 | `changedOnDisk` | `bool` | A file that has unsaved edits changed on disk since the core read it. The edits will be merged on save (§10.2). |
 | `save()` | method, returns `editResult` | Starts a save (§8.1). |
 | `discardChanges()` | method, returns `editResult` | Drops every unsaved edit of the target, and with them every conflict. |
@@ -300,7 +328,7 @@ target's current scope (§5.4) and changes when the scope changes.
 | `id` | `string`, constant | The option id (schema contract §3). For lookups and tests. The UI never shows it in place of the title. |
 | `title`, `description` | `string`, constant | Translated, with English as the fallback (schema contract §10). `description` MAY be empty. |
 | `keywords` | `list<string>`, constant | Search words: translated ones, then the English ones. |
-| `page`, `section` | `Page`, `Section`, constant | Where the option is placed. |
+| `page`, `section` | `OptionPage`, `OptionSection`, constant | Where the option is placed. |
 | `target` | `Target`, constant | The target it belongs to. |
 
 ### 6.2 What the schema says
@@ -321,6 +349,9 @@ target's current scope (§5.4) and changes when the scope changes.
 | `since`, `until` | `string`, constant | `x-since` and `x-until`, or empty. |
 | `defaultValue` | `var`, constant | The schema's `default`. With `defaultFromTarget` it is only an example. |
 
+Bridge version 1 has no "new" flag for options with a recent `x-since` (schema contract
+§11.2). One can come later as an additive change (§19).
+
 ### 6.3 Values in the current scope
 
 Inheritance follows schema contract §7: the effective value is the first one present among
@@ -337,15 +368,23 @@ monitor, global and default.
 | `savedValue` | `var` | The value in the current scope as it is in the files, ignoring unsaved edits. `undefined` when the files do not set it. |
 | `isModified` | `bool` | The option has unsaved edits in the current scope. |
 | `isModifiedInAnyScope` | `bool` | The option has unsaved edits in some scope. |
+| `modifiedScopes` | `list<string>` | The scopes in which the option has unsaved edits: `""` for global, otherwise a monitor name. Empty when there are none. |
 
 | Method | Returns | Meaning |
 |---|---|---|
 | `valueIn(monitor: string)` | `var` | The value set in that scope (`""` is global), or `undefined`. Not bindable: for views that show several monitors side by side. |
+| `savedValueIn(monitor: string)` | `var` | The value in that scope (`""` is global) as it is in the files, ignoring unsaved edits, or `undefined` when the files do not set it. Not bindable, like `valueIn()`. |
 | `isSetIn(monitor: string)` | `bool` | Whether that scope sets the option. |
 
 With `defaultFromTarget` and nothing set, the UI shows "set by the target", with
 `defaultValue` as an example, and never presents `defaultValue` as the effective value
 (schema contract §8).
+
+**Review across scopes.** `savedValue` and `isModified` cover the current scope only.
+`modifiedScopes` says in which scopes the option has unsaved edits, and `savedValueIn()` gives
+the saved value of any scope. A "review changes" screen therefore does not switch the scope:
+for each option in `Target.modifiedOptions`, it lists the scopes in `modifiedScopes` and shows
+`savedValueIn(scope)` next to `valueIn(scope)`.
 
 ### 6.4 What the user can do
 
@@ -417,9 +456,9 @@ unsaved change and the option's properties update.
 group field or a map key, and a number is a list index (counted from 0, at the item's current
 position). An empty array is the whole value. Examples from the test schema
 (`tests/data/schemas/example_shell`): in the list option `panel.entries`, `[2, "id"]` is the
-`id` field of the third item; in `idle.steps`, `[0, "action", 1]` is the second string of the
-first step's action; in the group option `panel.margins`, `["top"]` is the `top` field.
-Issues use the same paths.
+`id` field of the third item; in `idle.steps`, `[1, "action", 1]` is the second string of the
+second step's action (`"--now"` in the default value); in the group option `panel.margins`,
+`["top"]` is the `top` field. Issues use the same paths.
 
 | Method | Meaning |
 |---|---|
@@ -467,15 +506,17 @@ its part through the property, with the pure helper:
 value: Core.valueAt(option.effectiveValue, path)
 ```
 
-and not through a method that hides the dependency.
+and not through a method that hides the dependency. The list, group and map editors are built
+from these pieces: `schemaAt()` for the schema of a part, `Core.valueAt()` for its value, and
+`ValueSchema.newValue()` for a new item or entry.
 
 ---
 
 ## 7. `ValueSchema`
 
 A tree of constant objects that describes a value, with `$ref` resolved. The root is
-`Option.schema`. Lists, groups and maps have child nodes. Properties that do not apply to a
-node's kind are `undefined`, empty or `false`.
+`Option.schema`. Lists, groups, maps and `AnyType` nodes that list `array-of-string` have child
+nodes. Properties that do not apply to a node's kind are `undefined`, empty or `false`.
 
 | Property | Type | Meaning |
 |---|---|---|
@@ -496,10 +537,10 @@ node's kind are `undefined`, empty or `false`.
 | `minimumExclusive`, `maximumExclusive` | `bool` | The bound itself is not allowed. |
 | `step` | `var` | `x-step`, or `undefined`. |
 | `unit` | `ValueSchema.Unit` | `NoUnit`, `Px`, `Pt`, `Ms`, `S`, `Min`, `Percent`, `Degrees` or `Hz`. A label only (schema contract §5.7). |
-| `minLength`, `maxLength` | `int` | For strings (and items of `array-of-string`). `maxLength` is always set: at most 4096. |
-| `items` | `ValueSchema` | For a list, the schema of every item. |
-| `minItems`, `maxItems` | `int` | For a list. |
-| `uniqueItems`, `ordered` | `bool` | For a list: `uniqueItems`, and `x-ordered` (the UI offers reordering). |
+| `minLength`, `maxLength` | `int` | For strings, and for an `AnyType` that lists `string` or `array-of-string` (below). `maxLength` is always set there: at most 4096. |
+| `items` | `ValueSchema` | For a list, the schema of every item. For an `AnyType` that lists `array-of-string`, the node of one item of that list (below). |
+| `minItems`, `maxItems` | `int` | For a list, and for an `AnyType` that lists `array-of-string`. |
+| `uniqueItems`, `ordered` | `bool` | For a list: `uniqueItems`, and `x-ordered` (the UI offers reordering). An `AnyType` that lists `array-of-string` has `ordered`, but never `uniqueItems` (below). |
 | `itemKey` | `string` | For a list of groups: `x-itemKey`, or empty. |
 | `fields` | `list<ValueSchema>` | For a group: one node per field, in `x-order`. |
 | `entries` | `ValueSchema` | For a map: the schema of every entry's value. |
@@ -507,6 +548,23 @@ node's kind are `undefined`, empty or `false`.
 | `keyMinLength`, `keyMaxLength` | `int` | For a map's keys. |
 | `minEntries`, `maxEntries` | `int` | For a map: `minProperties` and `maxProperties`. |
 | `anyTypes` | `list<string>` | For `AnyType`: the listed type names in order, from `boolean`, `integer`, `number`, `string`, `array-of-string` (schema contract §5.8). |
+
+**`AnyType` nodes.** An `AnyType` node carries every bound and flag that its listed types can
+use (schema contract §5.8): `minimum`, `maximum`, `minimumExclusive`, `maximumExclusive`,
+`step` and `unit` for `integer` and `number`; `minLength` and `maxLength` for `string` and for
+each item of `array-of-string`; `minItems`, `maxItems` and `ordered` for `array-of-string`.
+Each one applies only when the current value has the matching type (`typeOf()`, below): for a
+string value, `maxItems` means nothing. `uniqueItems` is always `false`, because schema
+contract §5.8 does not allow it there.
+
+When `array-of-string` is listed, `items` is the node of one item of that list, as for any
+list. It has the kind `String`, the format `NoFormat`, and the `minLength` and `maxLength` of
+the `AnyType` node. Its `readOnly` and `executes` are those of the `AnyType` node, because
+schema contract §5.8 applies them to the value as a whole, items included. It has no enum
+values, title, description or default: schema contract §5.8 allows none of them for the
+items. `schemaAt()` (§6.7) returns this node for a path to an item of such a list: in the
+test schema, `schemaAt([1, "action", 1])` on `idle.steps` is the node for `"--now"` in the
+default value.
 
 Pure helpers (they read only their arguments, so they are safe in bindings):
 
@@ -534,10 +592,12 @@ Then the core, for every file the save would write:
 
 1. **Checks for outside changes** (schema contract §12, rule 8). If a file the target owns
    changed since the core read it, nothing is written. The core reads the file again, puts the
-   unsaved edits back on top, and finishes with outcome `ChangedOnDisk` (§10.2). If a file
-   HyprConfig owns changed since the app last wrote it, and the user has not accepted that
-   with `acceptChangedOwnFile()`, the save finishes with outcome `NeedsConfirmation` and the
-   issue `OwnFileChanged` (§10.3).
+   unsaved edits back on top, and finishes with outcome `ChangedOnDisk` (§10.2). If the file
+   can no longer be read safely, the save finishes with outcome `Failed` and the issue that
+   says why (`ReadFailed`, `ParseFailed` or `FileTooLarge`), and the status becomes `Failed`
+   (§5.1). If a file HyprConfig owns changed since the app last wrote it, and the user has not
+   accepted that with `acceptChangedOwnFile()`, the save finishes with outcome
+   `NeedsConfirmation` and the issue `OwnFileChanged` (§10.3).
 2. **Makes one backup** of every file it is about to write. If the backup fails, nothing is
    written, and the outcome is `Failed` with `BackupFailed`.
 3. **Writes** each file, each one replaced as a whole and never left half-written. If a write
@@ -653,7 +713,7 @@ The list can grow (§19). Codes are grouped here only for reading.
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
 | Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath`, `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
-| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge` |
+| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` (a notice, §5.1) |
 | Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
 
 ---
@@ -693,6 +753,9 @@ scope, becomes a conflict:
 A save is refused with `UnresolvedConflicts` while the list is not empty. Nothing is written
 until the user saves again. `discardChanges()` empties the list. For a sensitive option, the UI
 masks `mine` and `theirs` like any other value of it.
+
+The same merge runs, without a save, when a file that could not be read while it had unsaved
+edits can be read again (§5.1).
 
 ### 10.3 Files HyprConfig owns
 
@@ -749,12 +812,13 @@ Rules:
 
 ## 12. Text and translation
 
-- At startup the core loads the schema translations for `Core.language`. Every text on `Page`,
-  `Section`, `Option`, `ValueSchema` and `Migration` arrives translated, with English as the
-  fallback (schema contract §10).
+- At startup the core loads the schema translations for `Core.language`. Every text on
+  `OptionPage`, `OptionSection`, `Option`, `ValueSchema` and `Migration` arrives translated,
+  with English as the fallback (schema contract §10).
 - Messages in issues are translated by the core with `tr()`, into the same language.
 - The UI's own texts are translated with `qsTr()` in QML.
-- Changing the language while the app runs is not in bridge version 1 (open question 9).
+- Changing the language while the app runs is not in bridge version 1. A new language takes
+  effect when the app restarts.
 
 ---
 
@@ -779,6 +843,8 @@ Rules:
 
 - No exception crosses into QML. A refused call returns its issues and changes nothing.
 - Every object handed to QML has a QObject parent in the core or `CppOwnership`.
+- An object that leaves `monitors`, `conflicts`, `migrations` or `backups` is deleted with
+  `deleteLater()`, after the list's change signal (§3).
 - Every property that can change has a change signal, emitted only when the value really
   changed. Properties marked constant never change after the target is `Ready`.
 - `operationFinished` is emitted exactly once per started operation.
@@ -801,7 +867,7 @@ ApplicationWindow {
 
     Repeater {
         model: target && target.status === Target.Ready ? target.pages : []
-        delegate: SettingsPage { required property Page modelData; page: modelData }
+        delegate: SettingsPage { required property OptionPage modelData; page: modelData }
     }
 }
 ```
@@ -811,10 +877,15 @@ A control for an integer option. It never names an option.
 ```qml
 SpinBox {
     required property Option option
+    readonly property ValueSchema schema: option.schema
 
-    from: option.schema.minimum
-    to: option.schema.maximum
-    stepSize: option.schema.step ?? 1
+    // A SpinBox holds 32-bit integers: use that range where the schema has no bound.
+    // An exclusive bound itself is not allowed, so move one whole number inside it.
+    from: schema.minimum === undefined ? -2147483648
+        : schema.minimumExclusive ? schema.minimum + 1 : schema.minimum
+    to: schema.maximum === undefined ? 2147483647
+        : schema.maximumExclusive ? schema.maximum - 1 : schema.maximum
+    stepSize: schema.step ?? 1
     value: option.effectiveValue ?? 0
     enabled: option.editable && !option.target.busy
     opacity: option.disabled ? 0.5 : 1
@@ -863,7 +934,7 @@ Item {
 }
 ```
 
-The C++ side of the singleton on Qt 6.5:
+The C++ side of the singleton, the same on every supported Qt version (§2.1):
 
 ```cpp
 class CoreBridge : public QObject {
@@ -903,11 +974,15 @@ and reads them as follows. Both maintainers confirm these readings by approving 
    cannot be edited there.
 6. **§5.8 and §5.2, numbers.** QML has one number type, so the core decides between `integer`
    and `number` (§6.7).
-7. **§5.3 and §9.3, colors.** §5.3 lets a color value be `#RRGGBB` or `#RRGGBBAA`, and §9.3
-   says colors inside HyprConfig are always `#RRGGBBAA`. The bridge follows §9.3: QML always
-   sees `#RRGGBBAA`, with `AA` set to `FF` for options without an alpha channel. The core turns
-   a `#RRGGBB` default or value into that form when it reads it, and back into the stored form
-   when it writes (§9.3, `colorEncoding`). QML's own `color` type uses yet another order (§4).
+7. **§5.3, §5.4 and §9.3, colors.** §5.3 lets a color value be `#RRGGBB` or `#RRGGBBAA`, and
+   §9.3 says colors inside HyprConfig are always `#RRGGBBAA`. The bridge follows §9.3: QML
+   always sees `#RRGGBBAA`, with `AA` set to `FF` for options without an alpha channel. The
+   core turns a `#RRGGBB` default or value into that form when it reads it. When it writes, a
+   color the user did not edit goes back exactly as it was read, the same text, even inside a
+   list or group that is written whole (§12, rule 4). Only a color the user edited is written
+   in the option's `colorEncoding` (§9.3). This follows the spirit of §5.4, which never
+   rewrites a value only to change its case. QML's own `color` type uses yet another order
+   (§4).
 8. **§10 and §13, rule 6, plain text.** These rules cover every string of the bridge, messages
    included.
 
@@ -927,8 +1002,8 @@ project requires Qt 6.5):
   [`qqmlintegration.h`](https://doc.qt.io/qt-6/qqmlintegration-h.html): `QML_SINGLETON` with a
   default constructor or a static `create(QQmlEngine *, QJSEngine *)`. For an instance made by
   C++, the documentation recommends `setExternalSingletonInstance()`, which exists only from
-  Qt 6.12. Hence `create()` on Qt 6.5 and the switch later (§2.1). Singletons are typed and
-  faster than context properties.
+  Qt 6.12. `create()` works on every supported version, so the bridge keeps one code path with
+  it (§2.1). Singletons are typed and faster than context properties.
 - [Data type conversion between QML and C++](https://doc.qt.io/qt-6/qtqml-cppintegration-data.html):
   the engine takes ownership of a QObject returned from a method call unless it has a parent or
   `CppOwnership`, and never deletes an object with a parent. Hence principle 7. `QVariantList`
@@ -950,30 +1025,30 @@ right away, messages translated by the core.
 
 ---
 
-## 18. Open questions for Cmos (what the UI needs)
+## 18. Questions for Cmos, answered
 
-1. **Lists.** Are `list<T>` properties that are replaced as a whole fine for `monitors`,
-   `conflicts`, `migrations` and `backups`, or do you want a `QAbstractListModel` for any of
-   them?
-2. **Search.** Is `findOptions()` in the core what #19 needs, or do you prefer to search in QML
-   over the options' texts?
-3. **One scope at a time** (§5.4). Is it enough for #20, with `valueIn()` and `overriddenOn` for
-   showing several monitors?
-4. **Draft input in controls** (principle 5). Each text or number control keeps what the user
-   typed until it is valid. Does that fit your controls in #18?
-5. **Nested values.** Do `Core.valueAt(option.effectiveValue, path)` and
-   `ValueSchema.newValue()` cover the list, group and map editors of #19?
-6. **"New" badge.** The schema contract allows marking options with a recent `x-since`. Should
-   the core compute an `isNew` flag, and what counts as recent?
-7. **Hyprland's `require("hyprconfig")`.** The app never reads the user's `hyprland.lua`, so it
-   cannot see whether that line is there. The plan is a module notice in `Target.notices` when
-   the core can tell that saved values are not loaded (#15). Is a generic notice enough for the
-   UI?
-8. **Review before saving.** Is `modifiedOptions` with `savedValue` and `value` enough for a
-   "review changes" screen?
-9. **Language.** The welcome screen (Phase 2) picks a language. Should the bridge offer
-   switching while the app runs, or is a restart acceptable?
-10. **Anything missing** that the controls of #18 need from an `Option` or `ValueSchema`.
+Cmos answered these questions in the review of #30. Each answer is now part of the section
+named.
+
+1. **Lists.** Whole-list replacement is fine for `monitors`, `conflicts`, `migrations` and
+   `backups` (§3).
+2. **Search.** `findOptions()` stays in the core: translations and accent folding belong there,
+   and a command-line tool can reuse it (§5.3).
+3. **One scope at a time** is enough for #20, with `valueIn()` and `overriddenOn` (§5.4).
+4. **Draft input in controls.** Keeping what the user typed in the control until it is valid
+   (principle 5) fits the controls of #18.
+5. **Nested values.** `Core.valueAt()` and `ValueSchema.newValue()` cover the list, group and
+   map editors of #19 (§6.7), with `AnyType` nodes as settled in §7.
+6. **"New" badge.** No `isNew` flag in bridge version 1. It can come later as an additive
+   change (§6.2).
+7. **Hyprland's `require("hyprconfig")`.** A generic notice is enough, with its own issue code,
+   `OwnFileNotLoaded`, so the UI can show the exact line to add (§5.1, §9.4).
+8. **Review before saving.** `modifiedOptions` was not enough across scopes. `Option` now has
+   `modifiedScopes` and `savedValueIn()` (§6.3).
+9. **Language.** A restart is acceptable to change the language in bridge version 1 (§12).
+10. **Anything missing.** The names `OptionPage` and `OptionSection` (§5.3), the bounds of
+    `AnyType` nodes and `schemaAt()` inside `array-of-string` (§7), and review across scopes
+    (§6.3).
 
 ---
 
