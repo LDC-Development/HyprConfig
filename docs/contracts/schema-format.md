@@ -3,6 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -602,8 +603,16 @@ A **location** is a place the target's module knows how to read and write: a who
 of a file, or a set of files (one per monitor, for example).
 
 - Locations are defined **by the module, in C++**, and documented in the module's own docs.
-  Each has an id (§3), a file format (`json`, `toml` or `lua`) and a scope (`global` or
-  `monitor`).
+  Each has an id (§3), a file format (`json`, `toml` or `lua`), a scope (`global` or
+  `monitor`) and a path root.
+- The **path root** is an id (§3) that names the point in a file where the location's paths
+  start. Locations whose paths start at the same point of the same file MUST have the same
+  path root, even when their scopes differ, so the overlap rule (§9.2) sees all of them
+  together. Locations with the same path root MUST have the same file format. Locations whose
+  values can never meet, such as two different files or two separate parts of one file, have
+  different path roots. A location that shares its paths with no other location uses its own
+  id as its path root. Module docs list every path root, so the schema checker (§17, item 6)
+  can apply the same rule.
 - **Schemas refer to locations only by id. A schema never contains a file path.** If schemas
   could hold paths, a bad schema could point the writer at `hyprland.lua`, at a file that
   `hyprland.lua` requires, or at `~/.bashrc`.
@@ -611,11 +620,13 @@ of a file, or a set of files (one per monitor, for example).
 
 Non-normative examples of what module docs could define:
 
-| Module | Location id | Format | Scope | Meaning |
-|---|---|---|---|---|
-| hyprland | `config` | lua | global | The `hl.config` table in the generated `hyprconfig.lua` |
-| a shell | `main` | json | global | The shell's main config file |
-| a shell | `main_monitor` | json | monitor | The shell's per-monitor config files |
+| Module | Location id | Format | Scope | Path root | Meaning |
+|---|---|---|---|---|---|
+| hyprland | `config` | lua | global | `config` | The `hl.config` table in the generated `hyprconfig.lua` |
+| a shell | `main` | json | global | `main` | The shell's main config file |
+| a shell | `main_monitor` | json | monitor | `main_monitor` | The shell's per-monitor config files |
+| a shell | `extras` | lua | global | `extras` | A Lua file the shell reads |
+| a shell | `extras_monitor` | lua | monitor | `extras` | The same Lua file: per-monitor values in its `monitors` table |
 
 ### 9.2 Bindings
 
@@ -647,9 +658,13 @@ Non-normative examples of what module docs could define:
   MUST first pass the `monitor` format check. In Lua it is written as an escaped string key,
   never as a bare name.
 - Paths never contain list indexes: a list is always read and written as one value.
-- In one location, no binding path may equal another, or be the start of another (for
-  example `["panel"]` and `["panel", "height"]`). Otherwise two options would write over
-  each other.
+- Among all the locations with the same path root (§9.1), no binding path may equal another,
+  or be the start of another (for example `["panel"]` and `["panel", "height"]`). Otherwise
+  two options would write over each other. For this check, `{monitor}` matches any one
+  segment, since a monitor can have any name: with `extras` and `extras_monitor` from the
+  table in §9.1, a global binding at `["monitors"]` or `["monitors", "default"]` overlaps a
+  monitor binding at `["monitors", "{monitor}", "gaps"]`. The core MUST reject a schema that
+  breaks this rule.
 
 ### 9.3 Color encodings
 
