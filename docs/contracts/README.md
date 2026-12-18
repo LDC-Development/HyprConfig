@@ -4,10 +4,10 @@ Interfaces between areas owned by different maintainers (see `docs/team.md`).
 Write the contract first, then code against it. Changing a contract needs approval from
 both maintainers.
 
-Drafts:
+Approved:
 
-- [`schema-format.md`](schema-format.md) — the schema format (awaiting approval from both
-  maintainers).
+- [`schema-format.md`](schema-format.md) — the schema format, version 1 (approved in
+  [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5)).
 
 Planned:
 
