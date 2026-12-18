@@ -35,16 +35,19 @@ not offer, §13 lists it as an open question; this file changes no contract.
 6. **Changes apply live.** Caelestia watches its files and reloads them within about 50 ms.
    Exception: a file in a folder that did not exist when the shell started is not seen until
    the shell restarts (**lab**). That includes the first override for a connected monitor.
-7. **Per-monitor files do not accept every option.** About 80 options are "global only". The
+   For the global file it can lose data: if `~/.config/caelestia/` did not exist when the shell
+   started, Caelestia's next own write erases the `shell.json` HyprConfig created (§6).
+7. **Per-monitor files do not accept every option.** 86 options are "global only". The
    README lists them, but the list is behind the code; the code is the source of truth.
 8. **Every minor release has broken the config so far.** 2.5.0 and 2.6.0 each renamed,
    removed or retyped options. One schema file per minor version (`2.6.x` first).
 9. **Version detection is easy**: Caelestia installs a small program,
    `/usr/lib/caelestia/version`, that prints its version and who built it.
 10. **The Caelestia dotfiles own `~/.config/hypr/`.** This matters for the Hyprland module
-    (§11): with those dotfiles, `require("hyprconfig")` belongs in
-    `~/.config/caelestia/hypr-user.lua`, not in `hyprland.lua`. Caelestia 2.6.0 is also made
-    for Hyprland 0.57.
+    (§11): with those dotfiles, the `require("hyprconfig")` line goes in
+    `~/.config/caelestia/hypr-user.lua`, not in `hyprland.lua`. Nullzeiger agreed in #38; the
+    `CLAUDE.md` change is #45. Caelestia 2.6.0 is also made for Hyprland 0.57 (still open in
+    #38).
 
 ---
 
@@ -110,14 +113,19 @@ Source: `plugin/src/Caelestia/Settings/` (`settingsfile.cpp`, `node.cpp`, `objec
 
 ### 4.2 Parsing
 
-- The file is read with Qt's `QJsonDocument`: strict JSON, no comments, no trailing commas. The
-  HyprConfig core uses the same parser, so both programs read the same thing, duplicate keys
-  included.
+- The file is read with Qt's `QJsonDocument`: strict JSON, no comments, no trailing commas.
+- **Duplicate keys.** When a key appears twice in one object, the last value wins, and
+  Caelestia's next write keeps only that one: the earlier value disappears without a report
+  (checked with Qt 6.12.1: `{"a": 1, "a": 2}` reads as `a = 2` and is written back as
+  `{"a": 2}`). Which parser the HyprConfig core uses, and what it does with duplicate keys,
+  is the core's decision (§13).
 - The root must be an object. Anything else is reported and ignored: the shell keeps the values
   it had (the defaults, at startup).
-- **Parse errors.** When the file is not valid JSON, the shell keeps the values it had, shows a
-  notification ("Failed to parse config"), and tries again on the next change. It retries up
-  to 3 times, 50 ms apart, because a half-written file is the usual cause.
+- **Parse errors.** When the file is not valid JSON, the shell keeps the values it had and
+  shows a notification ("Failed to parse config"). The first load at startup reports at once,
+  with no retry. A load started by the file watcher retries up to 3 times, 50 ms apart,
+  because a half-written file is the usual cause, and shows the notification only after the
+  last try.
 - **Deleted file.** When `shell.json` disappears, every option goes back to its default.
 
 ### 4.3 Overrides and presence
@@ -140,7 +148,7 @@ Caelestia's codecs accept exactly these JSON shapes:
 | string | a JSON string | numbers, `null` |
 | enum | a JSON string matching one of the enum's names, **case-insensitive** (`"shapes"` = `"Shapes"`) | unknown names, numbers |
 | list of strings / numbers | an array whose every element has the right type | one bad element rejects the whole list |
-| list of groups | an array of objects | |
+| list of groups | an array of objects | an item that is not an object is not reported: it becomes an item with all defaults (`json.toObject()` in `listnode.cpp`), and Caelestia writes it back that way |
 | free-form map | any object (font `vaxes`, `utilities.gameMode.options`) | |
 | union | the first alternative that accepts the value (`string` or `list of strings` for the idle actions) | |
 
@@ -184,14 +192,16 @@ notification (**lab**).
 
 ### 5.1 Who writes
 
-Caelestia writes `shell.json` only when something inside the shell changes an option. Loading a
-file never causes a write. Writers in 2.6.0:
+Caelestia writes `shell.json` when something inside the shell changes an option. That
+includes the VPN service, which can write right after the shell starts or a file is loaded.
+Writers in 2.6.0:
 
 | Writer | Options | When |
 |---|---|---|
 | Nexus (settings window) | About 100 options of the global file: panels, bar, launcher, notifications, units, apps, toasts, VPN providers, the bar's status icons list. | When the user changes a control. Sliders write while they move. |
 | VPN service (`services/VPN.qml`) | `utilities.vpn.enabled` | **Automatically**, every time a VPN connects or disconnects. |
-| VPN service | `utilities.vpn.selectedProvider` | Automatically, when the selected provider no longer exists. |
+| VPN service | `utilities.vpn.provider[].id` | Automatically, when the service starts: `ensureProviderIds()` gives an `id` to every provider that has none. The service starts with the shell when `utilities.vpn.enabled` is `true`, otherwise when something first uses it. |
+| VPN service | `utilities.vpn.selectedProvider` | Automatically, when the selected provider no longer exists: when the service starts, and every time the provider list changes, including right after a load (`onProvidersChanged` → `ensureSelection()`). |
 | VPN service, from Nexus | `utilities.vpn.provider` (the list, including `connectCmd` and `disconnectCmd`) | When the user adds, edits or removes a provider. |
 | Language setting | `general.language` | When the user picks a language in Nexus. |
 | Lyrics service | `services.lyricsBackend` | When the user picks a lyrics source. |
@@ -235,9 +245,16 @@ Nexus never writes per-monitor files. Only the user (by hand) and HyprConfig wri
     seen until the shell restarts. The Caelestia dotfiles create this folder; a shell-only
     install from the AUR does not;
   - if a connected monitor had no `monitors/<monitor>/` folder when the shell started, its new
-    per-monitor file is not seen until the shell restarts, or until the monitor is unplugged
-    and plugged in again.
+    per-monitor file is not seen until the shell restarts. Unplugging the monitor does not
+    help: `LayerRegistry::get` keeps each monitor's layer, and its watcher, for the whole
+    session.
   If the folder exists, a new file in it is seen at once. **(lab)**
+- **The global case can lose data.** If `~/.config/caelestia/` did not exist when the shell
+  started and HyprConfig then creates it with a `shell.json`, Caelestia never reads that file.
+  Its next own write (a Nexus change, or one of the automatic VPN writes of §5.1) saves its
+  values from memory over it: `writeNow()` does not read the file first. Every value HyprConfig
+  wrote is erased without a word. Per-monitor files are not at risk this way, because nothing
+  in Caelestia writes them.
 - The restart command is `caelestia shell -r -d`. HyprConfig does not run it on its own (§9.5).
 
 ---
@@ -248,9 +265,11 @@ Nexus never writes per-monitor files. Only the user (by hand) and HyprConfig wri
 - **Global-only options.** Options declared with `CONFIG_GLOBAL_PROPERTY`,
   `CONFIG_GLOBAL_LIST` or inside a `CONFIG_GLOBAL_SUBOBJECT` in `Config/*.hpp` only read the
   global file. In a per-monitor file they are reported (`GlobalOption`), ignored and kept
-  (§4.5). There are about 80 in 2.6.0: all of `general.apps`, `general.idle`,
-  `general.battery`, `launcher.useFuzzy`, `utilities.toasts`, `utilities.vpn`,
-  `utilities.gameMode` and `services`, the lock's authentication options, and others.
+  (§4.5). There are 86 in 2.6.0: 54 direct `CONFIG_GLOBAL_*` declarations, plus the 32
+  options inside the 7 global subobjects (`general.apps`, `general.battery`, `general.idle`,
+  `launcher.useFuzzy`, `utilities.gameMode`, `utilities.toasts`, `utilities.vpn`). They
+  include all of `services` and the lock's authentication options. `Config/tokens.hpp`
+  declares 23 more, for `shell-tokens.json`.
 - **The README list is behind the code.** For example, `general.language` and
   `lock.enableSessionControls` are global-only in the code but missing from the README's
   list. The schema takes scopes from the code.
@@ -290,10 +309,10 @@ are out of scope.
 These facts are input for #13 (core, Nullzeiger):
 
 - **The version helper.** The shell installs a small program, `version`, in its library folder:
-  `/usr/lib/caelestia/version`, or `$CAELESTIA_LIB_DIR/version` when that variable is set
-  (manual installs to another prefix). With `-t` it prints four lines: project name
+  `/usr/lib/caelestia/version`. Manual installs to another prefix put it elsewhere and tell
+  the shell with `$CAELESTIA_LIB_DIR`. With `-t` it prints four lines: project name
   (`caelestia-shell`), version (`2.6.0`), git revision, and distributor. The CLI's own
-  `caelestia --version` calls `/usr/lib/caelestia/version -s`.
+  `caelestia --version` calls the fixed `/usr/lib/caelestia/version -s`.
 - **Distributor.** The AUR packages set it to `AUR (package: caelestia-shell)` or
   `AUR (package: caelestia-shell-git)`. A manual build says `Unset` unless the builder sets it.
 - **`-git` builds report the last tag.** `caelestia-shell-git` gets its version from
@@ -302,10 +321,19 @@ These facts are input for #13 (core, Nullzeiger):
 - **Package database.** `caelestia-shell` or `caelestia-shell-git` (which provides
   `caelestia-shell`) can also be read with libalpm, as Phase 2 does anyway.
 
-**Proposal:** run the helper with an argument list (never through a shell, `CLAUDE.md` rule 5),
-from the fixed path or `$CAELESTIA_LIB_DIR`, with `-t`. Fall back to libalpm. Treat a `-git`
-distributor as "newer than the version shown": load that version's schema and show the
-`UntestedVersion` notice (ui-bridge §5.2). Tests use a fake helper (`docs/testing.md`).
+**Proposal:**
+
+- Read the package database with libalpm first. It starts no process.
+- Only when no package is found, run the helper from the fixed path
+  `/usr/lib/caelestia/version` with `-t`, as an argument list (never through a shell,
+  `CLAUDE.md` rule 5). Running it is a new process launch, which reviewers check.
+- Never take the helper's location from `$CAELESTIA_LIB_DIR`: that variable comes from
+  HyprConfig's own environment and would choose which program HyprConfig runs. A manual
+  install in another prefix is then simply "not detected".
+- Tests use a fake helper (`docs/testing.md`).
+
+A `-git` build that reports `2.6.0` is `exact` under schema contract §11.1, although it may
+contain newer options. Whether to warn about it is a contract question (§13).
 
 ---
 
@@ -328,15 +356,21 @@ Locations are defined by the module in C++ (schema contract §9.1). Version 1 ne
 
 ### 9.2 Reading
 
-- Parse with `QJsonDocument`, like Caelestia (§4.2).
-- **Not valid JSON**: show the error with the line, offer no editing for that file, never write
-  it. Offer to restore a HyprConfig backup if there is one.
-- **Empty file**: Caelestia treats it as a parse error. The module does the same, and offers
-  to start a new file (backup first, then `{}` plus the user's changes).
+- Read the file as Caelestia does (§4.2). The parser, and what it does with duplicate keys, is
+  the core's choice (§13).
+- **Not valid JSON**: never write the file; show the error with its line, and offer to restore
+  a HyprConfig backup if there is one. Under ui-bridge §5.1 the whole target becomes
+  `Failed`. Keeping the other files (the per-monitor ones) editable meanwhile would need a
+  contract change (§13).
+- **Empty file**: Caelestia treats it as a parse error, and so does the module. Replacing it
+  with a new file is not an operation ui-bridge offers (§13); until then the user fixes or
+  deletes the file by hand.
 - **Root is not an object**: same as not valid JSON.
 - **Symlink or read-only file.** Home Manager (NixOS) writes `shell.json` as a link into the
-  read-only Nix store. When the file or its target cannot be written, the module opens it
-  read-only and says why. Whether to write through a writable symlink is open (§13).
+  read-only Nix store. When the file or its target cannot be written, the module should open
+  it read-only and say why. ui-bridge has no read-only state for one file (no issue code, no
+  lock reason), so this needs a contract addition (§13). Whether to write through a writable
+  symlink is also open (§13).
 - **Monitor list**: the connected monitors (from `hyprctl monitors`, through the core) plus
   every folder under `monitors/`. A folder for a monitor that is not connected is listed as
   "not connected" (schema contract §7). A name that fails the check of schema contract §13,
@@ -349,16 +383,18 @@ specifically:
 
 - Write the same format Caelestia writes: `QJsonDocument::Indented`, keys sorted. Then a save
   from either program changes only the lines that really changed.
-- Keep every key the schema does not know, and every value the user did not touch, exactly as
-  read. That also keeps Caelestia's quarantined content (§4.5).
+- Keep every key the schema does not know, and every value the user did not touch, with the
+  same value as read. That also keeps Caelestia's quarantined content (§4.5). A
+  `QJsonDocument` round trip may change how a number is written (`5.0` becomes `5`), never the
+  value.
 - Atomic write (temporary file and rename), as the core does anyway. Caelestia handles a
   renamed file (§6).
 - Create `monitors/<monitor>/` when the first override for that monitor is saved, with default
   permissions, as Caelestia does (`QDir::mkpath`).
 - Never write a file that did not parse (§9.2). Never produce invalid JSON.
-- Remove a per-monitor file's last override by writing `{}`, not by deleting the file or the
-  folder: a deleted folder stops Caelestia's watch (§6). Whether an empty file may be deleted
-  is open (§13).
+- When a per-monitor file loses its last override, write `{}` or delete only the file. Never
+  delete the `monitors/<monitor>/` folder: Caelestia watches the folder, and once it is gone
+  the watch is lost for the rest of the session (§6). Which of the two is open (§13).
 
 ### 9.4 Living with Caelestia's own writes
 
@@ -372,6 +408,10 @@ specifically:
   values for a few seconds; if an outside change in that time puts any of them back, tell the
   user instead of reloading silently. **(lab)**: try to reproduce with a VPN toggling during
   saves.
+- **The race also runs the other way.** If Caelestia writes between the core's check before
+  saving and the core's rename, the core's file replaces Caelestia's change. In practice that
+  is mostly `utilities.vpn.enabled`, which then stays wrong until the VPN next connects or
+  disconnects.
 
 ### 9.5 Applying
 
@@ -382,14 +422,16 @@ specifically:
   `caelestia shell -r -d` (§6). This depends on the folder, not on the option, and
   `x-apply` cannot say it. The module has to report "restart needed" for that save. How it
   reaches the UI is open (§13). The UI shows the command; it does not run it.
+- **For the global file the notice is urgent.** Until Caelestia restarts, its next own write
+  erases the new `shell.json` (§6). The UI says so plainly, right after the save.
 
 ### 9.6 Options that need special handling
 
 | Options | Why | Proposal |
 |---|---|---|
 | `utilities.vpn.enabled`, `utilities.vpn.selectedProvider` | Written by the shell itself as state (§5.1). A value set in HyprConfig is overwritten at the next VPN change. | Show read-only, with a note that Caelestia manages them. |
-| `general.apps.*`, `launcher.actions[].command`, `utilities.vpn.provider[].connectCmd` / `disconnectCmd`, `general.idle.timeouts[].idleAction` / `returnAction` | Commands that the shell runs. | `"x-executes": true`: read-only in format version 1 (schema contract §13, rule 4). The note can add that Nexus edits `general.apps.*`. |
-| `utilities.gameMode.options` | Caelestia pastes each key and value into a Lua request to Hyprland without escaping (`Services/hyprextras.cpp`). | Keys with format `hyprland-option`, values only int, number or bool, as the contract's example does. HyprConfig never writes anything else there. |
+| `general.apps.*`, `launcher.actions[].command`, `utilities.vpn.provider[].connectCmd` / `disconnectCmd`, `general.idle.timeouts[].idleAction` / `returnAction` | Commands that the shell runs. A string `idleAction` or `returnAction` goes to `Hypr.dispatch` as it is (`daemons/IdleMonitors.qml`); a list is started as a program. | `"x-executes": true`: read-only in format version 1 (schema contract §13, rule 4). The note can add that Nexus edits `general.apps.*`. |
+| `utilities.gameMode.options` | Caelestia pastes each key and value into a Lua request to Hyprland without escaping (`HyprExtras::applyOptions` in `Services/hyprextras.cpp`). It joins the entries into one hyprctl `[[BATCH]]` request separated by `;`, so a `;` in a key or value would add a second command. | Keys with format `hyprland-option`, values only int, number or bool, as the contract's example does. HyprConfig never writes anything else there. |
 | `paths.wallpaperDir`, `paths.lyricsDir`, `general.language` | Defaults worked out at run time. | `x-defaultFromTarget`. |
 | `paths.*Gif`, `paths.*Pic` | `root:/` paths. | `format: path`, shown as text. |
 | enums | Read case-insensitively, written with the enum's own case. | `x-enumCaseInsensitive`. |
@@ -435,8 +477,9 @@ Caelestia reports should also show up in HyprConfig:
 
 ## 11. Notes for the Hyprland module (Nullzeiger's area)
 
-These concern #15 and #16 and are for the Hyprland module's owner to decide. They should
-become an issue.
+These concern #15 and #16 and are for the Hyprland module's owner to decide. They went to
+#38. Point 2 is agreed there, and the `CLAUDE.md` change is #45; points 1, 3 and 4 are still
+open.
 
 1. **Caelestia 2.6.0 is made for Hyprland 0.57.** Its release notes say "update for Hyprland
    0.57": it now uses workspace addresses from Hyprland 0.57 instead of ids, and it dropped
@@ -489,7 +532,9 @@ Each test works in a temporary home (`docs/testing.md`), with hand-written files
 2. Change an option in Nexus while HyprConfig is open: HyprConfig reloads; with unsaved edits,
    it reports a conflict on the next save.
 3. First override for a connected monitor without a folder: confirm it needs a restart; then
-   with the folder present, confirm it applies live.
+   with the folder present, confirm it applies live. Then start the shell without
+   `~/.config/caelestia/`, let HyprConfig create `shell.json`, change something in Nexus, and
+   confirm that Caelestia's write erases HyprConfig's file (§6).
 4. Two and three monitors, one of them unplugged: overrides of the unplugged one stay and apply
    when it comes back.
 5. VPN connecting and disconnecting while saving: try to reproduce the race of §9.4.
@@ -508,19 +553,39 @@ For both maintainers. None of them blocks the start of #21.
 
 1. **Restart because of a new folder** (§6, §9.5). `x-apply` is per option, but here the need
    comes from the file system. Options: the module adds the affected options to
-   `Target.restartOptions` for that save (works with ui-bridge §8.2 as it is), or a new issue
-   code for "applies after restarting the target" (a contract change). Recommendation: the
-   first, because it needs no contract change.
+   `Target.restartOptions` for that save, or a new issue code for "applies after restarting
+   the target". Both change the contract: ui-bridge §8.2 fills `restartOptions` only from
+   options whose `applyMode` is `Restart`, so adding `Live` options there would make the two
+   disagree. Recommendation: the first, as the smallest change; it still needs both of us.
 2. **Lost save after a Caelestia write** (§9.4). Is the post-save check worth it, and is it in
    the core (#14) or in the module?
 3. **Symlinks** (§9.2). Write through a writable symlink, or always open read-only?
    Recommendation: write through, so dotfile managers that link `shell.json` keep working,
    and say so in the UI.
-4. **Empty per-monitor files.** Leave `{}` (safe for Caelestia's watcher), or delete the file
-   when the last override goes? Recommendation: leave `{}`.
+4. **Empty per-monitor files.** Leave `{}`, or delete the file when the last override goes?
+   Both are safe for Caelestia's watcher; deleting the folder is not (§9.3). Recommendation:
+   leave `{}`, so no delete is needed at all.
 5. **Tokens file.** Bring `shell-tokens.json` in a later version, behind an "advanced" switch?
 6. **Shell-managed options** (§9.6). Read-only with a note, or left out of the schema?
    Recommendation: read-only with a note, so the user can still see the value.
+7. **Parser and duplicate keys** (core, §4.2). Qt keeps the last value and Caelestia's next
+   write drops the earlier one. Options for the core's parser: refuse a file with duplicate
+   keys, or accept it like Caelestia and report the duplicate. Recommendation: accept, show the
+   value Caelestia uses (the last), and report the duplicate, so the user knows the earlier
+   value disappears at the next save.
+8. **`-git` builds** (contract, §8.2). Schema contract §11.1 calls them `exact`. Keep that, or
+   warn? Recommendation: keep `exact`, which needs no contract change, and put the build in
+   `reportedVersion` (for example `2.6.0 (caelestia-shell-git)`), so it shows on screen and in
+   bug reports.
+9. **File states the bridge does not have** (contract, §9.2):
+   - a read-only state for one file (a symlink into the Nix store, or no write permission),
+     with an issue code or lock reason;
+   - keeping the other files editable while one file of the target is broken, instead of the
+     whole target being `Failed` (ui-bridge §5.1);
+   - an operation that replaces an empty or broken file with a new one.
+
+   Recommendation: the first one is needed for NixOS users; the other two can wait, since the
+   user can fix the file by hand.
 
 ---
 
