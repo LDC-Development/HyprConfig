@@ -24,13 +24,13 @@ Locations are defined by a module in C++, never by a schema (contract §9.1), an
 rejects a schema that uses a location its module does not define. To load this file, a test
 defines a fake `example_shell` module with these locations:
 
-| Location id | Format | Scope | Meaning |
-|---|---|---|---|
-| `main` | json | global | The main config file. |
-| `main_monitor` | json | monitor | One file per monitor, overriding `main`. |
-| `secrets` | json | global | A separate file for tokens. |
-| `extras` | lua | global | A Lua file the shell reads. |
-| `extras_monitor` | lua | monitor | The same Lua file as `extras`. Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
+| Location id | Format | Scope | Path root | Meaning |
+|---|---|---|---|---|
+| `main` | json | global | `main` | The main config file. |
+| `main_monitor` | json | monitor | `main_monitor` | One file per monitor, overriding `main`. |
+| `secrets` | json | global | `secrets` | A separate file for tokens. |
+| `extras` | lua | global | `extras` | A Lua file the shell reads. |
+| `extras_monitor` | lua | monitor | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
 
 ### Versions and migrations
 
