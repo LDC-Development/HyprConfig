@@ -115,6 +115,10 @@ Full design: `docs/system-analysis.md`. Non-negotiable:
 - The UI renders controls from schema option types (toggle, slider, color picker, combo,
   text). Adding an option must not require QML changes.
 - No file access or process launching from QML.
+  One exception: QML may open Qt's file or folder dialog (`QtQuick.Dialogs`) so the user can
+  pick a path. QML only receives the path. It passes it to the core like typed text, through
+  the bridge's edit methods, and the core validates it. QML never reads, writes or lists
+  files itself.
 
 ## Build
 
