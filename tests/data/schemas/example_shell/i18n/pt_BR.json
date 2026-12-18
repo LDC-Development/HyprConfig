@@ -85,6 +85,9 @@
     "appearance.transparency:keywords": ["opacidade", "alfa", "translúcido"],
     "appearance.blur:title": "Desfocar o que está atrás",
     "appearance.animation_duration:title": "Duração das animações",
+    "appearance.highlight_gradients:title": "Gradientes de destaque",
+    "appearance.highlight_gradients:description": "Gradientes que o shell usa, um de cada vez, para destacar notificações novas.",
+    "appearance.highlight_gradients/items:title": "Gradiente",
     "appearance.icon_rules:title": "Regras de ícones",
     "appearance.icon_rules:description": "A primeira regra cujo padrão combina com a classe da janela escolhe o ícone.",
     "appearance.icon_rules/items/properties/match:title": "Padrão da classe da janela",
@@ -137,6 +140,8 @@
     "idle.steps/items/properties/action:description": "Comando que o shell roda nesta etapa.",
     "idle.lock_command:title": "Comando de bloqueio",
     "idle.lock_command:description": "Programa que o shell roda para bloquear a tela.",
+    "idle.before_sleep_command:title": "Comando antes de suspender",
+    "idle.before_sleep_command:description": "Linha de comando que o shell roda logo antes de o computador suspender.",
 
     "game_mode.options:title": "Opções do Hyprland no modo jogo",
     "game_mode.options:description": "Opções do Hyprland que o shell muda enquanto o modo jogo está ligado.",
