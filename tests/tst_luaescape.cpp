@@ -6,7 +6,9 @@
 //    decoder that follows Lua's lexer rules. It must end exactly at its last character and give
 //    back the same bytes. This needs no Lua installed.
 // 3. When a Lua interpreter is available (HYPRCONFIG_TEST_LUA), real Lua reads every literal and
-//    must give back the same bytes. Skipped when no interpreter is configured.
+//    must give back the same bytes. The script first blocks every standard function that could
+//    act outside the Lua process, and a separate test checks that each of them is blocked.
+//    Skipped when no interpreter is configured.
 
 #include "core/luaescape.h"
 
@@ -301,13 +303,75 @@ QList<QByteArray> fixedInputs()
     return inputs;
 }
 
-// One Lua chunk holding every literal. Lua prints each value back as hex, one per line.
-// If a value broke out of its string, Lua would fail to parse the chunk, or the injected
-// os.execute call would raise an error instead of running a command.
+// Runs first in every Lua script the tests generate, so that code injected by a broken literal
+// raises an error instead of acting on the machine that runs the tests. It replaces each
+// standard function that could start a command, read, write or delete a file, read the
+// environment, load code or end Lua early by one that raises an error, and removes the package
+// and debug libraries, which can load native libraries (package.loadlib, package.searchers) or
+// reach package again (debug.getregistry). The scripts need none of these: they only build
+// strings and print them with io.write.
+constexpr std::string_view luaGuard = R"lua(local function blocked(name)
+  return function() error('injected code ran: ' .. name, 2) end
+end
+os.execute = blocked('os.execute')
+os.exit = blocked('os.exit')
+os.getenv = blocked('os.getenv')
+os.remove = blocked('os.remove')
+os.rename = blocked('os.rename')
+os.tmpname = blocked('os.tmpname')
+io.input = blocked('io.input')
+io.lines = blocked('io.lines')
+io.open = blocked('io.open')
+io.output = blocked('io.output')
+io.popen = blocked('io.popen')
+io.tmpfile = blocked('io.tmpfile')
+dofile = blocked('dofile')
+load = blocked('load')
+loadfile = blocked('loadfile')
+require = blocked('require')
+package = nil
+debug = nil
+)lua";
+
+struct GuardCase
+{
+    const char *call;
+    const char *expectedError;
+};
+
+// Every call that luaGuard must stop. Written out separately from luaGuard on purpose, so a name
+// misspelled in either list makes the test fail. The calls pass no arguments: if a function were
+// not blocked, the real one would only complain about the missing argument or do nothing harmful
+// (at worst os.tmpname leaves an empty temporary file), and the test would fail.
+constexpr std::array guardCases{
+    GuardCase{.call = "os.execute()", .expectedError = "injected code ran: os.execute"},
+    GuardCase{.call = "os.exit()", .expectedError = "injected code ran: os.exit"},
+    GuardCase{.call = "os.getenv()", .expectedError = "injected code ran: os.getenv"},
+    GuardCase{.call = "os.remove()", .expectedError = "injected code ran: os.remove"},
+    GuardCase{.call = "os.rename()", .expectedError = "injected code ran: os.rename"},
+    GuardCase{.call = "os.tmpname()", .expectedError = "injected code ran: os.tmpname"},
+    GuardCase{.call = "io.input()", .expectedError = "injected code ran: io.input"},
+    GuardCase{.call = "io.lines()", .expectedError = "injected code ran: io.lines"},
+    GuardCase{.call = "io.open()", .expectedError = "injected code ran: io.open"},
+    GuardCase{.call = "io.output()", .expectedError = "injected code ran: io.output"},
+    GuardCase{.call = "io.popen()", .expectedError = "injected code ran: io.popen"},
+    GuardCase{.call = "io.tmpfile()", .expectedError = "injected code ran: io.tmpfile"},
+    GuardCase{.call = "dofile()", .expectedError = "injected code ran: dofile"},
+    GuardCase{.call = "load()", .expectedError = "injected code ran: load"},
+    GuardCase{.call = "loadfile()", .expectedError = "injected code ran: loadfile"},
+    GuardCase{.call = "require()", .expectedError = "injected code ran: require"},
+    GuardCase{.call = "package.loadlib()", .expectedError = "(global 'package')"},
+    GuardCase{.call = "package.searchers[3]()", .expectedError = "(global 'package')"},
+    GuardCase{.call = "debug.getregistry()", .expectedError = "(global 'debug')"},
+};
+
+// One Lua chunk holding every literal, after luaGuard. Lua prints each value back as hex, one
+// per line. If a value broke out of its string, Lua would fail to parse the chunk, or the
+// injected code would raise an error instead of acting outside Lua.
 QByteArray luaRoundTripScript(const QList<QByteArray> &inputs)
 {
-    QByteArray script = "os.execute = function() error('injected code ran') end\n"
-                        "local values = {\n";
+    QByteArray script = bytes(luaGuard);
+    script += "local values = {\n";
     for (const QByteArray &input : inputs) {
         script += quote(input) + ",\n";
     }
@@ -318,6 +382,35 @@ QByteArray luaRoundTripScript(const QList<QByteArray> &inputs)
         "  io.write(hex, '\\n')\n"
         "end\n";
     return script;
+}
+
+struct LuaResult
+{
+    int exitCode = -1;
+    QByteArray standardOutput;
+    QByteArray standardError;
+};
+
+// Runs `script` with the Lua interpreter `lua`. Uses QVERIFY, so the caller must check
+// QTest::currentTestFailed() afterwards.
+void runLua(const QString &lua, const QByteArray &script, LuaResult &result)
+{
+    QTemporaryFile file;
+    QVERIFY(file.open());
+    QCOMPARE(file.write(script), script.size());
+    QVERIFY(file.flush());
+
+    // -E: ignore LUA_INIT and other environment variables. Arguments are passed as a list.
+    // Standard input is empty, so nothing in the script can wait for input.
+    QProcess process;
+    process.setStandardInputFile(QProcess::nullDevice());
+    process.start(lua, {QStringLiteral("-E"), file.fileName()});
+    QVERIFY2(process.waitForStarted(), qPrintable(QStringLiteral("could not start %1").arg(lua)));
+    QVERIFY(process.waitForFinished(60000));
+    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+    result.exitCode = process.exitCode();
+    result.standardOutput = process.readAllStandardOutput();
+    result.standardError = process.readAllStandardError();
 }
 
 class TestLuaEscape : public QObject
@@ -331,6 +424,8 @@ class TestLuaEscape : public QObject
     void attacksStayInsideTheString();
     void everySingleByte();
     void randomBytes();
+    void luaGuardBlocksEveryWayOut_data();
+    void luaGuardBlocksEveryWayOut();
     void luaReadsBackTheSameBytes();
 };
 
@@ -386,6 +481,35 @@ void TestLuaEscape::randomBytes()
     }
 }
 
+void TestLuaEscape::luaGuardBlocksEveryWayOut_data()
+{
+    QTest::addColumn<QByteArray>("call");
+    QTest::addColumn<QByteArray>("expectedError");
+    for (const GuardCase &guardCase : guardCases) {
+        QTest::newRow(guardCase.call)
+            << QByteArray(guardCase.call) << QByteArray(guardCase.expectedError);
+    }
+}
+
+void TestLuaEscape::luaGuardBlocksEveryWayOut()
+{
+    QFETCH(const QByteArray, call);
+    QFETCH(const QByteArray, expectedError);
+
+    const QString lua = qEnvironmentVariable("HYPRCONFIG_TEST_LUA");
+    if (lua.isEmpty()) {
+        QSKIP("No Lua interpreter configured (HYPRCONFIG_TEST_LUA is not set)");
+    }
+
+    LuaResult result;
+    runLua(lua, bytes(luaGuard) + call + '\n', result);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY2(result.exitCode != 0, "the call did not raise an error");
+    QVERIFY2(result.standardError.contains(expectedError), result.standardError.constData());
+}
+
 void TestLuaEscape::luaReadsBackTheSameBytes()
 {
     const QString lua = qEnvironmentVariable("HYPRCONFIG_TEST_LUA");
@@ -395,22 +519,15 @@ void TestLuaEscape::luaReadsBackTheSameBytes()
 
     QList<QByteArray> inputs = fixedInputs();
     inputs.append(randomInputs(1000));
-    const QByteArray script = luaRoundTripScript(inputs);
 
-    QTemporaryFile file;
-    QVERIFY(file.open());
-    QCOMPARE(file.write(script), script.size());
-    QVERIFY(file.flush());
+    LuaResult result;
+    runLua(lua, luaRoundTripScript(inputs), result);
+    if (QTest::currentTestFailed()) {
+        return;
+    }
+    QVERIFY2(result.exitCode == 0, result.standardError.constData());
 
-    // -E: ignore LUA_INIT and other environment variables. Arguments are passed as a list.
-    QProcess process;
-    process.start(lua, {QStringLiteral("-E"), file.fileName()});
-    QVERIFY2(process.waitForStarted(), qPrintable(QStringLiteral("could not start %1").arg(lua)));
-    QVERIFY(process.waitForFinished(60000));
-    QCOMPARE(process.exitStatus(), QProcess::NormalExit);
-    QVERIFY2(process.exitCode() == 0, process.readAllStandardError().constData());
-
-    QList<QByteArray> lines = process.readAllStandardOutput().split('\n');
+    QList<QByteArray> lines = result.standardOutput.split('\n');
     QCOMPARE(lines.takeLast(), QByteArray()); // output ends with a newline
     QCOMPARE(lines.size(), inputs.size());
     for (qsizetype i = 0; i < inputs.size(); ++i) {
