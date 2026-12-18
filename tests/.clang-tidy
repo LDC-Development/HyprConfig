@@ -1,0 +1,10 @@
+---
+# Same checks as the root .clang-tidy, minus two that clash with how Qt Test works:
+# - Qt Test calls the private slots of a test object, so they cannot be static.
+# - QVERIFY/QCOMPARE expand to an `if` with an early return each, which inflates the
+#   cognitive complexity of any test function that checks several things.
+InheritParentConfig: true
+Checks: >
+  -readability-convert-member-functions-to-static,
+  -readability-function-cognitive-complexity
+...

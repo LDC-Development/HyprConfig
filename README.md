@@ -42,6 +42,15 @@ cmake --build build
 ./build/hyprconfig
 ```
 
+Run the tests (Qt Test, part of Qt 6 Base):
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+One test reads the generated Lua back with a real Lua interpreter. It runs when `lua` (5.5,
+the version Hyprland uses) is installed, and is skipped otherwise.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). The easiest way to help is updating a schema when a
