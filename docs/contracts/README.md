@@ -7,12 +7,11 @@ both maintainers.
 Approved:
 
 - [`schema-format.md`](schema-format.md) — the schema format, version 1 (approved in
-  [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5)).
-
-Draft, in review:
-
+  [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5); amendment 1 approved in
+  [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35)).
 - [`ui-bridge.md`](ui-bridge.md) — objects, properties, signals and methods the C++ core
-  exposes to QML, bridge version 1.
+  exposes to QML, bridge version 1 (approved in
+  [PR #30](https://github.com/nullzeiger507/HyprConfig/pull/30)).
 
 Planned:
 
