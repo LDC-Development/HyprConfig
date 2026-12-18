@@ -39,9 +39,12 @@ The core is a library separate from the UI, so a CLI can reuse it later without 
 ### How config is written
 
 - **Hyprland:** the app owns ONE generated file, `~/.config/hypr/hyprconfig.lua`.
-  The user adds `require("hyprconfig")` to their own `hyprland.lua`.
-  The app **never** opens, parses or rewrites the user's own `hyprland.lua` or any file it
-  requires. Only the generated file is written.
+  The user adds `require("hyprconfig")` to their own `hyprland.lua`. With the Caelestia
+  dotfiles, which own `~/.config/hypr/` and update it, the line goes in
+  `~/.config/caelestia/hypr-user.lua` instead: those dotfiles load it last, for the user's
+  own settings, and never update it. The app only shows the line to add.
+  The app **never** opens, parses or rewrites the user's own `hyprland.lua`, `hypr-user.lua`
+  or any file they require. Only the generated file is written.
 - **Caelestia:** read/write `~/.config/caelestia/shell.json` (and per-monitor files in
   `~/.config/caelestia/monitors/<screen>/shell.json`). Preserve every key the app does not
   know about — never drop unknown keys when saving.
