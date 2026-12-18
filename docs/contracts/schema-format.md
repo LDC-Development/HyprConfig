@@ -17,8 +17,11 @@ The words **MUST**, **MUST NOT**, **SHOULD** and **MAY** are used as in RFC 2119
 
 ## 1. Principles
 
-1. **Data only.** A schema file is JSON data. It never contains code, commands, templates,
-   expressions, regular expressions or file system paths.
+1. **Data only.** A schema file is JSON data. Its structure (keywords, ids, texts) never
+   contains code, commands, templates, expressions, regular expressions, URLs or file system
+   paths. Option values and defaults are the target's own data: they MAY hold such text when
+   the target expects it (a command, a regular expression, a path), and HyprConfig never runs,
+   compiles, opens or loads them (§13).
 2. **What an option is, apart from where it is stored.** Each file has two sections:
    - `options`: the catalog. Type, default, validation, texts, conditions and metadata.
      The UI and the validator only read this section.
@@ -127,8 +130,8 @@ a JSON Schema (from the subset in §5) with optional extension keywords.
 }
 ```
 
-Every option definition MUST have `type` (or `$ref`), `default` and `title`. The `default`
-MUST be valid against the option's own schema.
+Every option definition MUST have `type` (or `x-anyType`, §5.8, or `$ref`), `default` and
+`title`. The `default` MUST be valid against the option's own schema.
 
 ### Keywords allowed at the root of an option definition only
 
@@ -140,7 +143,7 @@ MUST be valid against the option's own schema.
 | `x-keywords` | array of strings | `[]` | Extra search words, in English (§10). |
 | `x-advanced` | boolean | `false` | Hidden unless the user shows advanced options. |
 | `x-sensitive` | boolean | `false` | Secret or personal value (§8). |
-| `x-executes` | boolean | `false` | The target runs this value as a command (§8, §13). |
+| `x-defaultFromTarget` | boolean | `false` | The target works out the default at run time; `default` is only an example (§8). |
 | `x-since` | version | none | First target version that has this option (§11.2). |
 | `x-until` | version | none | First target version that no longer has it (§11.2). |
 | `x-deprecation` | object | none | Message and replacement for a deprecated option (§8). |
@@ -155,7 +158,7 @@ Only these JSON Schema keywords are allowed, at any nesting level:
 
 | Group | Keywords |
 |---|---|
-| Type | `type` (a single string, never an array) |
+| Type | `type` (a single string, never an array; for a value that can take one of several types, see `x-anyType` in §5.8) |
 | Choices | `enum` |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` |
 | Strings | `minLength`, `maxLength`, `format` (values from §5.3 only) |
@@ -173,9 +176,13 @@ Everything else in JSON Schema is **not allowed**, including: `$id`, `$schema`, 
 Why:
 
 - **No `pattern`**: a regular expression from a data file can take exponential time on some
-  inputs and freeze the app. The closed list of formats in §5.3 covers the real needs.
+  inputs and freeze the app. The closed list of formats in §5.3 covers the real needs. A value
+  that is itself a regular expression for the target is a different thing: it uses
+  `format: regex` (§5.3), and HyprConfig never compiles it.
 - **No combinators** (`oneOf`, `if`/`then`, …): the UI could not draw one clear control for
-  "one of these shapes", and the validator in C++ stays small enough to audit.
+  "one of these shapes", and the validator in C++ stays small enough to audit. The one real
+  need, a value that can be a string or a list of strings, is covered by `x-anyType` (§5.8),
+  which takes only names from a closed list.
 - **No remote `$ref`**: the app has no network access, and every file must be readable on
   its own.
 - **`$comment`** is how schema authors leave notes, since JSON has no comments. It is never
@@ -201,15 +208,29 @@ are allowed:
 | `format` | Value syntax | UI hint |
 |---|---|---|
 | `color` | `#RRGGBB` or `#RRGGBBAA`, hex digits | Color picker. See `x-alpha` below. |
-| `path` | A file system path as the target expects it | Text field; the UI MAY offer a file picker. |
+| `path` | A file system path as the target expects it | Text field; the UI MAY offer a file picker that only fills in the text. Never opened or loaded (§13). |
 | `font-family` | A font family name | Font list. |
-| `icon-name` | An icon name from the icon theme | Icon list or text field. |
+| `icon-name` | An icon name from the icon theme | Text field, with no preview. Never resolved or loaded (§13). |
 | `monitor` | A monitor (output) name, e.g. `DP-1` | List of connected monitors. |
 | `workspace` | A workspace name or number | Text field. |
 | `identifier` | ASCII letters, digits, `_` and `-`, starting with a letter | Text field. |
+| `hyprland-option` | A Hyprland option name (rule below), e.g. `general:gaps_in` | Text field. |
+| `regex` | A regular expression that the target compiles | Text field, with a note that the target interprets the value. HyprConfig never compiles, runs or checks it (§13). |
 
 `x-alpha` (boolean, default `true`) MAY be used next to `"format": "color"`. When `false`,
 the color has no alpha channel and the UI MUST NOT offer one.
+
+`hyprland-option` names a Hyprland option the way `hyprctl` and several shells write it, with
+`:` between the parts:
+
+- One to 8 segments, separated by `:`, at most 128 characters in total.
+- Each segment starts with a lowercase ASCII letter, followed by lowercase ASCII letters,
+  digits, `_`, `.` or `-`.
+- Examples: `general:gaps_in`, `decoration:shadow:enabled`, `general:col.active_border`,
+  `input:touchpad:tap-to-click`. All 353 option names in Hyprland 0.56.2 match (§16).
+- Spaces, quotes, brackets, `;`, `=` and `,` are not allowed. A name can therefore never carry
+  a second keyword, a value or code when a target passes it on to Hyprland.
+- The core checks the syntax only. It does not check that the option exists.
 
 ### 5.4 Enums
 
@@ -246,6 +267,18 @@ Integer enums cover targets that store choices as numbers:
 }
 ```
 
+Some targets read string enums without regard to case (Caelestia accepts `"shapes"` for
+`"Shapes"`). `x-enumCaseInsensitive` (boolean, default `false`, string enums only) says so:
+
+- A value read from the user's files matches an enum value when the two are equal after
+  ASCII case folding (`A`–`Z` to `a`–`z`, nothing else). It is valid, and the UI shows the
+  matching enum value as selected.
+- The core keeps the value as it was read until the user picks another one. Then it writes
+  the spelling listed in `enum`. It never rewrites a value only to change its case.
+- The enum values of such an option MUST NOT differ only by case.
+
+Without the flag, enum values match exactly, case included.
+
 ### 5.5 Composite types: list, group, map
 
 | Kind | Schema shape | Example use |
@@ -261,14 +294,16 @@ Rules for **lists**:
 - `x-ordered` (boolean, default `false`): when `true`, the order of items is meaningful
   and the UI MUST offer a way to reorder them. The core always keeps the order it read,
   whatever this flag says.
-- `x-itemKey` (string): for lists of groups, the name of the property that identifies an
-  item. Its values MUST be unique within the list. The UI uses it as the item's label and the
-  writer uses it to match items when preserving unknown fields (§12).
+- `x-itemKey` (string): for lists of groups, the name of the property whose value labels
+  each item in the UI. It is a **label, not a unique key**: values MAY repeat (Caelestia's
+  default bar has two `spacer` entries on purpose). When a value repeats, the UI numbers the
+  items that share it, in list order, for example "spacer (1)" and "spacer (2)". It plays no
+  part in matching items when writing (§12, rule 3).
 - `uniqueItems` MAY be used for lists of scalars.
 - The property named by `x-itemKey` MUST be listed in `required` and be a `string` or an
   `integer`.
 - `default` values inside `items` are used to fill a new item when the user adds one. They
-  are never written on their own (§12).
+  are never written on their own (§12), and they never fill an `x-executes` field (§13).
 
 Rules for **groups**:
 
@@ -282,13 +317,17 @@ Rules for **groups**:
 Rules for **maps**:
 
 - `additionalProperties` is required and is the schema of every value. `properties` MUST NOT
-  be present.
-- `propertyNames` MAY restrict keys, using only `format` (`identifier`, `monitor` or
-  `workspace`), `minLength` and `maxLength`. Without it, keys use the `identifier` format.
+  be present. It MAY use `x-anyType` (§5.8) when values of one map have different types.
+- `propertyNames` MAY restrict keys, using only `format` (`identifier`, `monitor`,
+  `workspace` or `hyprland-option`), `minLength` and `maxLength`. Without it, keys use the
+  `identifier` format.
 - `maxProperties` is required (at most 1000).
+- Entries are matched by key when writing. When the user renames a key, the entry keeps its
+  unknown fields under the new key.
 
 Lists, groups and maps MAY nest inside one another, at most **3 levels** deep. For example, a
-list of groups whose fields include a list of strings uses all 3 levels.
+list of groups whose fields include a list of strings uses all 3 levels. An `x-anyType` that
+lists `array-of-string` counts as a list.
 
 Example: a gradient, as a group.
 
@@ -359,8 +398,67 @@ example, one gradient shape for many border colors).
 | `x-step` | `integer`, `number` | Step for sliders and spin boxes. A positive number. It does not restrict valid values. |
 | `x-alpha` | `string` with `format: color` | §5.3. |
 | `x-enumLabels`, `x-enumDescriptions` | `enum` | §5.4. |
+| `x-enumCaseInsensitive` | `string` with `enum` | §5.4. |
 | `x-ordered`, `x-itemKey` | `array` | §5.5. |
 | `x-order` | `object` with `properties` | §5.5. |
+| `x-anyType` | in place of `type` | §5.8. |
+| `x-executes` | `string`, an `array` of `string`, or an `x-anyType` that lists only `string` and `array-of-string` | The target runs this value as a command or a program. Read-only in format version 1. The rule applies to each such field on its own, at any nesting level, for example a `command` field inside the items of a list (§13, rule 4). |
+
+### 5.8 Values with more than one type: `x-anyType`
+
+Some targets accept one value in several forms. Caelestia's idle actions are either a string
+(`"lock"`) or a list of strings (`["suspendThenHibernate"]`). `x-anyType` describes this with
+a closed list of type names, instead of `oneOf`:
+
+```json
+"action": {
+  "x-anyType": ["string", "array-of-string"],
+  "title": "Action",
+  "maxLength": 256,
+  "maxItems": 32,
+  "x-executes": true
+}
+```
+
+- `x-anyType` takes the place of `type`. A schema has exactly one of `type`, `x-anyType` or
+  `$ref`.
+- Its value is an array of 2 to 5 distinct names from this closed list: `boolean`,
+  `integer`, `number`, `string`, `array-of-string` (a list whose items are all strings).
+- A value is valid when it is valid for one of the listed types. The value's JSON type picks
+  the type: `true` or `false` is a `boolean`; a whole number is an `integer` when `integer` is
+  listed, otherwise a `number`; any other number is a `number`; a string is a `string`; an
+  array is an `array-of-string`, and every item must be a string.
+- Only these keywords are allowed next to it, each applying to the types it fits:
+
+  | Keywords | Apply to |
+  |---|---|
+  | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `x-unit`, `x-step` | `integer`, `number` |
+  | `minLength`, `maxLength` | `string`, and every item of `array-of-string` |
+  | `minItems`, `maxItems`, `x-ordered` | `array-of-string`. `maxItems` is required when `array-of-string` is listed. |
+  | `title`, `description`, `default`, `deprecated`, `readOnly`, `$comment`, `x-executes` | the value as a whole |
+
+  At the root of an option, the keywords of §4 are allowed too. `enum`, `format`, `items`,
+  `properties` and `additionalProperties` are not.
+- The UI shows the control for the value's current type and a way to switch to another listed
+  type. A new value starts with the first listed type. Switching is an edit by the user; the
+  core never converts a value from one type to another on its own (`"lock"` stays a string).
+- `x-when` (§8) cannot refer to an option that uses `x-anyType`.
+
+Example: a map whose keys are Hyprland option names and whose values are booleans or numbers,
+like Caelestia's game mode options. That target pastes each value into Lua code without
+escaping it (§16), so the schema leaves out `string`: a string there would become code
+(§13, rule 4).
+
+```json
+"game_mode.options": {
+  "type": "object",
+  "title": "Game mode options",
+  "propertyNames": { "format": "hyprland-option" },
+  "additionalProperties": { "x-anyType": ["integer", "number", "boolean"], "title": "Value" },
+  "maxProperties": 100,
+  "default": { "animations:enabled": 0, "general:gaps_in": 0, "general:border_size": 1 }
+}
+```
 
 ---
 
@@ -393,7 +491,7 @@ each section lists option ids in display order.
 
 ---
 
-## 7. Scopes: global, monitor, workspace
+## 7. Scopes: global and monitor
 
 `x-scopes` lists where an option can have its own value:
 
@@ -401,20 +499,33 @@ each section lists option ids in display order.
 |---|---|
 | `global` | One value for the whole target. |
 | `monitor` | A value for one monitor, overriding the global value. |
-| `workspace` | A value for one workspace, overriding the monitor and global values. |
 
-- `x-scopes` MUST NOT be empty. An option MAY omit `global` when it only exists per monitor or
-  per workspace.
-- **Inheritance:** the effective value is the first one present in this order: workspace,
-  monitor, global, `default`.
+- `x-scopes` MUST NOT be empty. An option MAY omit `global` when it only exists per monitor.
+- **Inheritance:** the effective value is the first one present in this order: monitor,
+  global, `default` (or, with `x-defaultFromTarget`, whatever the target works out; §8).
 - **Presence matters.** An override that equals the inherited value is still an override; the
-  UI MUST show it as one. "Reset" at a narrower scope removes the override, so the value is
+  UI MUST show it as one. "Reset" at the monitor scope removes the override, so the value is
   inherited again.
-- The catalog only says **whether** an option can vary per monitor or workspace. The storage
-  binding (§9) says **how** the target stores that.
+- The catalog only says **whether** an option can vary per monitor. The storage binding (§9)
+  says **how** the target stores that.
+- The UI offers per-monitor editing only when the loaded schema has at least one option with
+  `monitor` in `x-scopes`.
 
 Targets also document options that ignore per-monitor overrides. Those options simply do not
 list `monitor` in `x-scopes`.
+
+A `workspace` scope is not part of format version 1: no version-1 target uses one (§17).
+
+### Monitors that are not connected
+
+Per-monitor values can exist for a monitor that is not connected right now: a per-monitor
+file the module finds, or an override HyprConfig wrote earlier.
+
+- They stay where they are. The core never deletes or moves them on its own.
+- The UI lists such a monitor as "not connected" and lets the user view, edit and remove its
+  overrides. It never hides them.
+- A monitor name that fails the check in §13 (rule 3) is shown as unsupported, and its
+  values are left alone.
 
 ---
 
@@ -435,11 +546,30 @@ format is data with a fixed set of operators. There is no expression language.
 
 - A leaf condition has `option` and exactly one of `equals`, `notEquals` or `in`.
 - `all` and `any` combine conditions, nested at most 3 levels.
-- The referenced option MUST exist in the same file and be a `boolean`, an `integer`, a
-  `number` or a `string`. Conditions MUST NOT form cycles.
+- The referenced option MUST exist in the same file and have `type` `boolean`, `integer`,
+  `number` or `string` (not `x-anyType`). It MUST NOT use `x-defaultFromTarget`, because its
+  effective value is unknown while it is unset. Conditions MUST NOT form cycles.
 - Conditions are evaluated on the **effective** value (§7) in the scope being edited.
-- When the condition is false, the UI shows the option **disabled**, with a hint that names
-  the option it depends on. Its value is kept, still validated, and written as it is.
+- A false condition **disables** the option. The next section says what that means.
+
+### Hidden or disabled
+
+This is the only place that decides when the UI hides an option and when it disables it.
+In short: **version ranges and deprecation hide, conditions disable.**
+
+| Reason | Effect |
+|---|---|
+| The detected version is outside the option's `x-since`/`x-until` (§11.2). | **Hidden.** The option does not exist in that version. |
+| `"deprecated": true` and the user's files do not set the option. | **Hidden.** When the files set it, it is shown with its deprecation message. |
+| `"x-advanced": true` | Hidden until the user chooses to show advanced options. |
+| `x-when` is false. | **Disabled.** Shown greyed out, with a hint that names the option or options it depends on. |
+
+- A disabled option keeps its value. The value is still validated, written as it is and
+  preserved.
+- When a disabled option has a value in the user's files, the UI says that it is set but has
+  no effect while the condition is false.
+- A section whose options are all hidden is not shown. A section whose shown options are all
+  disabled MAY be collapsed, with the same hint.
 
 ### Metadata
 
@@ -449,9 +579,10 @@ format is data with a fixed set of operators. There is no expression language.
 | `x-keywords` | Extra English words for search. At most 16, each at most 32 characters. |
 | `x-advanced` | Hidden unless the user chooses to show advanced options. |
 | `x-sensitive` | API keys, locations and other personal data. The UI masks the value until the user reveals it. The core MUST NOT write it to logs, diagnostics or exports. Backups keep it, with the same file permissions as the original. |
-| `x-executes` | The target runs this value as a command or a program. Read-only in format version 1 (§13). Allowed only on `string` options and lists of strings. |
+| `x-executes` | The target runs this value as a command or a program. Read-only in format version 1 (§13, rule 4). Allowed at any nesting level, on strings, lists of strings and `x-anyType` values of those two (§5.7). |
+| `x-defaultFromTarget` | The target works out the default at run time, for example from the user's XDG folders or locale. `default` is still required and valid, but it is only an example: the UI shows "set by the target, for example …" and never presents it as the effective value. Reset removes the key as usual. |
 | `readOnly` | The UI shows the value but offers no way to change it. |
-| `deprecated` | `true` when the target still reads the option but plans to drop it. The UI hides it unless the user's file sets it, as VS Code does. |
+| `deprecated` | `true` when the target still reads the option but plans to drop it. Hidden unless the user's file sets it, as VS Code does (see "Hidden or disabled" above). |
 | `x-deprecation` | `{ "message": "…", "replacement": "<option id>" }`. Both fields are optional; `message` is plain text (§10). Only allowed with `"deprecated": true`. |
 
 ---
@@ -464,8 +595,8 @@ A **location** is a place the target's module knows how to read and write: a who
 of a file, or a set of files (one per monitor, for example).
 
 - Locations are defined **by the module, in C++**, and documented in the module's own docs.
-  Each has an id (§3), a file format (`json`, `toml` or `lua`) and a scope (`global`,
-  `monitor` or `workspace`).
+  Each has an id (§3), a file format (`json`, `toml` or `lua`) and a scope (`global` or
+  `monitor`).
 - **Schemas refer to locations only by id. A schema never contains a file path.** If schemas
   could hold paths, a bad schema could point the writer at `hyprland.lua`, at a file that
   `hyprland.lua` requires, or at `~/.bashrc`.
@@ -476,7 +607,6 @@ Non-normative examples of what module docs could define:
 | Module | Location id | Format | Scope | Meaning |
 |---|---|---|---|---|
 | hyprland | `config` | lua | global | The `hl.config` table in the generated `hyprconfig.lua` |
-| hyprland | `workspace_rule` | lua | workspace | Workspace rules in the generated `hyprconfig.lua` |
 | a shell | `main` | json | global | The shell's main config file |
 | a shell | `main_monitor` | json | monitor | The shell's per-monitor config files |
 
@@ -504,11 +634,11 @@ Non-normative examples of what module docs could define:
   letter or `_`, followed by ASCII letters, digits, `_` or `-`, at most 64 characters.
 - For `lua` locations, segments MUST also be valid Lua names and not Lua reserved words.
   The Lua writer then never has to quote a key it got from a schema.
-- A path MAY contain one placeholder segment, `{monitor}` or `{workspace}`, only in a binding
-  for that scope. It is how targets that keep overrides inside the same file (for example a
-  `monitor.<name>` table) are described. The core replaces it with the name, which MUST
-  first pass the `monitor` or `workspace` format check. In Lua it is written as an escaped
-  string key, never as a bare name.
+- A path MAY contain one placeholder segment, `{monitor}`, only in a binding for the
+  `monitor` scope. It is how targets that keep overrides inside the same file (for example a
+  `monitor.<name>` table) are described. The core replaces it with the monitor name, which
+  MUST first pass the `monitor` format check. In Lua it is written as an escaped string key,
+  never as a bare name.
 - Paths never contain list indexes: a list is always read and written as one value.
 - In one location, no binding path may equal another, or be the start of another (for
   example `["panel"]` and `["panel", "height"]`). Otherwise two options would write over
@@ -544,6 +674,13 @@ English**.
   in a description would make the app load something from the network.
 - No markup, no links, no line breaks in titles.
 - Lengths: titles and labels at most 80 characters; descriptions and notes at most 1000.
+
+### Displayed values
+
+The plain-text rule also covers **every value the UI displays**, not only schema texts:
+values read from the user's files, defaults, enum values, map keys, list item labels and
+monitor names. Real defaults contain markup (a Caelestia battery warning message has
+`<b>now</b>`), and a value is shown as exactly those characters, never rendered.
 
 ### Translation keys
 
@@ -616,7 +753,8 @@ The core reports one of three states for the detected version:
 A range can span several target releases. When an option appears or disappears inside the
 range:
 
-- `x-since`: the first version that has the option. The UI hides the option on older versions.
+- `x-since`: the first version that has the option. The UI hides the option on older versions
+  (§8, "Hidden or disabled").
 - `x-until`: the first version that no longer has it. The UI hides it from that version on,
   and a `remove` migration (§11.3) tells the user about the leftover key.
 - Both MUST lie inside the file's range.
@@ -711,8 +849,10 @@ Rules:
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
-- A migration whose path holds an `x-executes` value MAY be `rename` or `remove`, never
-  `retype` or `rename_value`. Converting a command could change what it runs.
+- A migration whose path holds an `x-executes` value, or a value with an `x-executes` field
+  anywhere inside it, MAY only be a `rename` without `convert`, or a `remove`. Never `retype`,
+  `rename_value` or a converting `rename`: converting a command could change what it runs. A
+  `rename` moves the value exactly as it was read (§13, rule 4).
 
 ---
 
@@ -735,9 +875,14 @@ They apply in two ways:
    (narrower scope). A parent object left empty by a reset MAY be removed, only if its path is
    part of a binding.
 3. **Unknown content is preserved.** Keys the schema does not describe stay as they are.
-   Unknown fields inside groups, including groups inside lists, are kept. Items are matched by
-   `x-itemKey` when there is one, otherwise by position.
-4. **Lists are written whole.** Changing one item writes the full list, in order.
+   Unknown fields inside groups, including groups inside lists, are kept. To keep them in
+   lists, the core matches each item it writes with the item it read **by original
+   position**: it remembers where each item came from and follows the moves the user makes in
+   the UI. An item keeps its unknown fields when the user moves it or edits any of its fields,
+   the `x-itemKey` field included. New items have no unknown fields, and a removed item takes
+   its own with it. `x-itemKey` plays no part in this (§5.5).
+4. **Lists are written whole.** Changing one item writes the full list, in order. Any
+   `x-executes` field inside it is copied exactly as it was read (§13, rule 4).
 5. **Validate before writing.** Every value is validated against its option definition. An
    invalid value is not written; the core reports the error to the UI as a value, never as
    an exception.
@@ -746,6 +891,22 @@ They apply in two ways:
    reset it.
 7. **Backups:** every save makes a timestamped backup first, and the UI offers undo
    (`CLAUDE.md`).
+8. **Files changed outside HyprConfig are never overwritten blindly.** Targets can write their
+   own files while HyprConfig has them open (Caelestia watches `shell.json` and writes it
+   back), and users edit them by hand. A backup does not protect against this: the other
+   program's change would still be lost from the live file. So:
+   - When the core reads a file, it remembers what it read (for example size, modification
+     time and a hash of the content).
+   - It watches the files it has open. When one changes and the user has no unsaved edits in
+     it, the core reloads it and the UI shows the new values.
+   - Right before every save, the core checks the file again. If it changed, the core does
+     not write. It reloads the file, puts the user's unsaved edits back on top of the new
+     content, and the UI says that another program changed the file. When the other program
+     changed an option that the user also edited, the UI shows both values and the user picks
+     one. Nothing is written until the user saves again.
+   - For files HyprConfig owns, the core keeps its own state and does not merge. If the file
+     changed since HyprConfig last wrote it, the UI warns before saving, and the backup keeps
+     the changed version.
 
 ---
 
@@ -757,28 +918,55 @@ every PR that touches `schemas/` or this contract.
 1. **Closed format.** Any field, keyword, format, unit, scope, location id, color encoding,
    converter or operator not listed here makes the file invalid. The core rejects the whole
    file; it never skips the unknown part.
-2. **Nothing executable.** No code, commands, templates, expressions, regular expressions or
-   URLs anywhere in schema or translation files.
-3. **No paths.** Files are reached through module-defined location ids (§9.1). A monitor name
-   used to build a file path MUST match: ASCII letters, digits, `_`, `-` and `.`, 1 to 64
-   characters, and not `.` or `..`. If a name fails, per-monitor overrides are not offered
-   for that monitor.
-4. **Commands are read-only in format version 1.** For `x-executes` options:
-   - The UI shows the current value and a note that it can only be changed by editing the
-     target's file.
-   - The core MUST NOT write, reset or convert these values, apart from `rename` and `remove`
-     migrations the user confirmed.
-   - The core never runs them.
+2. **Nothing executable in the structure.** No code, commands, templates, expressions,
+   regular expressions or URLs in the schema's structure: keywords, ids, location ids, path
+   segments, texts (§10), `$comment`, or translation files. Option values and defaults are
+   different. They are the target's data and MAY hold what the target accepts, such as a
+   command (`x-executes`), a regular expression (`format: regex`) or a path (`format: path`,
+   including target-specific forms such as `root:/assets/…`). HyprConfig never runs, compiles,
+   opens or loads them (rule 8), and a default is shown, never written (§12, rule 1).
+3. **No paths in the structure.** Files are reached through module-defined location ids
+   (§9.1). A monitor name used to build a file path MUST match: ASCII letters, digits, `_`,
+   `-` and `.`, 1 to 64 characters, and not `.` or `..`. If a name fails, per-monitor
+   overrides are not offered for that monitor, and existing ones are left alone (§7).
+4. **Commands are read-only in format version 1.** The rule applies **per field**: every
+   value whose schema has `"x-executes": true`, at any nesting level, is a command field.
+   - The UI shows its current value and a note that it can only be changed by editing the
+     target's file. Other fields next to it, in the same group or list item, stay editable.
+   - The core MUST NOT write, reset or convert a command field, apart from `rename` and
+     `remove` migrations the user confirmed (§11.3). It never fills one from a `default`.
+   - When the core rewrites a value that contains command fields (for example a list whose
+     items each hold a command, which is written whole under §12, rule 4), it MUST copy each
+     command field **byte for byte** from what it read: the same JSON type, the same UTF-8
+     bytes in every string, the same items in the same order. Only the file format's own
+     escaping MAY differ (`\u00e9` written back as `é`), since the target decodes both to the
+     same bytes. A command field the file does not set stays unset. A command field that does
+     not match the schema is copied too (§12, rule 6).
+   - In a list or map whose items contain a command field, the UI offers no way to add,
+     remove or reorder items or entries, and no way to reset an option that contains a
+     command field. Those actions would create, delete or move commands; they come with
+     editable commands (§17).
+   - A value that the target pastes into code without escaping it counts as a command. The
+     schema either marks it `x-executes`, or allows only `boolean`, `integer` and `number`
+     there, which cannot carry code (§5.8).
+   - The core never runs command fields.
    - Making them editable needs a new contract version, approved by both maintainers.
 5. **Lua output.** For `lua` locations, keys come only from validated path segments
-   (§9.2). Strings and placeholder names go through the core's single escaping function.
-   Composite values become Lua tables made of the scalar types listed in §5.2.
-6. **Plain text only** in every text field (§10).
-7. **No network.** No remote `$ref`, no URLs, no downloads. Schemas and translations ship
-   with the app.
-8. **Sensitive values** never reach logs, diagnostics or exports (§8).
-9. **Limits** (below) are checked before anything else, so a huge or deeply nested file
-   cannot exhaust memory.
+   (§9.2). Strings, placeholder names and map keys go through the core's single escaping
+   function; map keys are always written as escaped string keys (`["general:gaps_in"] = …`),
+   never as bare names. Composite values become Lua tables made only of the scalar types
+   listed in §5.2. This matches security rule 2 in `CLAUDE.md`.
+6. **Plain text only** in every text field and every displayed value (§10).
+7. **No network.** No remote `$ref`, no URLs in the structure, no downloads. Schemas and
+   translations ship with the app.
+8. **Values are never loaded.** HyprConfig stores and shows values as text. It never opens,
+   resolves, loads or previews a `path` or `icon-name` value, never compiles or matches a
+   `regex` value, never runs a command field, and never passes any value to something that
+   accepts a URL (in QML, an `Image` source, for example). A value such as `https://…` can
+   therefore never turn into a network request.
+9. **Sensitive values** never reach logs, diagnostics or exports (§8).
+10. **Limits** (below) are checked before anything else, so a huge or deeply nested file
+    cannot exhaust memory.
 
 ### Limits
 
@@ -843,6 +1031,7 @@ A complete, generic file. The target, ids and keys are made up.
       "title": "System",
       "sections": [
         { "id": "idle", "title": "Idle", "options": ["idle.steps", "idle.lock_command"] },
+        { "id": "game_mode", "title": "Game mode", "options": ["game_mode.options"] },
         { "id": "weather", "title": "Weather", "options": ["weather.token"] }
       ]
     }
@@ -908,12 +1097,27 @@ A complete, generic file. The target, ids and keys are made up.
         "properties": {
           "name": { "type": "string", "format": "identifier", "maxLength": 32, "title": "Name" },
           "seconds": { "type": "integer", "minimum": 1, "maximum": 86400, "title": "After", "x-unit": "s" },
-          "enabled": { "type": "boolean", "default": true, "title": "Enabled" }
+          "enabled": { "type": "boolean", "default": true, "title": "Enabled" },
+          "action": {
+            "x-anyType": ["string", "array-of-string"],
+            "maxLength": 256,
+            "maxItems": 32,
+            "title": "Action",
+            "x-executes": true
+          }
         },
-        "x-order": ["name", "seconds", "enabled"],
+        "x-order": ["name", "seconds", "enabled", "action"],
         "required": ["name", "seconds"]
       },
-      "default": [ { "name": "dim", "seconds": 120, "enabled": true } ]
+      "default": [ { "name": "dim", "seconds": 120, "enabled": true, "action": "example-dim" } ]
+    },
+    "game_mode.options": {
+      "type": "object",
+      "propertyNames": { "format": "hyprland-option" },
+      "additionalProperties": { "x-anyType": ["integer", "number", "boolean"], "title": "Value" },
+      "maxProperties": 100,
+      "default": { "animations:enabled": 0, "general:gaps_in": 0 },
+      "title": "Hyprland options in game mode"
     },
     "idle.lock_command": {
       "type": "array",
@@ -959,6 +1163,7 @@ A complete, generic file. The target, ids and keys are made up.
       },
       "idle.steps": { "global": { "location": "main", "path": ["idle", "steps"] } },
       "idle.lock_command": { "global": { "location": "main", "path": ["idle", "lockCommand"] } },
+      "game_mode.options": { "global": { "location": "main", "path": ["gameMode", "options"] } },
       "weather.token": { "global": { "location": "secrets", "path": ["weather", "token"] } }
     },
     "migrations": [
@@ -1008,13 +1213,27 @@ This contract was designed from public sources only, read on 2026-12-17:
   (tag `v0.56.2`, commit `efb509937800`). Options carry a type, default, min/max, named
   integer choices and the parts of the compositor to refresh. Value types are bool, int,
   float, string, color, gradient (`colors` + `angle`), CSS gap (`top/right/bottom/left`),
-  vec2 and font weight. The [wiki for 0.56](https://wiki.hypr.land/0.56.0/Configuring/Start/)
+  vec2 and font weight. The 353 option names in
+  [`ConfigValues.cpp`](https://github.com/hyprwm/Hyprland/blob/v0.56.2/src/config/values/ConfigValues.cpp)
+  have 1 to 3 parts separated by `:`, at most 49 characters, only lowercase letters, digits,
+  `_`, `.` and `-`; 15 of them use `.` or `-` (`general:col.active_border`,
+  `input:touchpad:tap-to-click`). The [wiki for 0.56](https://wiki.hypr.land/0.56.0/Configuring/Start/)
   documents the `hl.config` tables, workspace rules and monitor rules, and the
   [Lua announcement](https://hypr.land/news/26_lua/) the end of hyprlang.
 - **Caelestia.** [README](https://github.com/caelestia-dots/shell/blob/39fab9b5c7d8/README.md#configuring)
   (commit `39fab9b5c7d8`): a JSON file where omitted options use their defaults (the docs ask
   users to add only what they change), per-monitor files that override it, a documented list
-  of options that ignore those overrides, and a separate advanced tokens file.
+  of options that ignore those overrides, and a separate advanced tokens file. Its source at
+  the same commit, under [`plugin/src/Caelestia/`](https://github.com/caelestia-dots/shell/tree/39fab9b5c7d8/plugin/src/Caelestia),
+  shows: commands inside lists of groups (`launcher.actions[].command`,
+  `utilities.vpn.provider[].connectCmd`, `general.idle.timeouts[].idleAction`); values that
+  are a string or a list of strings (`unionTypes<QString, QStringList>`); a map keyed by
+  Hyprland option names (`utilities.gameMode.options`), whose keys and values
+  `HyprExtras::applyOptions` in `Services/hyprextras.cpp` pastes into a Lua `eval` request
+  without escaping; an ordered bar list with `spacer` twice; regex-valued fields (`IconRule`
+  in `Config/common.hpp`); paths with its own `root:/` prefix (`Config/userpaths.hpp`); enums
+  read without regard to case (`EnumCodec::decode` in `Settings/codecs.cpp`); and a file
+  watcher that writes `shell.json` back (`Settings/settingsfile.hpp`).
 - **Noctalia.** [`widget_schema.h`](https://github.com/noctalia-dev/noctalia/blob/eb5fdb2fbfef/src/config/schema/widget_schema.h)
   and [`config_migrations.cpp`](https://github.com/noctalia-dev/noctalia/blob/eb5fdb2fbfef/src/config/config_migrations.cpp)
   (commit `eb5fdb2fbfef`): TOML config, a schema that describes what a setting is apart from
@@ -1056,10 +1275,13 @@ What the research changed compared to the first draft:
 
 These are not decided by this contract:
 
-1. **Monitor and workspace precedence.** §7 puts workspace above monitor. A target may resolve
-   them differently; if one does, a later version can add a per-target precedence.
+1. **Workspace scope.** Not in format version 1: no version-1 target uses one (Caelestia has
+   only global and per-monitor values, and Hyprland workspace rules belong to item 5). If a
+   later version adds it, the module declares the precedence between monitor and workspace
+   values, and the UI offers only the scopes the loaded schema uses (§7).
 2. **Per-device options** (Hyprland input settings per device) could become a `device` scope.
-3. **Editing `x-executes` options** after format version 1.
+3. **Editing `x-executes` fields** after format version 1, including adding, removing and
+   reordering list items or map entries that hold them (§13, rule 4).
 4. **A shared catalog** of options common to several shells. Not in version 1: the same idea
    (for example "bar position") has different values and defaults in each shell.
 5. **Hyprland objects that are not options**: keybinds, window rules, monitor rules. They are
@@ -1068,6 +1290,7 @@ These are not decided by this contract:
    and a checker for the cross-references JSON Schema cannot express (every option in exactly
    one section, one binding per scope, `x-when` targets and cycles, non-overlapping ranges,
    translation keys).
-7. **`CLAUDE.md`, security rule 2** lists the Lua writer's types as bool, int, float, color,
-   enum and string. Format version 1 adds composite values written as Lua tables (§13, rule 5).
-   That rule needs a matching update in its own PR, approved by both maintainers.
+7. **Conditions inside a list item.** `x-when` refers to options only, so a field cannot
+   depend on another field of the same list item.
+8. **Fixed-length number lists**, such as animation curves of 6 numbers, render as generic
+   lists, without a label for each position.

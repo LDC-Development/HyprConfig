@@ -3,8 +3,11 @@
 Each file describes the options of one target (Hyprland or a shell) for a range of versions.
 The UI builds itself from these files, so new options usually need no code changes.
 
-Schemas are **data only**: never put Lua, shell commands, file paths, regular expressions or
-any executable text here.
+Schemas are **data only**. Their structure (keywords, ids, texts) never holds Lua, shell
+commands, file paths, regular expressions, URLs or any executable text. Option values and
+defaults are the target's own data, so a default MAY be a command, a regular expression or a
+path that the target uses; HyprConfig never runs, compiles, opens or loads them (§13 of the
+contract).
 
 ## Layout
 

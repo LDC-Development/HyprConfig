@@ -59,9 +59,11 @@ never become code on a user's machine.
 
 1. Schemas are **data only**. They never contain Lua, shell commands or templates that
    get executed or pasted verbatim.
-2. The Lua writer only emits values of known types (bool, int, float, color, enum, string).
-   Strings are always escaped with the single escaping function in the core. Never build
-   Lua by concatenating unescaped text.
+2. The Lua writer only emits values of known types: the scalars bool, int, float, color, enum
+   and string, and Lua tables built only from them (the lists, groups and maps of
+   `docs/contracts/schema-format.md`). Table keys are either names validated against the
+   schema or strings written as escaped string keys. Strings are always escaped with the
+   single escaping function in the core. Never build Lua by concatenating unescaped text.
 3. Validate every value against its schema (type, min/max, allowed values) before writing.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
