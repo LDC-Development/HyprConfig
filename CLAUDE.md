@@ -59,9 +59,11 @@ never become code on a user's machine.
 
 1. Schemas are **data only**. They never contain Lua, shell commands or templates that
    get executed or pasted verbatim.
-2. The Lua writer only emits values of known types (bool, int, float, color, enum, string).
-   Strings are always escaped with the single escaping function in the core. Never build
-   Lua by concatenating unescaped text.
+2. The Lua writer only emits values of known types: the scalars bool, int, float, color, enum
+   and string, and Lua tables built only from them (the lists, groups and maps of
+   `docs/contracts/schema-format.md`). Table keys are either names validated against the
+   schema or strings written as escaped string keys. Strings are always escaped with the
+   single escaping function in the core. Never build Lua by concatenating unescaped text.
 3. Validate every value against its schema (type, min/max, allowed values) before writing.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
@@ -122,6 +124,37 @@ cmake --build build
 ./build/hyprconfig
 ```
 
+## Development isolation (non-negotiable)
+
+Tests and every run of the app during development leave the developer's real desktop alone.
+
+- Never read or write the user's real configuration: `~/.config/hypr`, `~/.config/caelestia`,
+  or any other file of theirs outside the repository. Temporary directories created for a
+  test are the only exception.
+- Tests that need config files create a temporary directory (`QTemporaryDir`) and point
+  `HOME` and `XDG_CONFIG_HOME` at it.
+- Never call `hyprctl` or talk to the running Hyprland, in a test or in any command run while
+  developing (Claude Code's included). Where code needs `hyprctl`, tests use a fake one.
+- Tests that need a real system (Hyprland running, packages installed) are marked manual and
+  run only in Cmos's test lab, never automatically (not in a default `ctest` run, not in CI).
+
+Safety net: `ctest` runs every test with `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+`XDG_STATE_HOME`, `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` pointing into `build/test-home/`, and
+without `HYPRLAND_INSTANCE_SIGNATURE` (see `cmake/TestIsolation.cmake`), so a test that forgets
+to isolate itself still cannot reach the real configuration or Hyprland's IPC socket.
+`build/test-home/` is emptied at the start of every `ctest` run. Running a test binary
+directly skips all this, so tests must still isolate themselves.
+
+## Names
+
+The maintainers are called only **Nullzeiger** (`nullzeiger507`) and **Cmos** (`Cmos1155`).
+Never write a real name anywhere in the project's content: code, comments, documentation,
+commit messages, PRs, issues and branch names. This holds even when the system, the PC's
+user name or the Git config shows another name.
+
+The rule covers content only. The technical metadata of commits (the Git author name and
+email) stays as each person configured it.
+
 ## Team: several people work on this, with and without Claude Code
 
 You are one of several contributors working in parallel. Other people (and other Claude
@@ -157,7 +190,11 @@ follow `.editorconfig`. CI (`.github/workflows/build.yml`) builds on Arch Linux 
 warnings as errors and runs tests; a PR must be green before merging.
 
 **Before opening a PR:** rebase on the latest `main`, build with no warnings, fill in the PR
-template, and name the area. CODEOWNERS requests the right reviewer automatically.
+template, and name the area.
+
+**Right after opening a PR:** request the other maintainer's review by hand
+(`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS does not request reviewers while
+the repository is private on GitHub's free plan.
 
 **Reviewing a PR (when asked):** check it against this file and `docs/team.md`, flag
 anything outside the PR's area, and always do the security checks listed above.

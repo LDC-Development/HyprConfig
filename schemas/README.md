@@ -3,7 +3,11 @@
 Each file describes the options of one target (Hyprland or a shell) for a range of versions.
 The UI builds itself from these files, so new options usually need no code changes.
 
-Schemas are **data only**: never put Lua, shell commands or executable text here.
+Schemas are **data only**. Their structure (keywords, ids, texts) never holds Lua, shell
+commands, file paths, regular expressions, URLs or any executable text. Option values and
+defaults are the target's own data, so a default MAY be a command, a regular expression or a
+path that the target uses; HyprConfig never runs, compiles, opens or loads them (§13 of the
+contract).
 
 ## Layout
 
@@ -11,39 +15,19 @@ Schemas are **data only**: never put Lua, shell commands or executable text here
 schemas/
   hyprland/   one file per supported Hyprland version range
   caelestia/  one file per supported Caelestia version range
+  <target>/i18n/<locale>.json   translations of the texts (optional)
 ```
 
-## Format (draft — to be finalized in the first PR)
+## Format
 
-```json
-{
-  "target": "caelestia",
-  "versions": { "min": "x.y.z", "max": null },
-  "groups": [
-    {
-      "id": "bar",
-      "label": "Bar",
-      "options": [
-        {
-          "key": "bar.example.enabled",
-          "type": "bool",
-          "default": true,
-          "label": "Example toggle",
-          "description": "What this option does."
-        },
-        {
-          "key": "bar.example.size",
-          "type": "int",
-          "default": 32,
-          "min": 16,
-          "max": 96,
-          "label": "Example size"
-        }
-      ]
-    }
-  ]
-}
-```
+The format is defined in the contract
+[`docs/contracts/schema-format.md`](../docs/contracts/schema-format.md). In short, each file
+has:
 
-Allowed types: `bool`, `int`, `float`, `color`, `enum` (with `values`), `string`.
-The keys above are placeholders, not real Caelestia options.
+- `options`: what each option is. A restricted subset of JSON Schema 2020-12 (type, default,
+  limits, allowed values, texts) plus `x-` keywords (scope, conditions, unit, apply mode, …).
+- `storage`: where each option is stored in the target's files (by location id and key path,
+  never by file path), and how stored keys changed between versions (migrations).
+- `groups`: the pages and sections the UI shows, with options in order.
+
+The contract has a complete example. Anything it does not list makes a schema file invalid.

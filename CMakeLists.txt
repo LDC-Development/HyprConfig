@@ -13,6 +13,8 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick)
 qt_standard_project_setup()
 
 enable_testing()
+# Every test run by ctest gets a temporary HOME, never the real one.
+include(cmake/TestIsolation.cmake)
 
 # Warnings and sanitizers shared by every target of the project.
 function(hyprconfig_set_compile_options target)

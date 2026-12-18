@@ -31,4 +31,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
+        # A fake signature, so test_isolation proves ctest removes it before any test runs.
+        env:
+          HYPRLAND_INSTANCE_SIGNATURE: fake-ci-instance
         run: ctest --test-dir build --output-on-failure --no-tests=error
