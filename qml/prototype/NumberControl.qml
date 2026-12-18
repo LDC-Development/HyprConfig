@@ -3,51 +3,62 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Util.js" as Util
 
-// Integer or number option. With both bounds and a reasonable number of steps: a slider and a
-// spin box. Otherwise only the spin box. The unit is a label next to it.
+// Integer or number. With both bounds and at most 500 steps: a slider and a spin box. Otherwise
+// only the spin box. The unit follows in a column of fixed width, so spin boxes line up.
 RowLayout {
     id: control
 
     required property var option
-    readonly property var schema: option.schema
-    readonly property bool isInt: option.kind === "int"
-    readonly property real step: schema.step !== undefined ? schema.step : (isInt ? 1 : 0.1)
+    property var path: []
+    property bool compact: false
+    readonly property var node: (path.length > 0 ? Util.schemaAt(option.schema, path) : option.schema) || ({})
+    readonly property var current: Util.valueAt(option.effectiveValue, path)
+    readonly property bool isInt: node.kind === "Integer"
+    readonly property real step: node.step !== undefined ? node.step : (isInt ? 1 : 0.1)
     readonly property int decimals: isInt ? 0 : Math.max(Util.decimalsFor(step), 1)
     readonly property real factor: Math.pow(10, decimals)
-    readonly property bool hasBounds: schema.min !== undefined && schema.max !== undefined
-    readonly property bool useSlider: hasBounds && (schema.max - schema.min) / step <= 500
-    readonly property real current: Number(option.effectiveValue !== undefined ? option.effectiveValue : 0)
-
-    spacing: 8
-    enabled: option.editable
+    readonly property bool hasBounds: node.minimum !== undefined && node.maximum !== undefined
+    readonly property bool useSlider: !compact && hasBounds && (node.maximum - node.minimum) / step <= 500
+    readonly property real shown: Number(current !== undefined ? current : (node.minimum !== undefined ? node.minimum : 0))
+    readonly property string accessibleName: path.length > 0 ? option.title + ", " + node.title : option.title
 
     function commit(v) {
         const rounded = isInt ? Math.round(v) : Math.round(v * factor) / factor
-        option.set(rounded)
-        slider.value = Qt.binding(() => control.current)
-        spin.value = Qt.binding(() => Math.round(control.current * control.factor))
+        if (path.length > 0)
+            option.setAt(path, rounded)
+        else
+            option.set(rounded)
+        slider.value = Qt.binding(() => control.shown)
+        spin.value = Qt.binding(() => Math.round(control.shown * control.factor))
     }
+
+    spacing: metrics.averageCharacterWidth
+    enabled: option.editable && node.readOnly !== true
+
+    FontMetrics { id: metrics }
 
     Slider {
         id: slider
         visible: control.useSlider
-        Layout.preferredWidth: 170
-        from: control.schema.min !== undefined ? control.schema.min : 0
-        to: control.schema.max !== undefined ? control.schema.max : 1
+        Layout.preferredWidth: metrics.averageCharacterWidth * 22
+        from: control.node.minimum !== undefined ? control.node.minimum : 0
+        to: control.node.maximum !== undefined ? control.node.maximum : 1
         stepSize: control.step
         snapMode: Slider.SnapAlways
-        value: control.current
+        value: control.shown
+        Accessible.name: control.accessibleName
         onMoved: control.commit(value)
     }
 
     SpinBox {
         id: spin
-        Layout.preferredWidth: 128
+        Layout.preferredWidth: metrics.averageCharacterWidth * 16
         editable: true
-        from: control.schema.min !== undefined ? Math.round(control.schema.min * control.factor) : -2147483647
-        to: control.schema.max !== undefined ? Math.round(control.schema.max * control.factor) : 2147483647
+        from: control.node.minimum !== undefined ? Math.round(control.node.minimum * control.factor) : -2147483647
+        to: control.node.maximum !== undefined ? Math.round(control.node.maximum * control.factor) : 2147483647
         stepSize: Math.max(1, Math.round(control.step * control.factor))
-        value: Math.round(control.current * control.factor)
+        value: Math.round(control.shown * control.factor)
+        Accessible.name: control.accessibleName
         validator: RegularExpressionValidator { regularExpression: /-?[0-9.,\s]*/ }
         textFromValue: function(v, locale) {
             return Number(v / control.factor).toLocaleString(locale, "f", control.decimals)
@@ -64,8 +75,8 @@ RowLayout {
 
     // Always takes its width, so spin boxes line up whether they have a unit or not.
     PlainLabel {
-        Layout.preferredWidth: 28
-        text: Util.unitLabel(control.schema.unit)
+        Layout.preferredWidth: metrics.averageCharacterWidth * 4
+        text: Util.unitLabel(control.node.unit)
         opacity: 0.8
     }
 }

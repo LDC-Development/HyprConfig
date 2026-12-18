@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -5,6 +7,8 @@ import QtQuick.Layouts
 // A section: title, explanation, its options, and at the end a button for the advanced ones.
 ColumnLayout {
     id: sectionView
+
+    FontMetrics { id: metrics }
 
     required property var section
     property string pageKey: ""
@@ -24,7 +28,7 @@ ColumnLayout {
         visible: text.length > 0
         text: sectionView.section.title || ""
         font.bold: true
-        font.pointSize: Qt.application.font.pointSize * 1.15
+        font.pointSize: metrics.font.pointSize * 1.15
     }
     PlainLabel {
         Layout.fillWidth: true
@@ -54,12 +58,8 @@ ColumnLayout {
         visible: sectionView.advancedOptions.length > 0
         Layout.topMargin: 4
         flat: true
-        text: {
-            const n = sectionView.advancedOptions.length
-            if (sectionView.showAdvanced)
-                return qsTr("▾ Hide advanced options")
-            return n === 1 ? qsTr("▸ Show 1 advanced option") : qsTr("▸ Show %1 advanced options").arg(n)
-        }
+        text: sectionView.showAdvanced ? qsTr("▾ Hide advanced options")
+                                       : qsTr("▸ Show %n advanced option(s)", "", sectionView.advancedOptions.length)
         onClicked: sectionView.showAdvanced = !sectionView.showAdvanced
     }
 
@@ -67,12 +67,13 @@ ColumnLayout {
         id: rowWithLine
 
         ColumnLayout {
+            id: rowItem
             required property var modelData
             Layout.fillWidth: true
             spacing: 0
 
             OptionRow {
-                option: parent.modelData
+                option: rowItem.modelData
                 view: sectionView.view
                 showChanges: sectionView.showChanges
                 Layout.fillWidth: true

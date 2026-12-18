@@ -7,6 +7,8 @@ import QtQuick.Layouts
 Rectangle {
     id: strip
 
+    FontMetrics { id: metrics }
+
     property string type: "info"   // info, warning, error, positive
     property string text
     property string line: ""
@@ -35,7 +37,8 @@ Rectangle {
                 : strip.type === "positive" ? "✓" : "ℹ"
             color: strip.tone
             font.bold: true
-            font.pixelSize: 16
+            font.pointSize: metrics.font.pointSize * 1.3
+            Accessible.ignored: true
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -45,6 +48,9 @@ Rectangle {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: strip.text
+                Accessible.role: Accessible.StaticText
+                Accessible.name: (strip.type === "warning" ? qsTr("Warning: ")
+                                  : strip.type === "error" ? qsTr("Error: ") : "") + strip.text
             }
             TextField {
                 visible: strip.line.length > 0
@@ -52,7 +58,8 @@ Rectangle {
                 selectByMouse: true
                 font.family: "monospace"
                 text: strip.line
-                implicitWidth: Math.max(260, contentWidth + leftPadding + rightPadding + 8)
+                implicitWidth: contentWidth + leftPadding + rightPadding + 8
+                Accessible.name: qsTr("Line to add")
             }
         }
         Button {

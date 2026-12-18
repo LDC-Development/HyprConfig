@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,20 +20,20 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
+    FontMetrics { id: metrics }
+
     ColumnLayout {
         id: column
         x: 24
         y: 20
-        width: Math.max(320, Math.min(results.width - 48, 860))
+        width: Math.max(320, Math.min(results.width - 48, metrics.averageCharacterWidth * 124))
         spacing: 4
 
         PlainLabel {
             Layout.bottomMargin: 8
             font.bold: true
-            font.pointSize: Qt.application.font.pointSize * 1.5
-            text: results.found.length === 1
-                  ? qsTr("1 option found in %1").arg(results.target.title)
-                  : qsTr("%1 options found in %2").arg(results.found.length).arg(results.target.title)
+            font.pointSize: metrics.font.pointSize * 1.5
+            text: qsTr("%n option(s) found in %1", "", results.found.length).arg(results.target.title)
         }
         PlainLabel {
             Layout.fillWidth: true
@@ -48,7 +50,10 @@ Flickable {
             ItemDelegate {
                 id: hit
                 required property var modelData
+                readonly property string where: modelData.page.title
+                                                + (modelData.section.title ? " › " + modelData.section.title : "")
                 Layout.fillWidth: true
+                Accessible.name: modelData.title + ", " + where
                 contentItem: ColumnLayout {
                     spacing: 2
                     PlainLabel {
@@ -57,8 +62,7 @@ Flickable {
                     }
                     PlainLabel {
                         opacity: 0.72
-                        text: hit.modelData.page.title
-                              + (hit.modelData.section.title ? " › " + hit.modelData.section.title : "")
+                        text: hit.where
                     }
                 }
                 onClicked: results.picked(hit.modelData)

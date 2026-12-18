@@ -1,9 +1,12 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The monitors drawn where they really are, like KDE's and GNOME's display settings. Click one to
-// pick it. Monitors that are not connected are listed apart, greyed out.
+// The monitors drawn where they really are, like KDE's and GNOME's display settings. Each one is
+// a button: click it, or reach it with Tab and press Space. Monitors that are not connected are
+// listed apart, greyed out. Positions and sizes are not in bridge v1: the core will add them.
 Item {
     id: map
 
@@ -20,11 +23,13 @@ Item {
     readonly property real maxX: connectedMonitors.reduce((a, m) => Math.max(a, m.x + m.w), -Infinity)
     readonly property real maxY: connectedMonitors.reduce((a, m) => Math.max(a, m.y + m.h), -Infinity)
 
-    implicitHeight: 130
+    implicitHeight: metrics.height * 7.5
+
+    FontMetrics { id: metrics }
 
     RowLayout {
         anchors.fill: parent
-        spacing: 16
+        spacing: metrics.averageCharacterWidth * 2
 
         ColumnLayout {
             visible: map.showAllButton
@@ -34,6 +39,7 @@ Item {
             Button {
                 text: qsTr("All monitors")
                 highlighted: map.selected === ""
+                Accessible.name: qsTr("All monitors") + (map.selected === "" ? qsTr(", selected") : "")
                 onClicked: map.picked("")
             }
             PlainLabel {
@@ -55,49 +61,59 @@ Item {
             Repeater {
                 model: map.connectedMonitors
 
-                Rectangle {
+                AbstractButton {
                     id: screen
                     required property var modelData
                     readonly property bool isSelected: map.selected === modelData.name
+                    readonly property bool overrides: map.hasOverrides(modelData.name)
 
                     x: canvas.offsetX + (modelData.x - map.minX) * canvas.factor + 2
                     y: canvas.offsetY + (modelData.y - map.minY) * canvas.factor + 2
                     width: modelData.w * canvas.factor - 4
                     height: modelData.h * canvas.factor - 4
-                    radius: 3
-                    color: isSelected ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.22)
-                                      : palette.button
-                    border.width: isSelected ? 2 : 1
-                    border.color: isSelected ? palette.highlight : palette.mid
+                    focusPolicy: Qt.StrongFocus
+                    hoverEnabled: true
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.name + ", " + (modelData.mode || "")
+                                     + (overrides ? qsTr(", has its own values") : "")
+                    Accessible.checkable: true
+                    Accessible.checked: isSelected
+                    onClicked: map.picked(modelData.name)
 
-                    Column {
-                        anchors.centerIn: parent
-                        spacing: 2
-                        PlainLabel {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: screen.modelData.name
-                            font.bold: true
+                    background: Rectangle {
+                        radius: 3
+                        color: screen.isSelected
+                               ? Qt.rgba(screen.palette.highlight.r, screen.palette.highlight.g, screen.palette.highlight.b, 0.22)
+                               : screen.hovered ? screen.palette.light : screen.palette.button
+                        border.width: screen.isSelected || screen.visualFocus ? 2 : 1
+                        border.color: screen.isSelected || screen.visualFocus ? screen.palette.highlight : screen.palette.mid
+                    }
+                    contentItem: Item {
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            PlainLabel {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: screen.modelData.name
+                                font.bold: true
+                            }
+                            PlainLabel {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: screen.modelData.mode || ""
+                                opacity: 0.72
+                                font.pointSize: metrics.font.pointSize * 0.85
+                                visible: screen.height > metrics.height * 3
+                            }
                         }
                         PlainLabel {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: screen.modelData.mode || ""
-                            opacity: 0.72
-                            font.pointSize: Qt.application.font.pointSize * 0.85
-                            visible: screen.height > 56
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 5
+                            text: "●"
+                            color: screen.palette.highlight
+                            visible: screen.overrides
+                            Accessible.ignored: true
                         }
-                    }
-                    PlainLabel {
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.margins: 5
-                        text: "●"
-                        color: palette.highlight
-                        visible: map.hasOverrides(screen.modelData.name)
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: map.picked(screen.modelData.name)
                     }
                 }
             }
@@ -111,36 +127,38 @@ Item {
             Repeater {
                 model: map.disconnectedMonitors
 
-                Rectangle {
+                AbstractButton {
                     id: chip
                     required property var modelData
                     readonly property bool isSelected: map.selected === modelData.name
+                    readonly property bool overrides: map.hasOverrides(modelData.name)
 
-                    implicitWidth: chipText.implicitWidth + 20
-                    implicitHeight: chipText.implicitHeight + 14
-                    radius: 3
-                    color: "transparent"
-                    border.width: isSelected ? 2 : 1
-                    border.color: isSelected ? palette.highlight : palette.mid
-                    opacity: isSelected ? 1 : 0.6
+                    focusPolicy: Qt.StrongFocus
+                    padding: metrics.averageCharacterWidth
+                    opacity: isSelected || visualFocus ? 1 : 0.6
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.name + qsTr(", not connected")
+                                     + (overrides ? qsTr(", has its own values") : "")
+                    Accessible.checkable: true
+                    Accessible.checked: isSelected
+                    onClicked: map.picked(modelData.name)
 
-                    Column {
-                        id: chipText
-                        anchors.centerIn: parent
+                    background: Rectangle {
+                        radius: 3
+                        color: "transparent"
+                        border.width: chip.isSelected || chip.visualFocus ? 2 : 1
+                        border.color: chip.isSelected || chip.visualFocus ? chip.palette.highlight : chip.palette.mid
+                    }
+                    contentItem: Column {
                         PlainLabel {
-                            text: chip.modelData.name + (map.hasOverrides(chip.modelData.name) ? "  ●" : "")
+                            text: chip.modelData.name + (chip.overrides ? "  ●" : "")
                             font.bold: true
                         }
                         PlainLabel {
                             text: qsTr("not connected")
                             font.italic: true
-                            font.pointSize: Qt.application.font.pointSize * 0.85
+                            font.pointSize: metrics.font.pointSize * 0.85
                         }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: map.picked(chip.modelData.name)
                     }
                 }
             }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -24,6 +26,7 @@ Rectangle {
             Layout.fillWidth: true
             placeholderText: qsTr("Search %1…").arg(sidebar.target.title)
             selectByMouse: true
+            Accessible.name: qsTr("Search the options of %1").arg(sidebar.target.title)
         }
 
         ListView {
@@ -43,6 +46,8 @@ Rectangle {
 
                 width: ListView.view.width
                 highlighted: sidebar.pageSelected && index === sidebar.currentIndex
+                text: modelData.title
+                Accessible.name: modelData.title + (hasChanges ? qsTr(", unsaved changes") : "")
                 contentItem: RowLayout {
                     spacing: 6
                     PlainLabel {
@@ -55,6 +60,7 @@ Rectangle {
                         visible: entry.hasChanges
                         text: "●"
                         color: entry.highlighted ? entry.palette.highlightedText : entry.palette.highlight
+                        Accessible.ignored: true
                     }
                 }
                 onClicked: sidebar.pageClicked(index)

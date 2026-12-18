@@ -1,7 +1,10 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "FakeData.js" as FakeData
+import "Util.js" as Util
 
 // Prototype of the Phase 2 welcome flow, with fake data. Not built, not shipped.
 // Full screen in the setup session; a window here.
@@ -36,20 +39,22 @@ ApplicationWindow {
         function o(def) {
             const created = optionComponent.createObject(t, {
                 target: t, key: def.key, title: def.title, description: def.description || "",
-                kind: def.kind, schema: def.schema || {}, defaultValue: def.def
+                schema: def.schema, defaultValue: def.def
             })
             all.push(created)
             return created
         }
+        function choice(values, labels) {
+            return { kind: typeof values[0] === "number" ? "Integer" : "String", enumValues: values, enumLabels: labels }
+        }
         const s = {}
         s.keyboard = { key: "keyboard", title: "", options: [
-            o({ key: "keyboard.layout", title: "Layout", kind: "enum", def: "br",
-                schema: { enumValues: ["br", "us", "us-intl", "es", "de", "fr"],
-                          enumLabels: ["Portuguese (Brazil)", "English (US)", "English (US, international)",
-                                       "Spanish", "German", "French"] } }),
-            o({ key: "keyboard.variant", title: "Variant", kind: "enum", def: "abnt2",
-                schema: { enumValues: ["abnt2", "nativo", "dvorak", "thinkpad"],
-                          enumLabels: ["ABNT2", "Nativo", "Dvorak", "ThinkPad"] } })
+            o({ key: "keyboard.layout", title: "Layout", def: "br",
+                schema: choice(["br", "us", "us-intl", "es", "de", "fr"],
+                               ["Portuguese (Brazil)", "English (US)", "English (US, international)",
+                                "Spanish", "German", "French"]) }),
+            o({ key: "keyboard.variant", title: "Variant", def: "abnt2",
+                schema: choice(["abnt2", "nativo", "dvorak", "thinkpad"], ["ABNT2", "Nativo", "Dvorak", "ThinkPad"]) })
         ] }
         for (const m of FakeData.monitors) {
             if (!m.connected)
@@ -57,23 +62,22 @@ ApplicationWindow {
             const size = m.mode.split(" · ")[0]
             const hz = m.mode.split(" · ")[1].split(" ")[0]
             s[m.name] = { key: m.name, title: m.name, options: [
-                o({ key: m.name + ".resolution", title: "Resolution", kind: "enum", def: size,
-                    schema: { enumValues: [size, "1600 × 900", "1280 × 720"],
-                              enumLabels: [size + "  (recommended)", "1600 × 900", "1280 × 720"] } }),
-                o({ key: m.name + ".refresh", title: "Refresh rate", kind: "enum", def: hz,
-                    schema: { enumValues: [hz, "60"].filter((v, i, a) => a.indexOf(v) === i),
-                              enumLabels: [hz + " Hz", "60 Hz"].filter((v, i, a) => a.indexOf(v) === i) } }),
-                o({ key: m.name + ".scale", title: "Scale", kind: "number", def: 1,
+                o({ key: m.name + ".resolution", title: "Resolution", def: size,
+                    description: "Recommended: " + size + ", this monitor's own resolution.",
+                    schema: choice([size, "1600 × 900", "1280 × 720"], [size, "1600 × 900", "1280 × 720"]) }),
+                o({ key: m.name + ".refresh", title: "Refresh rate", def: hz,
+                    schema: choice([hz, "60"].filter((v, i, a) => a.indexOf(v) === i),
+                                   [hz + " Hz", "60 Hz"].filter((v, i, a) => a.indexOf(v) === i)) }),
+                o({ key: m.name + ".scale", title: "Scale", def: 1,
                     description: "Makes everything on this monitor bigger or smaller.",
-                    schema: { min: 0.5, max: 3, step: 0.25 } })
+                    schema: { kind: "Number", minimum: 0.5, maximum: 3, step: 0.25 } })
             ] }
         }
         s.theme = { key: "theme", title: "", options: [
-            o({ key: "theme.scheme", title: "Colors", kind: "enum", def: "dark",
-                schema: { enumValues: ["dark", "light"], enumLabels: ["Dark", "Light"] } }),
+            o({ key: "theme.scheme", title: "Colors", def: "dark", schema: choice(["dark", "light"], ["Dark", "Light"]) }),
             o({ key: "theme.accent", title: "Accent color",
                 description: "Borders of the focused window and highlights in the shell.",
-                kind: "color", def: "#33CCFFFF", schema: { alpha: false } })
+                def: "#33CCFFFF", schema: { kind: "String", format: "Color", alpha: false } })
         ] }
         t.options = all
         setup = t
@@ -83,8 +87,8 @@ ApplicationWindow {
         const o = option(key)
         if (!o)
             return ""
-        const i = o.schema.enumValues.indexOf(o.effectiveValue)
-        return i >= 0 ? o.schema.enumLabels[i].replace("  (recommended)", "") : String(o.effectiveValue)
+        const i = Util.enumIndexOf(o.schema, o.effectiveValue)
+        return i >= 0 ? o.schema.enumLabels[i] : String(o.effectiveValue)
     }
 
     width: 1280
@@ -119,6 +123,7 @@ ApplicationWindow {
 
     Component { id: optionComponent; FakeOption {} }
     Component { id: targetComponent; FakeTarget {} }
+    FontMetrics { id: metrics }
 
     // Everything sits in one item, so the screenshot harness can grab the whole window.
     Rectangle {
@@ -151,7 +156,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     id: pageColumn
-                    width: Math.min(flick.width - 96, 880)
+                    width: Math.min(flick.width - 96, metrics.averageCharacterWidth * 115)
                     x: (flick.width - width) / 2
                     y: 36
                     spacing: 20
@@ -165,7 +170,7 @@ ApplicationWindow {
                                    qsTr("Desktop shell"), qsTr("Login screen"), qsTr("Theme"),
                                    qsTr("Keybinds"), qsTr("Summary")][welcome.step]
                             font.bold: true
-                            font.pointSize: Qt.application.font.pointSize * 1.7
+                            font.pointSize: metrics.font.pointSize * 1.7
                         }
                         PlainLabel {
                             Layout.fillWidth: true
@@ -207,7 +212,8 @@ ApplicationWindow {
 
                 Button {
                     text: qsTr("Help")
-                    onClicked: ToolTip.show(qsTr("Prototype: help and the emergency keys come from the setup session."), 4000)
+                    onClicked: helpTip.show(qsTr("Prototype: help and the emergency keys come from the setup session."), 4000)
+                    PlainToolTip { id: helpTip }
                 }
                 PlainLabel {
                     Layout.fillWidth: true
@@ -226,8 +232,9 @@ ApplicationWindow {
                         if (welcome.step < welcome.steps.length - 1)
                             welcome.step++
                         else
-                            ToolTip.show(qsTr("Prototype: the install screen is not drawn yet."), 3000)
+                            installTip.show(qsTr("Prototype: the install screen is not drawn yet."), 3000)
                     }
+                    PlainToolTip { id: installTip }
                 }
             }
         }
@@ -242,8 +249,8 @@ ApplicationWindow {
             spacing: 10
 
             Rectangle {
-                Layout.preferredWidth: 440
-                Layout.preferredHeight: 330
+                Layout.preferredWidth: metrics.averageCharacterWidth * 56
+                Layout.preferredHeight: metrics.height * 18
                 color: welcome.palette.base
                 border.color: welcome.palette.mid
                 radius: 4
@@ -263,12 +270,14 @@ ApplicationWindow {
                         { code: "ru_RU", name: "Русский" }
                     ]
                     delegate: ItemDelegate {
+                        id: language
                         required property var modelData
                         width: ListView.view.width
                         highlighted: modelData.code === welcome.language
+                        Accessible.name: modelData.name
                         contentItem: PlainLabel {
-                            text: parent.modelData.name
-                            color: parent.highlighted ? welcome.palette.highlightedText : welcome.palette.windowText
+                            text: language.modelData.name
+                            color: language.highlighted ? welcome.palette.highlightedText : welcome.palette.windowText
                         }
                         onClicked: welcome.language = modelData.code
                     }
@@ -296,7 +305,8 @@ ApplicationWindow {
                 spacing: 12
                 PlainLabel { text: qsTr("Try it here:") }
                 TextField {
-                    Layout.preferredWidth: 360
+                    Layout.preferredWidth: metrics.averageCharacterWidth * 46
+                    Accessible.name: qsTr("Test the keyboard layout")
                     placeholderText: qsTr("Type ç, ã, é… to test the layout")
                 }
             }
@@ -311,7 +321,7 @@ ApplicationWindow {
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 210
+                implicitHeight: metrics.height * 12
                 radius: 4
                 color: welcome.palette.base
                 border.color: welcome.palette.mid
@@ -344,6 +354,7 @@ ApplicationWindow {
 
             WelcomeChoice {
                 Layout.fillWidth: true
+                title: qsTr("Desktop shell")
                 current: welcome.shell
                 onChosen: value => welcome.shell = value
                 items: [
@@ -419,6 +430,7 @@ ApplicationWindow {
 
             WelcomeChoice {
                 Layout.fillWidth: true
+                title: qsTr("Keybinds")
                 current: welcome.keybinds
                 onChosen: value => welcome.keybinds = value
                 items: [
@@ -454,7 +466,7 @@ ApplicationWindow {
                             required property int index
                             Layout.row: index
                             Layout.column: 0
-                            Layout.preferredWidth: 200
+                            Layout.preferredWidth: metrics.averageCharacterWidth * 26
                             text: modelData[0]
                             font.family: "monospace"
                         }
@@ -514,7 +526,7 @@ ApplicationWindow {
                     PlainLabel {
                         text: group.modelData.title
                         font.bold: true
-                        font.pointSize: Qt.application.font.pointSize * 1.15
+                        font.pointSize: metrics.font.pointSize * 1.15
                     }
                     Rectangle {
                         Layout.fillWidth: true
@@ -534,7 +546,7 @@ ApplicationWindow {
                                 required property int index
                                 Layout.row: index
                                 Layout.column: 0
-                                Layout.preferredWidth: 260
+                                Layout.preferredWidth: metrics.averageCharacterWidth * 34
                                 opacity: 0.72
                                 text: modelData[0]
                             }

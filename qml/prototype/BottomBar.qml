@@ -15,11 +15,8 @@ Rectangle {
     readonly property bool dirty: target.hasUnsavedChanges
     readonly property string statusText: {
         target.revision
-        if (dirty) {
-            const n = target.changeCount
-            return n === 1 ? qsTr("%1: 1 unsaved change").arg(target.title)
-                           : qsTr("%1: %2 unsaved changes").arg(target.title).arg(n)
-        }
+        if (dirty)
+            return qsTr("%1: %n unsaved change(s)", "", target.changeCount).arg(target.title)
         return target.lastMessage.length > 0 ? target.lastMessage : qsTr("Everything is saved.")
     }
     readonly property string detailText: {
@@ -29,8 +26,7 @@ Rectangle {
         for (const o of others) {
             o.revision
             if (o.hasUnsavedChanges)
-                lines.push(o.changeCount === 1 ? qsTr("%1 also has 1 unsaved change.").arg(o.title)
-                                               : qsTr("%1 also has %2 unsaved changes.").arg(o.title).arg(o.changeCount))
+                lines.push(qsTr("%1 also has %n unsaved change(s).", "", o.changeCount).arg(o.title))
         }
         return lines.join(" ")
     }
@@ -99,7 +95,7 @@ Rectangle {
 
     Dialog {
         id: discardDialog
-        width: 420
+        width: Math.min(parent ? parent.width - 40 : 420, 420)
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
@@ -111,11 +107,9 @@ Rectangle {
         }
 
         PlainLabel {
-            width: 360
+            width: discardDialog.availableWidth
             wrapMode: Text.Wrap
-            text: bar.target.changeCount === 1
-                  ? qsTr("The unsaved change to %1 will be lost.").arg(bar.target.title)
-                  : qsTr("All %1 unsaved changes to %2 will be lost.").arg(bar.target.changeCount).arg(bar.target.title)
+            text: qsTr("%n unsaved change(s) to %1 will be lost.", "", bar.target.changeCount).arg(bar.target.title)
         }
     }
 }

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -22,12 +24,14 @@ Flickable {
     onPageChanged: contentY = 0
     Component.onCompleted: if (view) view.pageView = pageView
 
+    FontMetrics { id: metrics }
+
     ColumnLayout {
         id: column
         x: 24
         y: 20
-        width: Math.max(320, Math.min(pageView.width - 48, 860))
-        spacing: 28
+        width: Math.max(320, Math.min(pageView.width - 48, metrics.averageCharacterWidth * 124))
+        spacing: metrics.height * 1.6
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -36,7 +40,7 @@ Flickable {
             PlainLabel {
                 text: pageView.page ? pageView.page.title : ""
                 font.bold: true
-                font.pointSize: Qt.application.font.pointSize * 1.5
+                font.pointSize: metrics.font.pointSize * 1.5
             }
             PlainLabel {
                 Layout.fillWidth: true

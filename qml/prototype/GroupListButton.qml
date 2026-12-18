@@ -7,6 +7,7 @@ Button {
     property var view: null
     readonly property int count: (option.effectiveValue || []).length
 
-    text: count === 1 ? qsTr("Edit 1 item ›") : qsTr("Edit %1 items ›").arg(count)
+    text: qsTr("Edit %n item(s) ›", "", count)
+    Accessible.name: qsTr("Edit %1").arg(option.title)
     onClicked: if (view) view.openList(option)
 }

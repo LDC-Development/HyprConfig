@@ -1,6 +1,9 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Util.js" as Util
 
 // Everything inside one program's tab: list on the left, messages, monitor picker, the page,
 // and the bar at the bottom.
@@ -16,10 +19,31 @@ Item {
     property var rows: ({})
     property var sectionItems: new Map()
     readonly property var currentPage: target.pages[pageIndex] || null
+    readonly property bool searching: sidebar.searchText.trim().length > 0
+    readonly property string contentKind: searching ? "search"
+        : mode !== "page" ? mode
+        : currentPage && currentPage.special === "displays" ? "displays" : "page"
     // The monitor picture only shows on pages with at least one per-monitor option.
     readonly property bool pageHasMonitorOptions: pageNeedsMonitors(currentPage)
     // The monitor picked before moving to a page without the picture, restored on the way back.
     property string rememberedMonitor: ""
+    // Messages at the top. Issues carry no severity: Util.severityFor() derives it from the code.
+    readonly property var strips: {
+        const s = []
+        if (target.versionState === "VersionUntested" && !target.untestedConfirmed)
+            s.push({ type: "warning", id: "untested", action: qsTr("Use anyway"),
+                     text: qsTr("%1 %2 has not been tested with HyprConfig yet (tested: %3 to %4). Some options may not match this version.")
+                           .arg(target.title).arg(target.detectedVersion).arg(target.schemaMin).arg(target.schemaMax) })
+        for (const n of target.notices)
+            s.push({ type: Util.severityFor(n.code), text: n.message,
+                     // The line to add is fixed by the contract for this code (ui-bridge.md §5.1).
+                     line: n.code === "OwnFileNotLoaded" ? "require(\"hyprconfig\")" : "" })
+        if (target.restartOptions.length > 0)
+            s.push({ type: "info",
+                     text: qsTr("Saved. Takes effect after %1 restarts: %2.").arg(target.title)
+                           .arg(target.restartOptions.map(o => o.title).join(", ")) })
+        return s
+    }
 
     function pageNeedsMonitors(page) {
         return page !== null && page !== undefined
@@ -39,27 +63,6 @@ Item {
             rememberedMonitor = ""
         }
     }
-    onPageIndexChanged: syncScope()
-    onModeChanged: syncScope()
-    readonly property bool searching: sidebar.searchText.trim().length > 0
-    readonly property string contentKind: searching ? "search"
-        : mode !== "page" ? mode
-        : currentPage && currentPage.special === "displays" ? "displays" : "page"
-    readonly property var strips: {
-        const s = []
-        if (target.untested && !target.untestedConfirmed)
-            s.push({ type: "warning", id: "untested", action: qsTr("Use anyway"),
-                     text: qsTr("%1 %2 has not been tested with HyprConfig yet (tested: %3). Some options may not match this version.")
-                           .arg(target.title).arg(target.reportedVersion).arg(target.testedVersions) })
-        for (const n of target.notices)
-            s.push(n)
-        if (target.restartOptions.length > 0)
-            s.push({ type: "info",
-                     text: qsTr("Saved. Takes effect after %1 restarts: %2.").arg(target.title)
-                           .arg(target.restartOptions.map(o => o.title).join(", ")) })
-        return s
-    }
-
     function registerRow(key, item) { rows[key] = item }
     function unregisterRow(key, item) { if (rows[key] === item) delete rows[key] }
     function registerSection(key, item) { sectionItems.set(key, item) }
@@ -83,6 +86,11 @@ Item {
             })
         })
     }
+
+    onPageIndexChanged: syncScope()
+    onModeChanged: syncScope()
+
+    FontMetrics { id: metrics }
 
     Rectangle {
         anchors.fill: parent
@@ -111,7 +119,7 @@ Item {
                 target: targetView.target
                 currentIndex: targetView.pageIndex
                 pageSelected: targetView.mode === "page" && !targetView.searching
-                Layout.preferredWidth: 210
+                Layout.preferredWidth: metrics.averageCharacterWidth * 26
                 Layout.fillHeight: true
                 onPageClicked: index => targetView.showPage(index)
             }
@@ -143,7 +151,7 @@ Item {
                             text: modelData.text
                             line: modelData.line || ""
                             actionText: modelData.action || ""
-                            onActionClicked: if (modelData.id === "untested") targetView.target.untestedConfirmed = true
+                            onActionClicked: if (modelData.id === "untested") targetView.target.confirmUntestedVersion()
                         }
                     }
                 }

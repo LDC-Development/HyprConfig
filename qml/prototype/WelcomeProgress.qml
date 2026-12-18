@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -16,6 +18,8 @@ Rectangle {
 
     implicitHeight: column.implicitHeight + 32
     color: palette.window
+
+    FontMetrics { id: metrics }
 
     ColumnLayout {
         id: column
@@ -47,11 +51,14 @@ Rectangle {
 
                     Layout.fillWidth: index < progress.steps.length - 1
                     spacing: 8
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: qsTr("Step %1 of %2: %3").arg(index + 1).arg(progress.steps.length).arg(modelData)
+                                     + (done ? qsTr(", done") : isCurrent ? qsTr(", current") : "")
 
                     Rectangle {
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        radius: 13
+                        implicitWidth: metrics.height * 1.5
+                        implicitHeight: metrics.height * 1.5
+                        radius: height / 2
                         color: stepItem.done ? progress.doneColor
                              : stepItem.isCurrent ? progress.palette.highlight : "transparent"
                         border.width: stepItem.done || stepItem.isCurrent ? 0 : 1

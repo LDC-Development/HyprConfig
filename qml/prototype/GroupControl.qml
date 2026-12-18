@@ -1,48 +1,44 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Util.js" as Util
 
-// Small group (e.g. margins): its fields, right under the option.
+// Small group (e.g. margins): its fields in two columns, right under the option.
 GridLayout {
     id: control
 
     required property var option
+    property var path: []
+    readonly property var node: (path.length > 0 ? Util.schemaAt(option.schema, path) : option.schema) || ({})
 
     columns: 2
-    columnSpacing: 24
+    columnSpacing: metrics.averageCharacterWidth * 3
     rowSpacing: 6
-    enabled: option.editable
+
+    FontMetrics { id: metrics }
 
     Repeater {
-        model: control.option.schema.fields
+        model: control.node.fields || []
 
         RowLayout {
-            id: field
+            id: fieldRow
             required property var modelData
-            readonly property var fieldValue: control.option.effectiveValue
-                                              ? control.option.effectiveValue[modelData.name] : undefined
-            spacing: 8
+            spacing: metrics.averageCharacterWidth
 
             PlainLabel {
-                text: field.modelData.title
-                Layout.preferredWidth: 64
+                text: fieldRow.modelData.title
+                Layout.preferredWidth: metrics.averageCharacterWidth * 9
             }
-            SpinBox {
-                id: spin
-                editable: true
-                from: field.modelData.min
-                to: field.modelData.max
-                value: Number(field.fieldValue !== undefined ? field.fieldValue : 0)
-                Layout.preferredWidth: 110
-                onValueModified: {
-                    control.option.setAt([field.modelData.name], value)
-                    value = Qt.binding(() => Number(field.fieldValue !== undefined ? field.fieldValue : 0))
-                }
-            }
-            PlainLabel {
-                text: Util.unitLabel(field.modelData.unit)
-                opacity: 0.8
+            // FieldControl, loaded by a fixed file name: it also uses GroupControl, and QML
+            // refuses two types that name each other.
+            Loader {
+                Component.onCompleted: setSource("FieldControl.qml", {
+                    option: control.option,
+                    path: control.path.concat([fieldRow.modelData.name]),
+                    compact: true
+                })
             }
         }
     }

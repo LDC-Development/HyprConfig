@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,7 +8,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: choice
 
-    property var items: []     // [{ value, title, description, tag }]
+    property string title: ""        // for screen readers
+    property var items: []           // [{ value, title, description, tag }]
     property var current
     signal chosen(var value)
 
@@ -28,6 +31,9 @@ ColumnLayout {
                 checked: item.modelData.value === choice.current
                 ButtonGroup.group: group
                 text: item.modelData.title
+                Accessible.name: choice.title + ": " + item.modelData.title
+                                 + (item.modelData.tag ? ", " + item.modelData.tag : "")
+                Accessible.description: item.modelData.description || ""
                 contentItem: RowLayout {
                     spacing: 10
                     PlainLabel {

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -57,10 +59,33 @@ ApplicationWindow {
         id: tabs
         Repeater {
             model: window.shownTargets
+
             TabButton {
+                id: tab
                 required property var modelData
-                text: modelData.title + (modelData.hasUnsavedChanges ? "  ●" : "")
+                text: modelData.title
                 width: Math.max(150, implicitWidth + 24)
+                Accessible.name: modelData.title + (modelData.hasUnsavedChanges ? qsTr(", unsaved changes") : "")
+                // The title is shown as plain text; the dot is only drawn, the name above says it.
+                contentItem: Item {
+                    implicitWidth: tabRow.implicitWidth
+                    implicitHeight: tabRow.implicitHeight
+                    Row {
+                        id: tabRow
+                        anchors.centerIn: parent
+                        spacing: 8
+                        PlainLabel {
+                            text: tab.modelData.title
+                            color: tab.palette.windowText
+                        }
+                        PlainLabel {
+                            visible: tab.modelData.hasUnsavedChanges
+                            text: "●"
+                            color: tab.palette.highlight
+                            Accessible.ignored: true
+                        }
+                    }
+                }
             }
         }
     }
@@ -71,6 +96,7 @@ ApplicationWindow {
 
         Repeater {
             model: window.shownTargets
+
             TargetView {
                 required property var modelData
                 target: modelData
@@ -99,7 +125,7 @@ ApplicationWindow {
             Qt.quit()
         }
         PlainLabel {
-            width: 360
+            width: quitDialog.availableWidth
             wrapMode: Text.Wrap
             text: qsTr("Unsaved changes: %1.").arg(window.targets.filter(t => t.hasUnsavedChanges)
                                                        .map(t => t.title + " (" + t.changeCount + ")").join(", "))
@@ -109,7 +135,7 @@ ApplicationWindow {
     // Demo switches. Not part of the design.
     Window {
         title: "HyprConfig prototype: demo switches"
-        width: 360
+        width: 380
         height: 260
         visible: !window.quitting
 
@@ -149,7 +175,7 @@ ApplicationWindow {
                         model: ["Ready", "Version too old", "File can't be read"]
                         onActivated: index => {
                             const t = window.target("caelestia")
-                            if (t) t.status = ["ready", "tooOld", "broken"][index]
+                            if (t) t.demoState(["ready", "tooOld", "broken"][index])
                         }
                     }
                 }

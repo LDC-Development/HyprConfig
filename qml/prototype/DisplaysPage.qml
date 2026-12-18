@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Sketch of Hyprland's Displays page, like KDE's and GNOME's: the monitors drawn where they are,
-// and the settings of the one picked. Drawn now, built later.
+// and the settings of the one picked. Drawn now, built after Phase 1.
 Flickable {
     id: displays
 
@@ -17,11 +17,13 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
+    FontMetrics { id: metrics }
+
     ColumnLayout {
         id: column
         x: 24
         y: 20
-        width: Math.max(320, Math.min(displays.width - 48, 860))
+        width: Math.max(320, Math.min(displays.width - 48, metrics.averageCharacterWidth * 124))
         spacing: 16
 
         ColumnLayout {
@@ -31,7 +33,7 @@ Flickable {
             PlainLabel {
                 text: displays.page.title
                 font.bold: true
-                font.pointSize: Qt.application.font.pointSize * 1.5
+                font.pointSize: metrics.font.pointSize * 1.5
             }
             PlainLabel {
                 Layout.fillWidth: true
@@ -44,12 +46,12 @@ Flickable {
         MessageStrip {
             Layout.fillWidth: true
             type: "info"
-            text: qsTr("Sketch: this page is drawn now and built later. It needs a Hyprland schema for monitors, and the core reading the modes of each monitor.")
+            text: qsTr("Sketch: this page is drawn now and built after Phase 1. It needs a Hyprland schema for monitors, and the core reading the modes of each monitor.")
         }
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 220
+            implicitHeight: metrics.height * 12
             radius: 4
             color: displays.palette.base
             border.color: displays.palette.mid
@@ -68,7 +70,7 @@ Flickable {
         }
         PlainLabel {
             opacity: 0.72
-            text: qsTr("Click a monitor to change its settings.")
+            text: qsTr("Click a monitor, or reach it with Tab, to change its settings.")
         }
 
         SectionView {

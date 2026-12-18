@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -5,7 +7,7 @@ import "Util.js" as Util
 
 // One option: name and explanation on the left, the control on the right. Small groups and lists
 // of texts open right under it. An unsaved change shows a dot, a bold name, the old value and an
-// undo button.
+// undo button. Options the program fills in by itself get an "Automatic" box.
 Item {
     id: row
 
@@ -14,11 +16,11 @@ Item {
     // False in the welcome flow: there is no saved state yet, so no markers, "Before" or "Default".
     property bool showChanges: true
 
-    readonly property bool wide: option.kind === "group" || option.kind === "stringList"
-    readonly property bool showDefault: showChanges && option.scope === "" && option.editable
-                                        && option.differsFromDefault && !option.containsExecutes
-    readonly property bool showBackToGlobal: option.scope !== "" && option.inScope && option.isSet
-                                             && option.editable && !option.containsExecutes
+    readonly property bool wide: Util.isWide(option.schema)
+    readonly property bool automatic: option.defaultFromTarget && option.effectiveSource === "FromTarget"
+    readonly property bool showDefault: showChanges && option.scope === "" && option.resettable
+                                        && option.differsFromDefault && !option.defaultFromTarget
+    readonly property bool showBackToGlobal: option.scope !== "" && option.inScope && option.resettable
     readonly property string beforeText: {
         if (!showChanges || !option.isModified)
             return ""
@@ -27,19 +29,26 @@ Item {
             before = Util.formatValue(option, option.savedValue)
         else if (option.scope !== "" && option.scopes.indexOf("global") >= 0)
             before = qsTr("the global value")
+        else if (option.defaultFromTarget)
+            before = qsTr("automatic")
         else
             before = qsTr("the default, %1").arg(Util.formatValue(option, option.defaultValue))
         return qsTr("Before: %1").arg(before)
     }
-    // Controls taller than one line (radio buttons) line up with the title instead of the middle.
-    readonly property bool tallControl: inlineControl.item !== null && inlineControl.item.implicitHeight > 48
-    readonly property int rowAlignment: tallControl ? Qt.AlignTop : Qt.AlignVCenter
-    // Short notes under the explanation: condition, scope and lock reasons.
+    // Short notes under the explanation: condition, automatic value, scope and lock reasons.
     readonly property var notes: {
         const o = option
         const n = []
-        if (o.disabled && o.whenHint.length > 0)
-            n.push({ text: o.whenHint + (o.isSet ? " " + qsTr("Its value is kept.") : "") })
+        if (o.disabled) {
+            // The hint text is requested for schemas (x-when); without one, the names the
+            // bridge gives in disabledBy.
+            const hint = o.whenHint.length > 0 ? o.whenHint
+                       : qsTr("Depends on %1.").arg(o.disabledBy.map(d => "“" + d.title + "”").join(", "))
+            n.push({ text: hint + (o.isSet ? " " + qsTr("Its value is kept.") : "") })
+        }
+        if (automatic)
+            n.push({ text: qsTr("Chosen by %1. Example: %2.").arg(o.target.title)
+                               .arg(Util.formatValue(o, o.defaultValue)) })
         if (o.containsExecutes)
             n.push({ text: qsTr("Commands can only be changed in %1's own file. HyprConfig never edits them.")
                                .arg(o.target.title) })
@@ -50,7 +59,7 @@ Item {
                 n.push({ text: qsTr("Only has a global value. Pick “All monitors” to change it.") })
             else if (o.isSet)
                 n.push({ text: qsTr("Own value for %1.").arg(o.scope), own: true })
-            else if (o.effectiveSource === "global")
+            else if (o.effectiveSource === "FromGlobal")
                 n.push({ text: qsTr("Uses the global value.") })
             else
                 n.push({ text: qsTr("Uses the default value.") })
@@ -61,28 +70,19 @@ Item {
         }
         return n
     }
+    // Controls taller than one line (radio buttons) line up with the title instead of the middle.
+    readonly property bool tallControl: inlineControl.implicitHeight > metrics.height * 2.5
+    readonly property int rowAlignment: tallControl ? Qt.AlignTop : Qt.AlignVCenter
 
-    function controlFor(kind) {
-        switch (kind) {
-        case "bool": return boolComp
-        case "int":
-        case "number": return numberComp
-        case "enum": return enumComp
-        case "color": return colorComp
-        case "path": return pathComp
-        case "font": return fontComp
-        case "command": return commandComp
-        case "groupList": return groupListComp
-        default: return textComp
-        }
-    }
     function flash() {
         flashAnimation.restart()
     }
 
-    implicitHeight: body.implicitHeight + 20
+    implicitHeight: body.implicitHeight + metrics.height
     Component.onCompleted: if (view) view.registerRow(option.key, row)
     Component.onDestruction: if (view) view.unregisterRow(option.key, row)
+
+    FontMetrics { id: metrics }
 
     Rectangle {
         id: flashBackground
@@ -109,11 +109,11 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
+            spacing: metrics.averageCharacterWidth
 
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 20
+                Layout.leftMargin: metrics.averageCharacterWidth * 3
                 Layout.alignment: row.rowAlignment
                 spacing: 2
                 opacity: row.option.disabled ? 0.55 : 1
@@ -124,14 +124,16 @@ Item {
                     text: row.option.title
                     font.bold: row.showChanges && row.option.isModified
 
-                    // Unsaved-change marker, in the margin left of the title.
+                    // Unsaved-change marker, in the margin left of the title. The undo button
+                    // says the same thing to a screen reader.
                     PlainLabel {
                         anchors.right: parent.left
-                        anchors.rightMargin: 8
+                        anchors.rightMargin: metrics.averageCharacterWidth
                         anchors.verticalCenter: parent.verticalCenter
                         visible: row.showChanges && row.option.isModified
                         text: "●"
                         color: row.palette.highlight
+                        Accessible.ignored: true
                     }
                 }
                 PlainLabel {
@@ -163,63 +165,78 @@ Item {
                 }
             }
 
+            // Small, flat buttons: Save stays the only strong button on the screen.
             ToolButton {
+                id: undoButton
                 Layout.alignment: row.rowAlignment
                 visible: row.showChanges && row.option.isModified
                 text: "↺"
-                font.pixelSize: 18
-                ToolTip.visible: hovered
-                ToolTip.delay: 400
-                ToolTip.text: qsTr("Undo this change")
+                font.pointSize: metrics.font.pointSize * 1.3
+                Accessible.name: qsTr("Undo the change to %1").arg(row.option.title)
                 onClicked: row.option.revert()
+                PlainToolTip {
+                    visible: undoButton.hovered
+                    text: qsTr("Undo this change")
+                }
             }
-            Button {
+            ToolButton {
+                id: defaultButton
                 Layout.alignment: row.rowAlignment
                 visible: row.showDefault
                 text: qsTr("Default")
-                ToolTip.visible: hovered
-                ToolTip.delay: 400
-                ToolTip.text: qsTr("Go back to the default value: %1")
-                              .arg(Util.formatValue(row.option, row.option.defaultValue))
+                Accessible.name: qsTr("Reset %1 to the default value").arg(row.option.title)
                 onClicked: row.option.reset()
+                PlainToolTip {
+                    visible: defaultButton.hovered
+                    text: qsTr("Go back to the default value: %1")
+                          .arg(Util.formatValue(row.option, row.option.defaultValue))
+                }
             }
-            Button {
+            ToolButton {
                 Layout.alignment: row.rowAlignment
                 visible: row.showBackToGlobal
                 text: row.option.scopes.indexOf("global") >= 0 ? qsTr("Back to global") : qsTr("Default")
+                Accessible.name: qsTr("Remove the value of %1 for %2").arg(row.option.title).arg(row.option.scope)
                 onClicked: row.option.reset()
             }
 
-            Loader {
+            CheckBox {
+                Layout.alignment: row.rowAlignment
+                visible: row.option.defaultFromTarget && !row.wide
+                enabled: row.option.editable
+                text: qsTr("Automatic")
+                checked: row.automatic
+                Accessible.name: qsTr("Let %1 choose %2").arg(row.option.target.title).arg(row.option.title)
+                onToggled: {
+                    if (checked)
+                        row.option.reset()
+                    else
+                        row.option.set(row.option.defaultValue)
+                    checked = Qt.binding(() => row.automatic)
+                }
+            }
+
+            FieldControl {
                 id: inlineControl
                 active: !row.wide
                 visible: active
+                enabled: !row.automatic
                 opacity: row.option.disabled ? 0.55 : 1
                 Layout.alignment: Qt.AlignRight | row.rowAlignment
-                sourceComponent: row.controlFor(row.option.kind)
+                option: row.option
+                view: row.view
             }
         }
 
-        Loader {
+        FieldControl {
             active: row.wide
             visible: active
             opacity: row.option.disabled ? 0.55 : 1
             Layout.fillWidth: true
-            Layout.maximumWidth: 640
-            Layout.leftMargin: 40
-            sourceComponent: row.option.kind === "group" ? groupComp : stringListComp
+            Layout.maximumWidth: metrics.averageCharacterWidth * 80
+            Layout.leftMargin: metrics.averageCharacterWidth * 5
+            option: row.option
+            view: row.view
         }
     }
-
-    Component { id: boolComp; BoolControl { option: row.option } }
-    Component { id: numberComp; NumberControl { option: row.option } }
-    Component { id: enumComp; EnumControl { option: row.option } }
-    Component { id: colorComp; ColorControl { option: row.option } }
-    Component { id: pathComp; PathControl { option: row.option } }
-    Component { id: fontComp; FontControl { option: row.option } }
-    Component { id: commandComp; CommandControl { option: row.option } }
-    Component { id: textComp; TextControl { option: row.option } }
-    Component { id: groupListComp; GroupListButton { option: row.option; view: row.view } }
-    Component { id: groupComp; GroupControl { option: row.option } }
-    Component { id: stringListComp; StringListControl { option: row.option } }
 }

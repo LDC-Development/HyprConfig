@@ -1,10 +1,13 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Util.js" as Util
 
 // "Review changes": takes the place of the page. Every unsaved change of this tab's program, per
-// monitor, before and after, with an undo button for each.
+// monitor, before and after, with an undo button for each. Undoing a change of another monitor
+// uses revertIn(), which is requested from the bridge (v1 only has revert() in the current scope).
 Flickable {
     id: review
 
@@ -16,13 +19,15 @@ Flickable {
             return Util.formatValue(option, v)
         if (scope !== "" && option.scopes.indexOf("global") >= 0)
             return qsTr("global value")
+        if (option.defaultFromTarget)
+            return qsTr("automatic")
         return qsTr("default (%1)").arg(Util.formatValue(option, option.defaultValue))
     }
     function scopeName(scope) {
         return scope === "" ? qsTr("All monitors") : scope
     }
 
-    readonly property var restartChanges: target.modifiedOptions.filter(o => o.applyMode === "restart")
+    readonly property var restartChanges: target.modifiedOptions.filter(o => o.applyMode === "Restart")
 
     contentWidth: width
     contentHeight: column.implicitHeight + 48
@@ -30,11 +35,13 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
+    FontMetrics { id: metrics }
+
     ColumnLayout {
         id: column
         x: 24
         y: 16
-        width: Math.max(320, Math.min(review.width - 48, 860))
+        width: Math.max(320, Math.min(review.width - 48, metrics.averageCharacterWidth * 124))
         spacing: 16
 
         Button {
@@ -49,7 +56,7 @@ Flickable {
             PlainLabel {
                 text: qsTr("Review changes to %1").arg(review.target.title)
                 font.bold: true
-                font.pointSize: Qt.application.font.pointSize * 1.5
+                font.pointSize: metrics.font.pointSize * 1.5
             }
             PlainLabel {
                 Layout.fillWidth: true
@@ -89,14 +96,14 @@ Flickable {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             font.bold: true
-                            text: entry.modelData.reviewTitle.length > 0
-                                  ? entry.modelData.page.title + " › " + entry.modelData.reviewTitle
-                                  : entry.modelData.page.title + " › " + entry.modelData.title
+                            text: entry.modelData.page.title + " › "
+                                  + (entry.modelData.reviewTitle.length > 0 ? entry.modelData.reviewTitle
+                                                                           : entry.modelData.title)
                         }
                         PlainLabel {
-                            visible: entry.modelData.applyMode !== "live"
+                            visible: entry.modelData.applyMode !== "Live"
                             opacity: 0.8
-                            text: entry.modelData.applyMode === "restart"
+                            text: entry.modelData.applyMode === "Restart"
                                   ? qsTr("needs a restart") : qsTr("reloads %1").arg(review.target.title)
                         }
                     }
@@ -106,33 +113,37 @@ Flickable {
                         RowLayout {
                             id: change
                             required property string modelData
+                            readonly property string before: review.describe(entry.modelData, modelData,
+                                                                             entry.modelData.savedValueIn(modelData))
+                            readonly property string after: review.describe(entry.modelData, modelData,
+                                                                            entry.modelData.valueIn(modelData))
                             Layout.fillWidth: true
-                            Layout.leftMargin: 18
+                            Layout.leftMargin: metrics.averageCharacterWidth * 2
                             Layout.bottomMargin: 4
                             spacing: 10
 
                             PlainLabel {
                                 visible: review.target.hasMonitorScope
-                                Layout.preferredWidth: 130
+                                Layout.preferredWidth: metrics.averageCharacterWidth * 17
                                 opacity: 0.8
                                 text: review.scopeName(change.modelData) + ":"
                             }
                             PlainLabel {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: review.describe(entry.modelData, change.modelData,
-                                                      entry.modelData.savedValueIn(change.modelData))
-                                      + "  →  "
-                                      + review.describe(entry.modelData, change.modelData,
-                                                        entry.modelData.valueIn(change.modelData))
+                                text: change.before + "  →  " + change.after
                             }
                             ToolButton {
+                                id: undoButton
                                 text: "↺"
-                                font.pixelSize: 18
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 400
-                                ToolTip.text: qsTr("Undo this change")
+                                font.pointSize: metrics.font.pointSize * 1.3
+                                Accessible.name: qsTr("Undo the change to %1 for %2")
+                                                 .arg(entry.modelData.title).arg(review.scopeName(change.modelData))
                                 onClicked: entry.modelData.revertIn(change.modelData)
+                                PlainToolTip {
+                                    visible: undoButton.hovered
+                                    text: qsTr("Undo this change")
+                                }
                             }
                         }
                     }
@@ -144,10 +155,8 @@ Flickable {
             Layout.fillWidth: true
             visible: review.restartChanges.length > 0
             wrapMode: Text.Wrap
-            text: review.restartChanges.length === 1
-                  ? qsTr("1 change only takes effect after %1 restarts.").arg(review.target.title)
-                  : qsTr("%1 changes only take effect after %2 restarts.").arg(review.restartChanges.length)
-                                                                      .arg(review.target.title)
+            text: qsTr("%n change(s) only take effect after %1 restarts.", "", review.restartChanges.length)
+                  .arg(review.target.title)
         }
     }
 }

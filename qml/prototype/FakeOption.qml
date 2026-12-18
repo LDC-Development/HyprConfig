@@ -2,8 +2,11 @@ import QtQuick
 import "Util.js" as Util
 
 // Stands in for the bridge's Option (docs/contracts/ui-bridge.md §6) in the prototype.
-// Property names follow the contract where they exist, so the controls can move to the
-// real bridge with few changes. `key` replaces `id`, which QML reserves.
+// Property names follow the contract. Differences, also listed in README.md:
+// - `key` instead of `id`, which QML reserves;
+// - `schema` is a plain object shaped like ValueSchema, with Util.js helpers instead of methods;
+// - `whenHint` is the hint text requested for x-when (not in schema format v1);
+// - `revertIn()` is requested from the bridge; `commit()` is what a save does, prototype only.
 QtObject {
     id: option
 
@@ -12,24 +15,23 @@ QtObject {
     property string title
     property string description
     property string reviewTitle: ""
-    // bool, int, number, enum, color, string, path, font, group, stringList, groupList, command
-    property string kind: "string"
-    // Plain data here; a ValueSchema tree in the bridge: min, max, step, unit, enumValues,
-    // enumLabels, alpha, fields, itemKey, itemFields.
-    property var schema: ({})
+    property var schema: ({ kind: "String" })
     property var defaultValue
+    property bool defaultFromTarget: false
     property var scopes: ["global"]
-    property string applyMode: "live"     // live, reload, restart
+    property string applyMode: "Live"     // Live, Reload, Restart
     property bool advanced: false
-    property bool readOnly: false
-    property bool executes: false
-    property bool containsExecutes: executes
     property bool sensitive: false
     property bool hidden: false
     property bool searchable: true
     property var page: null
     property var section: null
-    // x-when, prototype form: a function of the target, true while the option applies.
+    readonly property bool readOnly: schema.readOnly === true
+    readonly property bool executes: schema.executes === true
+    readonly property bool containsExecutes: schema.containsExecutes === true || executes
+
+    // x-when, prototype form: the keys it refers to, a test, and the requested hint text.
+    property var whenKeys: []
     property var whenFn: null
     property string whenHint: ""
 
@@ -49,16 +51,16 @@ QtObject {
             return valueIn(scope)
         if (scope !== "" && isSetIn(""))
             return valueIn("")
-        return defaultValue
+        return defaultFromTarget ? undefined : defaultValue
     }
-    // scope, global or default
+    // FromScope, FromGlobal, FromDefault or FromTarget
     readonly property string effectiveSource: {
         revision
         if (inScope && isSetIn(scope))
-            return "scope"
+            return "FromScope"
         if (scope !== "" && isSetIn(""))
-            return "global"
-        return "default"
+            return "FromGlobal"
+        return defaultFromTarget ? "FromTarget" : "FromDefault"
     }
     readonly property bool isModified: { revision; return edits.hasOwnProperty(scope) }
     readonly property var modifiedScopes: { revision; return Object.keys(edits) }
@@ -67,7 +69,14 @@ QtObject {
         revision
         return allScopes().filter(s => s !== "" && isSetIn(s)).sort()
     }
-    readonly property bool editable: inScope && !readOnly && !executes && target !== null && target.ready
+    // NotLocked, ReadOnly, Command, NotInScope, TargetNotReady
+    readonly property string lockReason: target === null || !target.ready ? "TargetNotReady"
+                                       : executes ? "Command"
+                                       : readOnly ? "ReadOnly"
+                                       : !inScope ? "NotInScope" : "NotLocked"
+    readonly property bool editable: lockReason === "NotLocked"
+    readonly property bool resettable: editable && isSet && !containsExecutes
+    readonly property var disabledBy: target ? whenKeys.map(k => target.option(k)).filter(o => o !== null) : []
     readonly property bool disabled: whenFn ? !whenFn(target) : false
     readonly property bool ineffective: disabled && isSet
     readonly property bool differsFromDefault: isSet && !Util.same(value, defaultValue)
@@ -106,27 +115,50 @@ QtObject {
         edits = next
         touch()
     }
+    function result(issues) {
+        return { ok: issues.length === 0, issues: issues }
+    }
+    function lockIssue() {
+        const messages = {
+            Command: qsTr("Commands can only be changed in %1's own file.").arg(target ? target.title : ""),
+            ReadOnly: qsTr("This option is read only."),
+            NotInScope: qsTr("This option can't be set here."),
+            TargetNotReady: qsTr("%1 can't be changed right now.").arg(target ? target.title : "")
+        }
+        return Util.issue(lockReason, messages[lockReason] || "", [])
+    }
 
-    // Edit methods (contract §6.7). The real core validates; the prototype trusts the controls.
+    // Edit methods (contract §6.7). Each returns an editResult: { ok, issues }.
     function set(v) {
         if (!editable)
-            return false
-        storeEdit(scope, true, v)
-        return true
+            return result([lockIssue()])
+        const issues = Util.validate(schema, v, [])
+        if (issues.length === 0)
+            storeEdit(scope, true, v)
+        return result(issues)
     }
     function setAt(path, v) {
+        if (!editable)
+            return result([lockIssue()])
+        const node = Util.schemaAt(schema, path)
+        if (node && node.executes)
+            return result([Util.issue("Command", qsTr("Commands can only be changed in %1's own file.").arg(target.title), path)])
+        const issues = Util.validate(node, v, path)
+        if (issues.length > 0)
+            return result(issues)
         const whole = Util.copy(effectiveValue)
-        let node = whole
+        let parent = whole
         for (let i = 0; i < path.length - 1; i++)
-            node = node[path[i]]
-        node[path[path.length - 1]] = v
-        return set(whole)
+            parent = parent[path[i]]
+        parent[path[path.length - 1]] = v
+        storeEdit(scope, true, whole)
+        return result([])
     }
     function reset() {
         if (!editable)
-            return false
+            return result([lockIssue()])
         storeEdit(scope, false, undefined)
-        return true
+        return result([])
     }
     function revert() {
         revertIn(scope)
