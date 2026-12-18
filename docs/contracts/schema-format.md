@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
