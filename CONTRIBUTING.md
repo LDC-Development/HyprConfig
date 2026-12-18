@@ -10,8 +10,9 @@ Thanks for helping! A few rules keep the project safe and easy to review.
 
 ## Who reviews what
 
-Each area of the project has an owner, listed in [docs/team.md](docs/team.md). GitHub asks
-the right person to review automatically.
+Each area of the project has an owner, listed in [docs/team.md](docs/team.md). When you open
+a PR, request the owner's review by hand: while the repository is private, GitHub does not
+request it automatically.
 
 ## Pull Requests
 
