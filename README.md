@@ -59,8 +59,21 @@ shell adds or renames an option.
 
 ## About AI
 
-This project is developed with Claude Code and every change is reviewed by the maintainers.
-Project rules for contributors using Claude Code are in [CLAUDE.md](CLAUDE.md).
+HyprConfig is written with Claude Code. Code, docs, tests and reviews come from Claude Code
+sessions. The two maintainers decide what gets built, discuss the designs, read a summary of
+every change and approve it before it is merged. They do not write or review the code line
+by line themselves.
+
+What keeps this in check:
+
+- The rules every session follows, security rules first, are in [CLAUDE.md](CLAUDE.md).
+- Each maintainer works with their own sessions, and every PR needs the approval of the
+  other maintainer, after a review by a session that did not write it.
+- CI builds with warnings as errors and runs the tests, also with sanitizers, plus
+  clang-tidy. Tests never touch your real configuration or the running Hyprland.
+- Changes that need a real system are tested by hand on spare machines.
+
+Contributions written without AI are welcome too.
 
 ## License
 

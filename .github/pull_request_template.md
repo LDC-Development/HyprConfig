@@ -20,4 +20,5 @@
 
 ## AI assistance
 
-- [ ] Written with Claude Code (or another AI tool). The author has read and understood every change.
+<!-- Keep the line below if it is true. Otherwise say how this PR was made. -->
+Written and reviewed with Claude Code; the maintainers read the summary and approve.
