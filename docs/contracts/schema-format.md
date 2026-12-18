@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft. Needs approval from both maintainers (@nullzeiger507, @Cmos1155). |
+| **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
