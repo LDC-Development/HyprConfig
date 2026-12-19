@@ -1,0 +1,150 @@
+#pragma once
+
+#include "core/issue.h"
+#include "core/json.h"
+#include "core/scalarcheck.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+// Reading a schema node that describes a scalar value (docs/contracts/schema-format.md §5.1 to
+// §5.4, §5.7 and §5.8): `type` boolean, integer, number or string, or `x-anyType`.
+//
+// The format is closed (§13, rule 1): a keyword the contract does not list, a keyword on a type
+// it does not apply to (`minLength` on an `integer`), or a keyword value of the wrong kind makes
+// the node invalid, and with it the whole file. Nothing is skipped or guessed.
+//
+// Not here yet: `type` array and object and `$ref` (the composite types, next PR), the keywords of
+// §4 that only an option's root may have (read by the catalog), and the plain-text rules of §10 for
+// titles, descriptions, labels and `$comment` (checked with the other texts by the catalog). This
+// parser keeps those texts as they are, `$comment` included, so the catalog can check them.
+namespace hyprconfig::core::schema {
+
+enum class ScalarType : std::uint8_t
+{
+    Boolean,
+    Integer,
+    Number,
+    String,
+};
+
+// The closed list of `x-anyType` names (§5.8).
+enum class AnyTypeName : std::uint8_t
+{
+    Boolean,
+    Integer,
+    Number,
+    String,
+    ArrayOfString,
+};
+
+// The closed list of `x-unit` values (§5.7).
+enum class Unit : std::uint8_t
+{
+    Px,
+    Pt,
+    Ms,
+    S,
+    Min,
+    Percent,
+    Degrees,
+    Hz,
+};
+
+// §5.7 and §13: the largest `maxItems`.
+inline constexpr std::size_t kMaxItemsLimit = 1000;
+
+// §13: the most values an `enum` may have.
+inline constexpr std::size_t kMaxEnumValues = 256;
+
+// A scalar schema node, read and checked. Made only by parseScalarSchema().
+struct ScalarSchema
+{
+    // Exactly one of these is set: `type`, or the `x-anyType` names in the order the schema lists
+    // them (the first one is the type of a new value, §5.8).
+    std::optional<ScalarType> type;
+    std::vector<AnyTypeName> anyTypes;
+
+    NumberRules number; // bounds, for integer and number values; `integer` is set for type integer
+                        // (with x-anyType, the type a value picks decides, §5.8)
+    StringRules string; // lengths, `format` and `x-alpha`, for strings and array-of-string items
+    std::size_t minItems = 0; // array-of-string only
+    std::size_t maxItems = 0; // array-of-string only; required there
+    bool ordered = false;     // `x-ordered`, array-of-string only
+
+    std::vector<json::Value> enumValues;       // empty when there is no `enum`
+    std::vector<std::string> enumLabels;       // `x-enumLabels`, same length as enumValues
+    std::vector<std::string> enumDescriptions; // `x-enumDescriptions`: empty, or the same length
+    bool enumCaseInsensitive = false;
+
+    std::optional<Unit> unit;   // `x-unit`
+    std::optional<double> step; // `x-step`, always positive
+    bool executes = false;      // `x-executes`
+
+    std::string title;       // empty when absent
+    std::string description; // empty when absent
+    std::string comment;     // `$comment`, empty when absent; never shown (§5.1)
+    bool deprecated = false;
+    bool readOnly = false;
+    std::optional<json::Value> defaultValue; // valid against this node whenever it is set
+};
+
+// Why a node is invalid. Errors never carry text from the file; `member` says where.
+enum class SchemaErrorCode : std::uint8_t
+{
+    NotAnObject,         // the node is not a JSON object
+    UnknownKeyword,      // a keyword the contract does not list (here)
+    NotForThisType,      // a listed keyword on a type it does not apply to
+    WrongKeywordType,    // a keyword whose value has the wrong JSON type
+    BadKeywordValue,     // a keyword value outside what the contract allows (a negative length,
+                         // an unknown format or unit, maxLength above 4096, …)
+    ConflictingKeywords, // two keywords that exclude each other (`minimum` and
+                         // `exclusiveMinimum`, `type` and `x-anyType`, …)
+    MissingKeyword,      // a required keyword is absent (`type`, `x-enumLabels`, `maxItems`, and
+                         // at an option's root `title` and `default`)
+    NoValidValue,        // the bounds, lengths or item counts leave no valid value
+    BadEnumValue,        // an `enum` value of the wrong type, invalid against the node, or equal
+                         // to another one (also after case folding with x-enumCaseInsensitive)
+    LengthMismatch,      // `x-enumLabels` or `x-enumDescriptions` not as long as `enum`
+    BadDefault,          // `default` is not valid against the node
+    NotSupportedYet,     // `type` array or object, or `$ref`: read by the composite types
+};
+
+inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);
+
+struct SchemaError
+{
+    SchemaErrorCode code = SchemaErrorCode::NotAnObject;
+    // The index, in node.members(), of the member the error is about; kNoMember when it is about
+    // the node as a whole (a missing keyword, bounds that leave no value).
+    std::size_t member = kNoMember;
+    // For BadDefault and BadEnumValue: what the value check said, when it said something.
+    std::optional<IssueCode> valueIssue;
+};
+
+struct NodeContext
+{
+    // The node is the root of an option definition (§4): `title` and `default` are required,
+    // and the root-only keywords of §4 (`x-scopes`, `x-apply`, `x-when`, …) are left for the
+    // catalog to read and check. Anywhere else those keywords are unknown.
+    bool optionRoot = false;
+};
+
+[[nodiscard]] std::variant<ScalarSchema, SchemaError> parseScalarSchema(const json::Value &node,
+                                                                        NodeContext context);
+
+// Checks a value against a scalar node (§5.2 to §5.4, §5.8). Returns the first problem as an
+// IssueCode, or nothing when the value is valid:
+// - WrongType when the value's JSON type fits neither `type` nor any `x-anyType` name, and for an
+//   array-of-string item that is not a string;
+// - then the checks of checkString() or checkNumber();
+// - TooFewItems, TooManyItems for an array-of-string;
+// - NotAllowed when the node has an `enum` and the value is not one of its values.
+[[nodiscard]] std::optional<IssueCode> checkValue(const ScalarSchema &schema,
+                                                  const json::Value &value);
+
+} // namespace hyprconfig::core::schema
