@@ -5,6 +5,8 @@ qt_add_library(hyprconfig_core STATIC
     json.h
     luaescape.cpp
     luaescape.h
+    scalarcheck.cpp
+    scalarcheck.h
     schemasyntax.cpp
     schemasyntax.h
 )

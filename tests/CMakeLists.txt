@@ -43,3 +43,9 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
         ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
     )
 endif()
+
+qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
+target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_scalarcheck)
+
+add_test(NAME scalarcheck COMMAND tst_scalarcheck)
