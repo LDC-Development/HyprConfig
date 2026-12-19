@@ -68,9 +68,17 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
 2. Reads every copy into memory (`ReadFailed` if one is missing or is not a regular file).
 3. Backs up the current files, with reason `Restore` (`BackupFailed` stops here).
 4. Writes every file back, and removes the ones the backup recorded as missing.
-5. If a write fails (`WriteFailed`), puts back the files from the `Restore` backup.
+5. If a write fails (`WriteFailed`), puts back the files it had already changed, from the
+   `Restore` backup. If that fails too, the result says so (`rollbackFailed`): the files are
+   partly restored, and the UI has to tell the user.
 
 Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
+
+- A file recorded as missing is removed even when it is now a symbolic link: the link itself is
+  removed, never the file it points to.
+- Step 3 can fail when a current file can no longer be backed up (a broken link, a folder, over
+  16 MiB). Then nothing is written and undo is refused with `BackupFailed`: undo never replaces
+  a file it could not keep first. The user fixes or moves that file, then undoes again.
 
 `putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
 fails (ui-bridge §8.1, step 3).
@@ -82,12 +90,14 @@ temporary file in the same folder, are flushed to disk, and the temporary file i
 the old one. A reader or a crash sees the old file or the new one, never half of each.
 
 - A symbolic link is followed and stays a link (dotfiles managed with stow and similar tools).
-- An existing file keeps its permissions. A file restored after it was deleted gets the
-  permissions it had in the backup, set before any byte is written.
+- An existing file keeps its current permissions, also on undo. A file restored after it was
+  deleted gets the permissions it had in the backup, set before any byte is written.
 
 ## Limits
 
 - One HyprConfig instance at a time is assumed. If two instances back up the same target in the
   same millisecond, one of them gets `BackupFailed` and writes nothing; no backup is lost.
+- Only the target's own folder is made private (0700). The `hyprconfig/` and `backups/` folders
+  above it get the usual permissions; they hold no file content.
 - A hidden `.tmp-*` folder left by a crash stays until a backup with the same id is made. It is
   never shown and holds at most one backup's files.

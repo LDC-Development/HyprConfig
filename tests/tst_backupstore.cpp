@@ -334,6 +334,20 @@ class TestBackupStore : public QObject
         QVERIFY(backups.list().front().time == at(0));
     }
 
+    void lastSuffixFailsCleanly()
+    {
+        // Only a folder made by hand can reach the last suffix. The backup fails and leaves
+        // nothing behind, instead of making an id that list() could not read.
+        put(m_shell, "{}");
+        const auto stray = backupDir() / "20261219T183005.123Z-999999999";
+        fs::create_directories(stray);
+        auto backups = store();
+        QVERIFY(backups.create(m_files, BackupReason::Save).error == IssueCode::BackupFailed);
+        fs::remove(stray);
+        QVERIFY(fs::is_empty(backupDir()));
+        QVERIFY(backups.create(m_files, BackupReason::Save).ok());
+    }
+
     void listIgnoresEverythingElse()
     {
         put(m_shell, "{}");
@@ -451,6 +465,21 @@ class TestBackupStore : public QObject
         QCOMPARE(modeOf(m_shell), fs::perms::owner_read | fs::perms::owner_write);
     }
 
+    void restoreKeepsTheCurrentPermissions()
+    {
+        // The user tightened the file after the backup: undo must not loosen it again.
+        put(m_shell, "before");
+        fs::permissions(m_shell, fs::perms::owner_read | fs::perms::owner_write |
+                                     fs::perms::group_read | fs::perms::others_read);
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save);
+        put(m_shell, "after");
+        fs::permissions(m_shell, fs::perms::owner_read | fs::perms::owner_write);
+        QVERIFY(backups.restore(save.id, m_files).ok());
+        QCOMPARE(contentOf(m_shell), std::string("before"));
+        QCOMPARE(modeOf(m_shell), fs::perms::owner_read | fs::perms::owner_write);
+    }
+
     void restoreKeepsASymbolicLink()
     {
         const auto real = home() / "dotfiles/shell.json";
@@ -560,6 +589,9 @@ class TestBackupStore : public QObject
         fs::permissions(folder, fs::perms::owner_all);
         QVERIFY(result.error == IssueCode::WriteFailed);
         QVERIFY(!result.id.empty());
+        // The shell file was written and then put back; the monitor file was never written, so
+        // the rollback leaves it alone and succeeds.
+        QVERIFY(!result.rollbackFailed);
         QCOMPARE(contentOf(m_shell), std::string("after"));
         QCOMPARE(contentOf(m_monitor), std::string("monitor after"));
     }

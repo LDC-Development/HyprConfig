@@ -57,6 +57,9 @@ struct BackupResult
     // The backup made by the call. Empty when none was made.
     std::string id;
     std::optional<IssueCode> error;
+    // restore() only: a write failed (WriteFailed), and putting back the files it had already
+    // changed failed too, so they are partly restored. The bridge has to say so.
+    bool rollbackFailed = false;
 
     [[nodiscard]] bool ok() const { return !error.has_value(); }
 };
@@ -104,8 +107,9 @@ class BackupStore
     // The result's id is the Restore backup; restoring it undoes this restore.
     // Errors: NoSuchBackup (unknown or broken id, or a path outside targetFiles), ReadFailed (a
     // copy cannot be read), BackupFailed (the Restore backup failed; nothing written),
-    // WriteFailed (a file could not be written; the files are put back from the Restore backup
-    // as far as possible).
+    // WriteFailed (a file could not be written; the files already changed are put back from the
+    // Restore backup, and rollbackFailed says if that failed too).
+    // A file that is there keeps its current permissions; one made again gets the backup's.
     [[nodiscard]] BackupResult restore(std::string_view id,
                                        std::span<const std::filesystem::path> targetFiles);
 
@@ -117,7 +121,8 @@ class BackupStore
   private:
     struct Loaded;
 
-    [[nodiscard]] std::string nextId(std::chrono::system_clock::time_point time) const;
+    [[nodiscard]] std::optional<std::string>
+    nextId(std::chrono::system_clock::time_point time) const;
     [[nodiscard]] std::optional<IssueCode> load(std::string_view id,
                                                 std::span<const std::filesystem::path> targetFiles,
                                                 Loaded &out) const;

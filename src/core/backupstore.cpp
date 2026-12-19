@@ -37,6 +37,7 @@ constexpr fs::perms kModeBits =
 // An id is the UTC time of the backup, "YYYYMMDDTHHMMSS.mmmZ", and "-N" (N >= 2) when an earlier
 // backup already had that time. Ids sort in the order the backups were made (nextId()).
 constexpr std::size_t kIdBaseLength = 20;
+constexpr unsigned kMaxIdSuffix = 999'999'999; // nine digits
 
 struct IdKey
 {
@@ -318,7 +319,7 @@ BackupStore::BackupStore(fs::path dir, std::size_t keep, Clock clock)
     }
 }
 
-std::string BackupStore::nextId(system_clock::time_point time) const
+std::optional<std::string> BackupStore::nextId(system_clock::time_point time) const
 {
     IdKey key{.base = idBase(time), .suffix = 1};
     // Never sort before an existing backup, even when the clock went back: the newest backup is
@@ -327,6 +328,9 @@ std::string BackupStore::nextId(system_clock::time_point time) const
     for (fs::directory_iterator it(dir_, error), end; !error && it != end; it.increment(error)) {
         const auto existing = parseId(it->path().filename().native());
         if (existing && *existing >= key) {
+            if (existing->suffix >= kMaxIdSuffix) {
+                return std::nullopt; // only a folder made by hand gets here
+            }
             key = {.base = existing->base, .suffix = existing->suffix + 1};
         }
     }
@@ -378,7 +382,11 @@ BackupResult BackupStore::create(std::span<const fs::path> files, BackupReason r
         return failed();
     }
     const auto time = clock_();
-    const std::string id = nextId(time);
+    const auto nextName = nextId(time);
+    if (!nextName) {
+        return failed();
+    }
+    const std::string &id = *nextName;
     const fs::path temp = dir_ / (std::string(kTempPrefix) + id);
     const auto discard = [&temp] {
         std::error_code ignored;
@@ -504,18 +512,41 @@ std::optional<IssueCode> BackupStore::load(std::string_view id,
 
 namespace {
 
-// Writes every file of a loaded backup back, and removes those it recorded as missing. Goes on
-// after a failure, so as many files as possible end up as in the backup.
-bool applyEntries(const auto &entries)
+struct Applied
 {
     bool ok = true;
+    // The paths that were written or removed.
+    std::vector<fs::path> changed;
+};
+
+// Writes the files of a loaded backup back, and removes those it recorded as missing. Goes on
+// after a failure, so as many files as possible end up as in the backup. A file that is there
+// keeps its current permissions; one that has to be made again gets those from the backup.
+// With `only`, just the files at those paths.
+Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nullptr)
+{
+    Applied result;
     for (const auto &entry : entries) {
-        const bool done = entry.file.existed
-                              ? writeFileAtomically(entry.file.path, entry.bytes, entry.permissions)
-                              : removeFile(entry.file.path);
-        ok = ok && done;
+        const fs::path &path = entry.file.path;
+        if (only != nullptr && std::ranges::find(*only, path) == only->end()) {
+            continue;
+        }
+        bool done = false;
+        if (entry.file.existed) {
+            std::error_code error;
+            const bool there = fs::symlink_status(path, error).type() != fs::file_type::not_found;
+            done = writeFileAtomically(path, entry.bytes,
+                                       there ? std::nullopt : std::optional(entry.permissions));
+        } else {
+            done = removeFile(path);
+        }
+        if (done) {
+            result.changed.push_back(path);
+        } else {
+            result.ok = false;
+        }
     }
-    return ok;
+    return result;
 }
 
 } // namespace
@@ -527,7 +558,7 @@ std::optional<IssueCode> BackupStore::putBack(std::string_view id,
     if (const auto error = load(id, targetFiles, loaded)) {
         return error;
     }
-    if (!applyEntries(loaded.entries)) {
+    if (!applyEntries(loaded.entries).ok) {
         return IssueCode::WriteFailed;
     }
     return std::nullopt;
@@ -550,10 +581,13 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
     if (!made.ok()) {
         return made;
     }
-    if (!applyEntries(loaded.entries)) {
-        // Best effort: put back what was there before this restore.
-        (void)putBack(made.id, targetFiles);
-        return {.id = made.id, .error = IssueCode::WriteFailed};
+    const Applied applied = applyEntries(loaded.entries);
+    if (!applied.ok) {
+        // Put back the files this restore changed, from the backup it just made.
+        Loaded before;
+        const bool rolledBack = !load(made.id, targetFiles, before) &&
+                                applyEntries(before.entries, &applied.changed).ok;
+        return {.id = made.id, .error = IssueCode::WriteFailed, .rollbackFailed = !rolledBack};
     }
     return made;
 }
