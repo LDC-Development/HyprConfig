@@ -1,9 +1,9 @@
 // Tests for reading list, group and map schema nodes (core/valueschema.h).
 //
-// The parser must accept every option of the example schema (tests/data/schemas) that does not use
-// `$ref`, keep what it reads (fields in `x-order`, item keys, key formats), and reject each way a
+// The parser must accept every option and `$defs` entry of the example schema (tests/data/schemas),
+// keep what it reads (fields in `x-order`, item keys, key formats), and reject each way a
 // composite node can break the closed format, with the right error code and the place of the
-// member at fault, also deep inside the node.
+// member at fault, also deep inside the node. `$ref` and `$defs` (§5.6) have their own tests.
 
 #include "core/json.h"
 #include "core/valueschema.h"
@@ -71,6 +71,62 @@ ValueSchema schemaOf(std::string_view text, NodeContext context = kNested)
     qFatal("node rejected in test: %s", show(text).constData());
 }
 
+Definitions definitionsOf(std::string_view text)
+{
+    const json::Value defs = parsed(text);
+    auto result = parseDefinitions(defs);
+    if (auto *definitions = std::get_if<Definitions>(&result)) {
+        return std::move(*definitions);
+    }
+    qFatal("$defs rejected in test: %s", show(text).constData());
+}
+
+std::optional<SchemaError> definitionsErrorOf(std::string_view text)
+{
+    const json::Value defs = parsed(text);
+    auto result = parseDefinitions(defs);
+    if (auto *failure = std::get_if<SchemaError>(&result)) {
+        return std::move(*failure);
+    }
+    return std::nullopt;
+}
+
+bool isDefinitionsError(std::string_view text, SchemaErrorCode code, std::size_t member,
+                        const Path &path = {})
+{
+    const std::optional<SchemaError> failure = definitionsErrorOf(text);
+    return failure && failure->code == code && failure->member == member && failure->path == path;
+}
+
+std::optional<SchemaError> errorWith(std::string_view text, const Definitions &definitions,
+                                     NodeContext context = kNested)
+{
+    const json::Value node = parsed(text);
+    auto result = parseValueSchema(node, context, definitions);
+    if (auto *failure = std::get_if<SchemaError>(&result)) {
+        return std::move(*failure);
+    }
+    return std::nullopt;
+}
+
+ValueSchema schemaWith(std::string_view text, const Definitions &definitions,
+                       NodeContext context = kNested)
+{
+    const json::Value node = parsed(text);
+    auto result = parseValueSchema(node, context, definitions);
+    if (auto *schema = std::get_if<ValueSchema>(&result)) {
+        return std::move(*schema);
+    }
+    qFatal("node rejected in test: %s", show(text).constData());
+}
+
+bool isErrorWith(std::string_view text, const Definitions &definitions, SchemaErrorCode code,
+                 std::size_t member, const Path &path = {}, NodeContext context = kNested)
+{
+    const std::optional<SchemaError> failure = errorWith(text, definitions, context);
+    return failure && failure->code == code && failure->member == member && failure->path == path;
+}
+
 // Checks the code, the member and the path of an error.
 bool isError(std::string_view text, SchemaErrorCode code, std::size_t member, const Path &path = {})
 {
@@ -116,6 +172,11 @@ class TestValueSchema : public QObject
     void defaults();
     void errorPaths();
     void manyFields();
+    void definitions();
+    void references();
+    void referenceKeywords();
+    void referenceNesting();
+    void referencesInLists();
 };
 
 void TestValueSchema::exampleSchema()
@@ -127,26 +188,22 @@ void TestValueSchema::exampleSchema()
     QVERIFY2(text, path.string().c_str());
     const json::Value file = parsed(*text);
 
-    // Every option without $ref reads at the root; those with $ref wait for the next PR.
-    std::size_t read = 0;
+    // Every $defs entry and every option read, the options with $ref included.
+    const auto defsResult = parseDefinitions(*file.find("$defs"));
+    QVERIFY(std::holds_alternative<Definitions>(defsResult));
+    const auto &definitions = std::get<Definitions>(defsResult);
+    QVERIFY(definitions.find("gradient") != nullptr);
     std::size_t composites = 0;
+    std::size_t refs = 0;
     for (const json::Member &option : file.find("options")->members()) {
-        const auto result = parseValueSchema(option.value, kRoot);
-        if (const auto *failure = std::get_if<SchemaError>(&result)) {
-            QVERIFY2(failure->code == SchemaErrorCode::NotSupportedYet, option.key.c_str());
-            continue;
-        }
-        ++read;
-        if (std::get<ValueSchema>(result).kind != Kind::Scalar) {
-            ++composites;
-        }
+        const auto result = parseValueSchema(option.value, kRoot, definitions);
+        QVERIFY2(std::holds_alternative<ValueSchema>(result), option.key.c_str());
+        const auto &schema = std::get<ValueSchema>(result);
+        composites += schema.kind != Kind::Scalar ? 1 : 0;
+        refs += schema.kind == Kind::Ref ? 1 : 0;
     }
-    QVERIFY2(read >= 38, QByteArray::number(static_cast<qulonglong>(read)).constData());
-    QVERIFY2(composites >= 8, QByteArray::number(static_cast<qulonglong>(composites)).constData());
-    for (const json::Member &def : file.find("$defs")->members()) {
-        const auto result = parseValueSchema(def.value, kNested);
-        QVERIFY2(std::holds_alternative<ValueSchema>(result), def.key.c_str());
-    }
+    QVERIFY2(composites >= 11, QByteArray::number(static_cast<qulonglong>(composites)).constData());
+    QVERIFY2(refs >= 2, QByteArray::number(static_cast<qulonglong>(refs)).constData());
 
     const json::Value &options = *file.find("options");
     const auto margins =
@@ -329,8 +386,9 @@ void TestValueSchema::conflicts()
                     SchemaErrorCode::ConflictingKeywords, 1));
     QVERIFY(isError(R"({"type": "array", "$ref": "#/$defs/x", "items": {"type": "string"},
                         "maxItems": 5})",
-                    SchemaErrorCode::NotSupportedYet, 1));
-    QCOMPARE(codeOf(R"({"$ref": "#/$defs/x"})"), SchemaErrorCode::NotSupportedYet);
+                    SchemaErrorCode::ConflictingKeywords, 0));
+    // Without $defs, every $ref names nothing.
+    QCOMPARE(codeOf(R"({"$ref": "#/$defs/x"})"), SchemaErrorCode::BadReference);
     // additionalProperties is a schema only (§5.1), items a single schema (§5.5).
     QVERIFY(isError(R"({"type": "object", "additionalProperties": true, "maxProperties": 3})",
                     SchemaErrorCode::WrongKeywordType, 1));
@@ -576,6 +634,8 @@ void TestValueSchema::nesting()
     const std::string map =
         R"({"type": "object", "maxProperties": 3, "additionalProperties": )" + group + "}";
     QVERIFY(isError(map, SchemaErrorCode::TooDeep, 0, {2, 1, 0, 2}));
+    // A fourth level is TooDeep however incomplete it is.
+    QVERIFY(isError(inLists(R"({"type": "object"})", 3), SchemaErrorCode::TooDeep, 0, {2, 2, 2}));
 }
 
 void TestValueSchema::defaults()
@@ -754,6 +814,288 @@ void TestValueSchema::manyFields()
 }
 
 } // namespace
+
+// Shared by the $ref tests: a group holding a list (2 levels), a scalar and a list of strings.
+constexpr std::string_view kDefs = R"({
+    "gradient": {
+        "type": "object",
+        "properties": {
+            "colors": {"type": "array", "items": {"type": "string", "format": "color"}, "maxItems": 10},
+            "angle": {"type": "integer", "minimum": 0, "maximum": 360}
+        },
+        "x-order": ["colors", "angle"],
+        "required": ["colors"]
+    },
+    "size": {"type": "integer", "minimum": 0, "maximum": 10, "x-unit": "px"},
+    "names": {"type": "array", "items": {"type": "string"}, "maxItems": 4},
+    "panel.edge": {"type": "string", "enum": ["top", "bottom"], "x-enumLabels": ["Top", "Bottom"]}
+})";
+
+void TestValueSchema::definitions()
+{
+    const Definitions defs = definitionsOf(kDefs);
+    QCOMPARE(defs.entries.size(), std::size_t{4});
+    QCOMPARE(defs.entries[0].name, std::string("gradient"));   // file order
+    QCOMPARE(defs.entries[3].name, std::string("panel.edge")); // ids may have several segments
+    QCOMPARE(defs.find("gradient")->levels, std::size_t{2});
+    QCOMPARE(defs.find("size")->levels, std::size_t{0});
+    QCOMPARE(defs.find("names")->levels, std::size_t{1});
+    QCOMPARE(defs.find("size")->schema->kind, Kind::Scalar);
+    QVERIFY(defs.find("Size") == nullptr);
+    QVERIFY(defs.find("") == nullptr);
+    QCOMPARE(definitionsOf("{}").entries.size(), std::size_t{0});
+
+    QVERIFY(isDefinitionsError("[]", SchemaErrorCode::NotAnObject, kNoMember));
+    // Names use the id syntax (§3).
+    QVERIFY(
+        isDefinitionsError(R"({"Bad": {"type": "string"}})", SchemaErrorCode::BadKeywordValue, 0));
+    QVERIFY(
+        isDefinitionsError(R"({"a..b": {"type": "string"}})", SchemaErrorCode::BadKeywordValue, 0));
+    QVERIFY(isDefinitionsError(R"({"a": {"type": "string"}, "a-b": {"type": "string"}})",
+                               SchemaErrorCode::BadKeywordValue, 1));
+    // An entry is read as a nested node: defaults checked, root-only keywords unknown.
+    QVERIFY(isDefinitionsError(R"({"a": {"type": "string", "default": 3}})",
+                               SchemaErrorCode::BadDefault, 1, {0}));
+    QVERIFY(isDefinitionsError(R"({"a": {"type": "string", "x-scopes": ["global"]}})",
+                               SchemaErrorCode::UnknownKeyword, 1, {0}));
+    QVERIFY(isDefinitionsError(R"({"a": "string"})", SchemaErrorCode::NotAnObject, kNoMember, {0}));
+
+    // No $ref inside $defs, at any depth (§5.6).
+    QVERIFY(isDefinitionsError(R"({"a": {"type": "string"}, "b": {"$ref": "#/$defs/a"}})",
+                               SchemaErrorCode::NestedReference, 0, {1}));
+    QVERIFY(isDefinitionsError(
+        R"({"a": {"type": "array", "maxItems": 3, "items": {"title": "x", "$ref": "#/$defs/a"}}})",
+        SchemaErrorCode::NestedReference, 1, {0, 2}));
+}
+
+void TestValueSchema::references()
+{
+    const Definitions defs = definitionsOf(kDefs);
+
+    const ValueSchema size = schemaWith(R"({"$ref": "#/$defs/size"})", defs);
+    QCOMPARE(size.kind, Kind::Ref);
+    QCOMPARE(size.ref, std::string("size"));
+    QCOMPARE(resolved(size).kind, Kind::Scalar);
+    QCOMPARE(resolved(size).scalar.type, ScalarType::Integer);
+    QVERIFY(size.definition == defs.find("size")->schema); // shared, not copied
+    QVERIFY(!size.defaultValue.has_value());
+    const ValueSchema other = schemaWith(R"({"$ref": "#/$defs/size", "title": "Other"})", defs);
+    QVERIFY(other.definition.get() == size.definition.get());
+    const ValueSchema plain = schemaOf(R"({"type": "string"})");
+    QCOMPARE(&resolved(plain), &plain);
+
+    // The annotations next to $ref belong to the node; the definition keeps its own.
+    const ValueSchema gap = schemaWith(R"({"$ref": "#/$defs/size", "title": "Gap",
+                                           "description": "Space.", "$comment": "c",
+                                           "deprecated": true, "readOnly": true, "default": 4})",
+                                       defs);
+    QCOMPARE(gap.title, std::string("Gap"));
+    QCOMPARE(gap.description, std::string("Space."));
+    QCOMPARE(gap.comment, std::string("c"));
+    QVERIFY(gap.deprecated && gap.readOnly);
+    QVERIFY(gap.defaultValue.has_value() && *gap.defaultValue == parsed("4"));
+    QVERIFY(resolved(gap).scalar.title.empty());
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "title": 3})", defs,
+                        SchemaErrorCode::WrongKeywordType, 1));
+
+    // A default next to $ref is checked against the definition.
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "default": 11})", defs,
+                        SchemaErrorCode::BadDefault, 1));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "default": "4"})", defs,
+                        SchemaErrorCode::BadDefault, 1));
+    QCOMPARE(
+        errorWith(R"({"$ref": "#/$defs/gradient", "default": {"colors": ["#FFFFFF"], "angle": 3}})",
+                  defs),
+        std::nullopt);
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/gradient", "default": {"angle": 3}})", defs,
+                        SchemaErrorCode::BadDefault, 1));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/gradient", "default": {"colors": [], "x": 1}})", defs,
+                        SchemaErrorCode::BadDefault, 1));
+
+    // At an option's root, title and default are required and the keywords of §4 are left to the
+    // catalog; below the root those keywords are unknown.
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size"})", defs, SchemaErrorCode::MissingKeyword,
+                        kNoMember, {}, kRoot));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "title": "Gap"})", defs,
+                        SchemaErrorCode::MissingKeyword, kNoMember, {}, kRoot));
+    QCOMPARE(errorWith(R"({"$ref": "#/$defs/size", "title": "Gap", "default": 2,
+                          "x-scopes": ["global", "monitor"], "x-advanced": true})",
+                       defs, kRoot),
+             std::nullopt);
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "x-scopes": ["global"]})", defs,
+                        SchemaErrorCode::UnknownKeyword, 1));
+
+    // Only `#/$defs/<id>` naming an entry.
+    QVERIFY(isErrorWith(R"({"$ref": 3})", defs, SchemaErrorCode::WrongKeywordType, 0));
+    QVERIFY(isErrorWith(R"({"$ref": null})", defs, SchemaErrorCode::WrongKeywordType, 0));
+    for (const std::string_view bad : {
+             R"({"$ref": "#/$defs/nothing"})"sv,
+             R"({"$ref": "#/$defs/Size"})"sv,
+             R"({"$ref": "#/$defs/"})"sv,
+             R"({"$ref": "#/$defs/size/x"})"sv,
+             R"({"$ref": "#/defs/size"})"sv,
+             R"({"$ref": "#/definitions/size"})"sv,
+             R"({"$ref": "size"})"sv,
+             R"({"$ref": ""})"sv,
+             R"({"$ref": "other.json#/$defs/size"})"sv,
+             R"({"$ref": "https://example.com/s.json#/$defs/size"})"sv,
+             R"({"$ref": " #/$defs/size"})"sv,
+             R"({"$ref": "#/$defs/size "})"sv,
+         }) {
+        QVERIFY2(isErrorWith(bad, defs, SchemaErrorCode::BadReference, 0), show(bad).constData());
+    }
+    QCOMPARE(errorWith(R"({"$ref": "#/$defs/panel.edge"})", defs), std::nullopt);
+    // A file without $defs.
+    QCOMPARE(codeOf(R"({"$ref": "#/$defs/size"})"), SchemaErrorCode::BadReference);
+}
+
+void TestValueSchema::referenceKeywords()
+{
+    const Definitions defs = definitionsOf(kDefs);
+    // §5.6: nothing that shapes the value, and none of §5.7, next to $ref.
+    for (const std::string_view keyword : {
+             "minimum"sv,
+             "maximum"sv,
+             "exclusiveMinimum"sv,
+             "exclusiveMaximum"sv,
+             "minLength"sv,
+             "maxLength"sv,
+             "format"sv,
+             "enum"sv,
+             "items"sv,
+             "minItems"sv,
+             "maxItems"sv,
+             "uniqueItems"sv,
+             "properties"sv,
+             "required"sv,
+             "additionalProperties"sv,
+             "propertyNames"sv,
+             "minProperties"sv,
+             "maxProperties"sv,
+             "x-unit"sv,
+             "x-step"sv,
+             "x-alpha"sv,
+             "x-enumLabels"sv,
+             "x-enumDescriptions"sv,
+             "x-enumCaseInsensitive"sv,
+             "x-ordered"sv,
+             "x-itemKey"sv,
+             "x-order"sv,
+             "x-executes"sv,
+         }) {
+        std::string node = R"({"$ref": "#/$defs/size", ")";
+        node += keyword;
+        node += R"(": true})";
+        QVERIFY2(isErrorWith(node, defs, SchemaErrorCode::NotForThisType, 1),
+                 show(node).constData());
+        QVERIFY2(isErrorWith(node, defs, SchemaErrorCode::NotForThisType, 1, {}, kRoot),
+                 show(node).constData());
+    }
+    // The first one in file order.
+    QVERIFY(isErrorWith(R"({"title": "t", "x-unit": "px", "$ref": "#/$defs/size", "minimum": 1})",
+                        defs, SchemaErrorCode::NotForThisType, 1));
+    // A schema has exactly one of type, x-anyType or $ref (§5.8).
+    QVERIFY(isErrorWith(R"({"type": "integer", "$ref": "#/$defs/size"})", defs,
+                        SchemaErrorCode::ConflictingKeywords, 0));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "x-anyType": ["string", "integer"]})", defs,
+                        SchemaErrorCode::ConflictingKeywords, 1));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/names", "type": "array", "maxItems": 3})", defs,
+                        SchemaErrorCode::ConflictingKeywords, 1));
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/size", "colour": 1})", defs,
+                        SchemaErrorCode::UnknownKeyword, 1));
+}
+
+void TestValueSchema::referenceNesting()
+{
+    const std::string scalar = R"({"type": "string"})";
+    const std::string defsText =
+        R"({"two": )" + inLists(scalar, 2) + R"(, "three": )" + inLists(scalar, 3) +
+        R"(, "scalar": )" + scalar +
+        R"(, "strings": {"x-anyType": ["string", "array-of-string"], "maxItems": 3}})";
+    const Definitions defs = definitionsOf(defsText);
+    QCOMPARE(defs.find("two")->levels, std::size_t{2});
+    QCOMPARE(defs.find("three")->levels, std::size_t{3});
+    QCOMPARE(defs.find("strings")->levels, std::size_t{1});
+
+    // §5.5: levels are counted after $ref is resolved. The error is on the $ref.
+    QCOMPARE(errorWith(inLists(R"({"$ref": "#/$defs/two"})", 1), defs), std::nullopt);
+    QVERIFY(isErrorWith(inLists(R"({"$ref": "#/$defs/two"})", 2), defs, SchemaErrorCode::TooDeep, 0,
+                        {2, 2}));
+    QCOMPARE(errorWith(R"({"$ref": "#/$defs/three"})", defs), std::nullopt);
+    QVERIFY(isErrorWith(inLists(R"({"title": "x", "$ref": "#/$defs/three"})", 1), defs,
+                        SchemaErrorCode::TooDeep, 1, {2}));
+    QCOMPARE(errorWith(inLists(R"({"$ref": "#/$defs/strings"})", 2), defs), std::nullopt);
+    QVERIFY(isErrorWith(inLists(R"({"$ref": "#/$defs/strings"})", 3), defs,
+                        SchemaErrorCode::TooDeep, 0, {2, 2, 2}));
+    QCOMPARE(errorWith(inLists(R"({"$ref": "#/$defs/scalar"})", 3), defs), std::nullopt);
+    const std::string group = R"({"type": "object", "properties": {"a": {"$ref": "#/$defs/two"}}})";
+    QCOMPARE(errorWith(group, defs), std::nullopt);
+    QVERIFY(isErrorWith(inLists(group, 1), defs, SchemaErrorCode::TooDeep, 0, {2, 1, 0}));
+
+    // A definition is itself limited to 3 levels.
+    QVERIFY(isDefinitionsError(R"({"four": )" + inLists(scalar, 4) + "}", SchemaErrorCode::TooDeep,
+                               0, {0, 2, 2, 2}));
+}
+
+void TestValueSchema::referencesInLists()
+{
+    const Definitions defs = definitionsOf(R"({
+        "name": {"type": "string", "maxLength": 10},
+        "number": {"type": "integer"},
+        "entry": {
+            "type": "object",
+            "properties": {"id": {"type": "string"}, "on": {"type": "boolean"}},
+            "x-order": ["id", "on"],
+            "required": ["id"]
+        }
+    })");
+
+    // The list keywords that depend on the items look through $ref.
+    const ValueSchema names = schemaWith(R"({"type": "array", "maxItems": 5, "uniqueItems": true,
+                                             "items": {"$ref": "#/$defs/name"}, "x-executes": true})",
+                                         defs);
+    QVERIFY(names.uniqueItems && names.executes);
+    QVERIFY(isErrorWith(R"({"type": "array", "maxItems": 5, "uniqueItems": true,
+                            "items": {"$ref": "#/$defs/name"}, "default": ["a", "a"]})",
+                        defs, SchemaErrorCode::BadDefault, 4));
+    QVERIFY(isErrorWith(R"({"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/entry"},
+                            "uniqueItems": true})",
+                        defs, SchemaErrorCode::NotForThisType, 3));
+    QVERIFY(isErrorWith(R"({"type": "array", "maxItems": 5, "items": {"$ref": "#/$defs/number"},
+                            "x-executes": true})",
+                        defs, SchemaErrorCode::NotForThisType, 3));
+    const ValueSchema entries = schemaWith(R"({"type": "array", "maxItems": 5, "x-itemKey": "id",
+                                               "items": {"$ref": "#/$defs/entry"},
+                                               "default": [{"id": "a"}, {"id": "b", "on": true}]})",
+                                           defs);
+    QCOMPARE(entries.itemKey, std::string("id"));
+    QCOMPARE(entries.items->kind, Kind::Ref);
+    QVERIFY(isErrorWith(R"({"type": "array", "maxItems": 5, "x-itemKey": "on",
+                            "items": {"$ref": "#/$defs/entry"}})",
+                        defs, SchemaErrorCode::BadKeywordValue, 2));
+    // An item key field may itself be a $ref to a string.
+    QCOMPARE(errorWith(R"({"type": "array", "maxItems": 5, "x-itemKey": "k", "items": {
+                            "type": "object", "properties": {"k": {"$ref": "#/$defs/name"}},
+                            "required": ["k"]}})",
+                       defs),
+             std::nullopt);
+
+    // Defaults of groups and maps check fields and entries that are $refs.
+    QVERIFY(isErrorWith(R"({"type": "object", "properties": {"a": {"$ref": "#/$defs/number"}},
+                            "default": {"a": "x"}})",
+                        defs, SchemaErrorCode::BadDefault, 2));
+    QCOMPARE(errorWith(R"({"type": "object", "additionalProperties": {"$ref": "#/$defs/entry"},
+                          "maxProperties": 3, "default": {"k": {"id": "x"}}})",
+                       defs),
+             std::nullopt);
+    QVERIFY(isErrorWith(R"({"type": "object", "additionalProperties": {"$ref": "#/$defs/entry"},
+                            "maxProperties": 3, "default": {"k": {"on": true}}})",
+                        defs, SchemaErrorCode::BadDefault, 3));
+
+    // A $ref error deep in a node says where it is.
+    QVERIFY(isErrorWith(R"({"type": "object", "properties": {"a": {"$ref": "#/$defs/missing"}}})",
+                        defs, SchemaErrorCode::BadReference, 0, {1, 0}));
+}
 
 QTEST_GUILESS_MAIN(TestValueSchema)
 #include "tst_valueschema.moc"

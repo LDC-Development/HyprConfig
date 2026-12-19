@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -21,7 +22,12 @@
 // whose items are not scalars, `minProperties` or `maxProperties` on a group, an empty
 // `properties`, and a group `default` that sets a field the group does not list.
 //
-// Not here yet: `$ref` and `$defs` (next PR); the rule that property names are also Lua names when
+// `$ref` (§5.6) points into the file's `$defs`, read once by parseDefinitions() and shared by every
+// node that points to it. Next to `$ref` only the annotations are allowed (and, at an option's
+// root, the keywords of §4); a definition never holds a `$ref`; levels of nesting are counted after
+// the `$ref` is resolved.
+//
+// Not here yet: the rule that property names are also Lua names when
 // an option has a `lua` binding (§5.5, read with the bindings); the keywords of §4 and the text
 // rules of §10 (catalog).
 namespace hyprconfig::core::schema {
@@ -52,6 +58,7 @@ struct ValueSchema
         List,   // `type` array
         Group,  // `type` object with `properties`
         Map,    // `type` object with `additionalProperties`
+        Ref,    // `$ref`: the shape is `*definition`; resolved() returns it
     };
 
     Kind kind = Kind::Scalar;
@@ -59,7 +66,8 @@ struct ValueSchema
     // Kind::Scalar: the whole node, its annotations included.
     ScalarSchema scalar;
 
-    // The annotations of a list, group or map. A scalar keeps its own in `scalar`.
+    // The annotations of a list, group, map or `$ref`. A scalar keeps its own in `scalar`. For a
+    // `$ref` they are only those set next to it: the definition keeps its own.
     std::string title;
     std::string description;
     std::string comment; // `$comment`; never shown (§5.1)
@@ -87,10 +95,46 @@ struct ValueSchema
     StringRules keys;                     // `propertyNames`; the format is Identifier unless set
     std::size_t minEntries = 0;           // `minProperties`
     std::size_t maxEntries = 0;           // `maxProperties`: required, at most kMaxEntriesLimit
+
+    // Kind::Ref: the `$defs` name, and the definition, shared with the Definitions it came from
+    // and with every other `$ref` to it. Never null for a `$ref`; never itself a `$ref`.
+    std::string ref;
+    std::shared_ptr<const ValueSchema> definition;
 };
 
-// Reads a node and every node below it. An error in a child node says where it is in
-// SchemaError::path.
+// The node itself, or for a `$ref` the definition it points to.
+[[nodiscard]] const ValueSchema &resolved(const ValueSchema &schema);
+
+// A `$defs` entry, read and checked.
+struct Definition
+{
+    std::string name;
+    std::shared_ptr<const ValueSchema> schema; // never null, never a `$ref`
+    std::size_t levels = 0; // lists, groups and maps nested in it, itself included (§5.5)
+};
+
+// The file's `$defs`, in file order, with an index by name. Made only by parseDefinitions().
+struct Definitions
+{
+    std::vector<Definition> entries;
+    std::vector<std::size_t> byName; // indexes into `entries`, sorted by name
+
+    // The entry called `name`, or null.
+    [[nodiscard]] const Definition *find(std::string_view name) const;
+};
+
+// Reads the value of the top-level `$defs` keyword: an object whose keys are ids (§3) and whose
+// values are value schemas without `$ref` anywhere inside them. An error says where it is in
+// SchemaError::path, from the `$defs` object: {entry index, ...}; an error about an entry's name
+// has an empty path and the entry's index as `member`.
+[[nodiscard]] std::variant<Definitions, SchemaError> parseDefinitions(const json::Value &defs);
+
+// Reads a node and every node below it. A `$ref` must name an entry of `definitions`. An error in a
+// child node says where it is in SchemaError::path.
+[[nodiscard]] std::variant<ValueSchema, SchemaError>
+parseValueSchema(const json::Value &node, NodeContext context, const Definitions &definitions);
+
+// The same for a file without `$defs`: every `$ref` is BadReference.
 [[nodiscard]] std::variant<ValueSchema, SchemaError> parseValueSchema(const json::Value &node,
                                                                       NodeContext context);
 
