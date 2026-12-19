@@ -18,10 +18,11 @@
 // it does not apply to (`minLength` on an `integer`), or a keyword value of the wrong kind makes
 // the node invalid, and with it the whole file. Nothing is skipped or guessed.
 //
-// Not here yet: `type` array and object and `$ref` (the composite types, next PR), the keywords of
-// §4 that only an option's root may have (read by the catalog), and the plain-text rules of §10 for
-// titles, descriptions, labels and `$comment` (checked with the other texts by the catalog). This
-// parser keeps those texts as they are, `$comment` included, so the catalog can check them.
+// Lists, groups and maps are read by parseValueSchema() (core/valueschema.h), which calls this
+// parser for every scalar node. Not here: `$ref` (next PR), the keywords of §4 that only an
+// option's root may have (read by the catalog), and the plain-text rules of §10 for titles,
+// descriptions, labels and `$comment` (checked with the other texts by the catalog). This parser
+// keeps those texts as they are, `$comment` included, so the catalog can check them.
 namespace hyprconfig::core::schema {
 
 enum class ScalarType : std::uint8_t
@@ -111,7 +112,9 @@ enum class SchemaErrorCode : std::uint8_t
                          // to another one (also after case folding with x-enumCaseInsensitive)
     LengthMismatch,      // `x-enumLabels` or `x-enumDescriptions` not as long as `enum`
     BadDefault,          // `default` is not valid against the node
-    NotSupportedYet,     // `type` array or object, or `$ref`: read by the composite types
+    TooDeep,             // lists, groups and maps nested more than kMaxNesting levels (§5.5)
+    NotSupportedYet,     // `$ref` (next PR), or `type` array or object given to
+                         // parseScalarSchema() instead of parseValueSchema()
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);
@@ -123,7 +126,14 @@ struct SchemaError
     // the node as a whole (a missing keyword, bounds that leave no value).
     std::size_t member = kNoMember;
     // For BadDefault and BadEnumValue: what the value check said, when it said something.
-    std::optional<IssueCode> valueIssue;
+    // BadDefault without it means the default sets, somewhere in it, a field that the group there
+    // does not list.
+    std::optional<IssueCode> valueIssue = std::nullopt;
+    // Where the node that holds `member` is, from the node given to the parser: one member index
+    // per step, each into the members() of the object reached so far. Empty when the error is in
+    // the given node itself. For example {items_index} for an error in a list's `items`, and
+    // {properties_index, property_index} for one in a group's field.
+    std::vector<std::size_t> path;
 };
 
 struct NodeContext
