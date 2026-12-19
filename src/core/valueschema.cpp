@@ -850,14 +850,15 @@ const Definition *referenced(const json::Value &value, const Refs &refs)
 // A node with `$ref` that is `depth` levels deep.
 Parsed parseRef(const json::Value &node, NodeContext context, std::size_t depth, const Refs &refs)
 {
+    // Before any other check, so a `$ref` inside `$defs` is always reported as such.
+    if (refs.inDefinition) {
+        return error(SchemaErrorCode::NestedReference, memberIndex(node, "$ref"));
+    }
     Members members(node);
     if (auto failure = findKeywords(node, context, members)) {
         return *failure;
     }
     const std::size_t at = members.index(Keyword::Ref);
-    if (refs.inDefinition) {
-        return error(SchemaErrorCode::NestedReference, at);
-    }
     for (const Keyword shape : {Keyword::Type, Keyword::AnyType}) {
         if (members.has(shape)) {
             return error(SchemaErrorCode::ConflictingKeywords, members.index(shape));

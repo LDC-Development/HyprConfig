@@ -96,14 +96,19 @@ struct ValueSchema
     std::size_t minEntries = 0;           // `minProperties`
     std::size_t maxEntries = 0;           // `maxProperties`: required, at most kMaxEntriesLimit
 
-    // Kind::Ref: the `$defs` name, and the definition, shared with the Definitions it came from
-    // and with every other `$ref` to it. Never null for a `$ref`; never itself a `$ref`.
+    // Kind::Ref: the `$defs` name, and the definition, which holds the shape: `executes`, the
+    // bounds, the fields and so on are only on resolved(node). In particular, whether a field is a
+    // command (§13, rule 4) must be read from resolved(node), never from a `$ref` node itself,
+    // whose `readOnly` is only what was set next to `$ref`. The definition is shared with the
+    // Definitions it came from and with every other `$ref` to it. Never null for a `$ref`; never
+    // itself a `$ref`.
     std::string ref;
     std::shared_ptr<const ValueSchema> definition;
 };
 
 // The node itself, or for a `$ref` the definition it points to.
 [[nodiscard]] const ValueSchema &resolved(const ValueSchema &schema);
+const ValueSchema &resolved(const ValueSchema &&schema) = delete; // would dangle
 
 // A `$defs` entry, read and checked.
 struct Definition

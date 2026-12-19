@@ -174,6 +174,7 @@ class TestValueSchema : public QObject
     void manyFields();
     void definitions();
     void references();
+    void outlivesDefinitions();
     void referenceKeywords();
     void referenceNesting();
     void referencesInLists();
@@ -866,6 +867,15 @@ void TestValueSchema::definitions()
     QVERIFY(isDefinitionsError(
         R"({"a": {"type": "array", "maxItems": 3, "items": {"title": "x", "$ref": "#/$defs/a"}}})",
         SchemaErrorCode::NestedReference, 1, {0, 2}));
+    QVERIFY(isDefinitionsError(
+        R"({"g": {"type": "object", "properties": {"a": {"$ref": "#/$defs/g"}}}})",
+        SchemaErrorCode::NestedReference, 0, {0, 1, 0}));
+    QVERIFY(isDefinitionsError(R"({"m": {"type": "object", "maxProperties": 3,
+                                         "additionalProperties": {"$ref": "#/$defs/m"}}})",
+                               SchemaErrorCode::NestedReference, 0, {0, 2}));
+    // Reported as such even with an unknown keyword next to it.
+    QVERIFY(isDefinitionsError(R"({"a": {"colour": 1, "$ref": "#/$defs/a"}})",
+                               SchemaErrorCode::NestedReference, 1, {0}));
 }
 
 void TestValueSchema::references()
@@ -947,6 +957,22 @@ void TestValueSchema::references()
     QCOMPARE(errorWith(R"({"$ref": "#/$defs/panel.edge"})", defs), std::nullopt);
     // A file without $defs.
     QCOMPARE(codeOf(R"({"$ref": "#/$defs/size"})"), SchemaErrorCode::BadReference);
+}
+
+// A node read with $ref keeps its definition after the Definitions are gone (run under ASan).
+void TestValueSchema::outlivesDefinitions()
+{
+    std::optional<ValueSchema> kept;
+    {
+        const Definitions defs = definitionsOf(kDefs);
+        kept = schemaWith(
+            R"({"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/gradient"}})", defs);
+    }
+    QVERIFY(kept.has_value());
+    const ValueSchema &items = resolved(*kept->items);
+    QCOMPARE(items.kind, Kind::Group);
+    QCOMPARE(items.fields.size(), std::size_t{2});
+    QCOMPARE(items.fields[0].name, std::string("colors"));
 }
 
 void TestValueSchema::referenceKeywords()
@@ -1091,6 +1117,11 @@ void TestValueSchema::referencesInLists()
     QVERIFY(isErrorWith(R"({"type": "object", "additionalProperties": {"$ref": "#/$defs/entry"},
                             "maxProperties": 3, "default": {"k": {"on": true}}})",
                         defs, SchemaErrorCode::BadDefault, 3));
+
+    // No $ref in propertyNames: it only takes format and lengths.
+    QVERIFY(isErrorWith(R"({"type": "object", "additionalProperties": {"type": "integer"},
+                            "maxProperties": 3, "propertyNames": {"$ref": "#/$defs/name"}})",
+                        defs, SchemaErrorCode::NotForThisType, 0, {3}));
 
     // A $ref error deep in a node says where it is.
     QVERIFY(isErrorWith(R"({"type": "object", "properties": {"a": {"$ref": "#/$defs/missing"}}})",
