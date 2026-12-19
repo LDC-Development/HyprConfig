@@ -1,0 +1,129 @@
+#pragma once
+
+#include "core/issue.h"
+#include "core/json.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+
+// Checks for scalar values against the rules of docs/contracts/schema-format.md §2, §5.2, §5.3
+// and §5.4: strings, numbers, string formats and enum membership.
+//
+// These are the building blocks of the value validator. They also check the `default` and the
+// `enum` values of a schema node when the schema is loaded. Each check returns the first
+// problem it finds as an IssueCode (ui-bridge §9.4), or nothing when the value is valid.
+//
+// Like core/schemasyntax.h, every check is written by hand on bytes: no std::regex, no <cctype>.
+// They accept any bytes, including NUL and invalid UTF-8, and never allocate.
+namespace hyprconfig::core::schema {
+
+// §5.2 and §13: the longest string value, in code points. `maxLength` may only lower it.
+inline constexpr std::size_t kMaxStringLength = 4096;
+
+// §5.2: integers stay within ±(2^53 - 1), the range a double (and QML) holds exactly.
+inline constexpr std::int64_t kMaxSafeInteger = 9'007'199'254'740'991;
+
+// §13, rule 3: the longest monitor name.
+inline constexpr std::size_t kMaxMonitorNameLength = 64;
+
+// §5.3: the limits of a `hyprland-option` name.
+inline constexpr std::size_t kMaxHyprlandOptionLength = 128;
+inline constexpr std::size_t kMaxHyprlandOptionSegments = 8;
+
+// The closed list of string formats (§5.3).
+enum class Format : std::uint8_t
+{
+    Color,
+    Path,
+    FontFamily,
+    IconName,
+    Monitor,
+    Workspace,
+    Identifier,
+    HyprlandOption,
+    Regex,
+};
+
+// The format named `name` exactly as the contract writes it (`color`, `font-family`, …), or
+// nothing when the contract does not list it.
+[[nodiscard]] std::optional<Format> parseFormat(std::string_view name);
+
+// The contract's name of a format, for example "hyprland-option".
+[[nodiscard]] std::string_view formatName(Format format);
+
+// The number of code points in `text`, or nothing when it is not strict UTF-8 (overlong forms,
+// surrogates, code points above U+10FFFF and cut sequences are all rejected).
+[[nodiscard]] std::optional<std::size_t> codePointCount(std::string_view text);
+
+// §5.3 `color`: `#RRGGBB` or `#RRGGBBAA`, hex digits in either case. With `alpha` false (the
+// schema says `"x-alpha": false`), only `#RRGGBB` and `#RRGGBBFF` (`ff` in either case).
+[[nodiscard]] bool isColor(std::string_view text, bool alpha);
+
+// §5.3 `monitor` and §13, rule 3: ASCII letters, digits, `_`, `-` and `.`, 1 to 64 characters,
+// and not `.` or `..`.
+[[nodiscard]] bool isMonitorName(std::string_view text);
+
+// §5.3 `identifier`: an ASCII letter, then ASCII letters, digits, `_` and `-`. No length limit
+// of its own beyond the string limit.
+[[nodiscard]] bool isIdentifier(std::string_view text);
+
+// §5.3 `hyprland-option`: 1 to 8 segments separated by `:`, at most 128 characters in total.
+// Each segment starts with a lowercase ASCII letter, followed by lowercase ASCII letters, digits,
+// `_`, `.` or `-`, and contains neither `--` nor `..`. Syntax only: it does not check that
+// Hyprland has the option.
+[[nodiscard]] bool isHyprlandOption(std::string_view text);
+
+// Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name`, `workspace` and
+// `regex` have no syntax of their own (only the string rules apply), so they always match.
+// `alpha` only matters for Format::Color.
+[[nodiscard]] bool matchesFormat(std::string_view text, Format format, bool alpha);
+
+// The keywords of a string node that a value is checked against.
+struct StringRules
+{
+    std::size_t minLength = 0;
+    std::size_t maxLength = kMaxStringLength; // never above kMaxStringLength, whatever is set
+    std::optional<Format> format = std::nullopt;
+    bool alpha = true; // `x-alpha`, for Format::Color
+};
+
+// Checks a string value (§5.2, §5.3), in this order:
+// - BadCharacter: not strict UTF-8, or a control character (§2) other than tab and newline;
+// - TooShort, TooLong: length in code points against minLength and maxLength;
+// - BadFormat: does not match `format`.
+[[nodiscard]] std::optional<IssueCode> checkString(std::string_view text, const StringRules &rules);
+
+// The keywords of an `integer` or `number` node that a value is checked against.
+struct NumberRules
+{
+    bool integer = false; // `type: integer`
+    std::optional<double> minimum = std::nullopt;
+    std::optional<double> maximum = std::nullopt;
+    std::optional<double> exclusiveMinimum = std::nullopt;
+    std::optional<double> exclusiveMaximum = std::nullopt;
+};
+
+// Checks a number value (§5.2), in this order:
+// - WrongType: not a number;
+// - NotFinite: NaN or infinity;
+// - WrongType: not a whole number when `integer` is set (1.0 and 1e2 are whole);
+// - BelowMinimum, AboveMaximum: outside ±(2^53 - 1) when `integer` is set, or outside the bounds.
+// Bounds are compared as doubles. Within ±(2^53 - 1) every integer is exact, so for an `integer`
+// node the comparison is exact. For a `number` node, an integer beyond 2^53 is compared as the
+// nearest double.
+[[nodiscard]] std::optional<IssueCode> checkNumber(const json::Value &value,
+                                                   const NumberRules &rules);
+
+// Whether `value` is one of `values` (§5.4): equal as JSON Schema defines it (1 equals 1.0).
+// With `caseInsensitive` (`x-enumCaseInsensitive`), two strings also match when they are equal
+// after ASCII case folding, `A`-`Z` to `a`-`z` and nothing else.
+[[nodiscard]] bool isEnumMember(std::span<const json::Value> values, const json::Value &value,
+                                bool caseInsensitive);
+
+// Whether two strings are equal after ASCII case folding (`A`-`Z` to `a`-`z`, nothing else).
+[[nodiscard]] bool equalIgnoringAsciiCase(std::string_view a, std::string_view b);
+
+} // namespace hyprconfig::core::schema
