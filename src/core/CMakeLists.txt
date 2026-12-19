@@ -1,8 +1,12 @@
 qt_add_library(hyprconfig_core STATIC
+    issue.cpp
+    issue.h
     json.cpp
     json.h
     luaescape.cpp
     luaescape.h
+    schemasyntax.cpp
+    schemasyntax.h
 )
 
 # Headers are included as "core/<file>.h".
