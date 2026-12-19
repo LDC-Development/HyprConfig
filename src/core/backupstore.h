@@ -1,0 +1,131 @@
+#pragma once
+
+#include "core/issue.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Timestamped backups of the files a target writes, and undo (ui-bridge §8.3). The design and the
+// reasons behind it are in docs/backups.md.
+//
+// One BackupStore holds the backups of one target, in one folder:
+//
+//   $XDG_STATE_HOME/hyprconfig/backups/<target>/      (0700)
+//     20261219T183005.123Z/                           (0700) one backup; the name is its id
+//       manifest.json                                 when, why, and which files
+//       0-shell.json                                  copy of the first file, same permissions
+//       1-shell.json                                  ...
+//
+// A backup is built in a hidden folder and renamed into place only when complete, so a crash
+// never leaves half a backup in the list.
+namespace hyprconfig::core {
+
+// The operation that made a backup (ui-bridge §8.3, Backup.reason).
+enum class BackupReason : std::uint8_t
+{
+    Save,
+    Restore,
+    Migrate,
+};
+
+struct BackupFile
+{
+    // The absolute path the file had when it was backed up.
+    std::filesystem::path path;
+    // False when there was no file at `path`: restoring the backup removes the file again.
+    bool existed = false;
+};
+
+struct BackupInfo
+{
+    std::string id;
+    std::chrono::system_clock::time_point time;
+    BackupReason reason = BackupReason::Save;
+    std::vector<BackupFile> files;
+};
+
+struct BackupResult
+{
+    // The backup made by the call. Empty when none was made.
+    std::string id;
+    std::optional<IssueCode> error;
+
+    [[nodiscard]] bool ok() const { return !error.has_value(); }
+};
+
+// How many of the newest backups a store keeps. The oldest backup, the files as they were before
+// HyprConfig first wrote them, is always kept on top of these.
+inline constexpr std::size_t kDefaultBackupsKept = 50;
+
+// The largest file a backup copies. Config files are far smaller.
+inline constexpr std::size_t kMaxBackupFileBytes = std::size_t{16} * 1024 * 1024;
+
+// The backup folder of a target: $XDG_STATE_HOME/hyprconfig/backups/<target>, or
+// $HOME/.local/state/hyprconfig/backups/<target> when XDG_STATE_HOME is unset or not absolute.
+// `target` is a fixed module name such as "caelestia": 1 to 32 characters from [a-z0-9_-],
+// starting with a letter or digit. Nothing when the name is not one, or HOME is not absolute.
+[[nodiscard]] std::optional<std::filesystem::path> defaultBackupDir(std::string_view target);
+
+class BackupStore
+{
+  public:
+    using Clock = std::function<std::chrono::system_clock::time_point()>;
+
+    // `dir` is the target's backup folder, created on the first backup. `keep` is at least 1.
+    // `clock` gives the time of each backup; empty means the system clock. Tests pass their own.
+    explicit BackupStore(std::filesystem::path dir, std::size_t keep = kDefaultBackupsKept,
+                         Clock clock = {});
+
+    [[nodiscard]] const std::filesystem::path &dir() const { return dir_; }
+
+    // Backs up `files`, the absolute paths a save is about to write. A path with no file is
+    // recorded as missing. Symbolic links are followed. Then removes backups beyond the
+    // retention rule. Error: BackupFailed (a path that is not absolute or not UTF-8, a file
+    // that cannot be read, is not a regular file or is larger than kMaxBackupFileBytes, or the
+    // backup cannot be written). On error nothing is left behind.
+    [[nodiscard]] BackupResult create(std::span<const std::filesystem::path> files,
+                                      BackupReason reason);
+
+    // Every complete backup, newest first. Anything else in the folder is ignored.
+    [[nodiscard]] std::vector<BackupInfo> list() const;
+
+    // Undo (ui-bridge §8.3): first backs up the files as they are now (reason Restore), then
+    // writes the backup's files back and removes the files that did not exist. `targetFiles`
+    // are the paths the target owns; a backup that names any other path is refused, so a
+    // changed manifest can never make HyprConfig write elsewhere.
+    // The result's id is the Restore backup; restoring it undoes this restore.
+    // Errors: NoSuchBackup (unknown or broken id, or a path outside targetFiles), ReadFailed (a
+    // copy cannot be read), BackupFailed (the Restore backup failed; nothing written),
+    // WriteFailed (a file could not be written; the files are put back from the Restore backup
+    // as far as possible).
+    [[nodiscard]] BackupResult restore(std::string_view id,
+                                       std::span<const std::filesystem::path> targetFiles);
+
+    // Puts the files of a backup back without making a new backup: for a save whose write
+    // failed (ui-bridge §8.1, step 3). Same checks and errors as restore(), minus BackupFailed.
+    [[nodiscard]] std::optional<IssueCode>
+    putBack(std::string_view id, std::span<const std::filesystem::path> targetFiles);
+
+  private:
+    struct Loaded;
+
+    [[nodiscard]] std::string nextId(std::chrono::system_clock::time_point time) const;
+    [[nodiscard]] std::optional<IssueCode> load(std::string_view id,
+                                                std::span<const std::filesystem::path> targetFiles,
+                                                Loaded &out) const;
+    void prune() const;
+
+    std::filesystem::path dir_;
+    std::size_t keep_;
+    Clock clock_;
+};
+
+} // namespace hyprconfig::core

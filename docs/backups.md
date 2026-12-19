@@ -1,0 +1,93 @@
+# Backups and undo
+
+Every save makes a timestamped backup of the files it is about to write, and the UI offers undo
+(`CLAUDE.md`, ui-bridge §8). This file records how backups work, decided in #14. The code is
+`src/core/backupstore.*` and `src/core/atomicfile.*`. Owner: Nullzeiger (`docs/team.md`, core).
+
+The bridge does not depend on anything here (ui-bridge §8.3): the UI sees only a backup's id,
+time, reason and file names.
+
+## Where backups live
+
+```
+$XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
+  20261219T183005.123Z/                               0700, one backup; the folder name is its id
+    manifest.json                                     0600
+    0-shell.json                                      copy of the first file, same permissions
+    1-shell.json                                      copy of the second file
+```
+
+- `$XDG_STATE_HOME` defaults to `~/.local/state`; a relative value is ignored, as the XDG spec
+  says. Backups are the app's history, which is what the spec puts in "state".
+- Not next to the files: `~/.config/hypr` and `~/.config/caelestia` can be owned by dotfiles
+  that update them, and Caelestia watches its folder. Extra files there would get in the way.
+- `<target>` is the module's fixed name (`hyprland`, `caelestia`), never text from a schema.
+- Folders are private (0700). Each copy keeps the permissions of the file it copies, so an
+  `x-sensitive` value is no easier to read in a backup than in the original (schema contract,
+  `x-sensitive`).
+
+## One backup
+
+- A backup holds **every file one save writes**, so undo puts back the whole save.
+- `manifest.json` records the format version, the time, the reason (`Save`, `Restore`,
+  `Migrate`), and each file's absolute path and whether it **existed**. A file that did not
+  exist (the first `hyprconfig.lua`) is recorded as missing, and restoring the backup removes it.
+- Copies are named `<index>-<file name>`: the index keeps names unique, the name keeps the
+  folder readable for a person who looks into it.
+- Symbolic links are followed: the backup copies the file the link points to.
+- A file that is not a regular file, a broken link, or a file over 16 MiB stops the backup, and
+  the save does not write anything (`BackupFailed`).
+- A backup is built in a hidden `.tmp-<id>` folder and renamed into place only when complete,
+  so a crash never leaves half a backup in the list. Anything in the folder that is not a
+  complete backup is ignored.
+
+## Ids and order
+
+- The id is the UTC time of the backup with milliseconds, `YYYYMMDDTHHMMSS.mmmZ`. The UI shows
+  the time in the user's own time zone.
+- A second backup in the same millisecond gets `-2`, then `-3`, and so on.
+- The newest backup is always the one made last, even if the clock went back: an id never
+  sorts before an existing one. The time shown is still the time the clock gave.
+- Ids from the UI are checked against this exact pattern before any path is built from them.
+
+## How many are kept
+
+- The **50 newest** backups of each target, plus the **oldest** one: the files as they were
+  before HyprConfig first wrote them. That one is never removed, so the user can always go back
+  to their own config.
+- Nothing is removed because of its age.
+- Old backups are removed right after a new one is made. Only folders that are complete backups
+  are removed; anything else in the folder is left alone.
+
+## Undo
+
+`restore(id)` (ui-bridge §8.3):
+
+1. Checks the id, reads the manifest, and refuses (`NoSuchBackup`) a backup that names any file
+   the target does not own. A changed manifest can never make HyprConfig write elsewhere.
+2. Reads every copy into memory (`ReadFailed` if one is missing or is not a regular file).
+3. Backs up the current files, with reason `Restore` (`BackupFailed` stops here).
+4. Writes every file back, and removes the ones the backup recorded as missing.
+5. If a write fails (`WriteFailed`), puts back the files from the `Restore` backup.
+
+Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
+
+`putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
+fails (ui-bridge §8.1, step 3).
+
+## Writing files
+
+Every file is replaced as a whole (`writeFileAtomically()`, with `QSaveFile`): the bytes go to a
+temporary file in the same folder, are flushed to disk, and the temporary file is renamed over
+the old one. A reader or a crash sees the old file or the new one, never half of each.
+
+- A symbolic link is followed and stays a link (dotfiles managed with stow and similar tools).
+- An existing file keeps its permissions. A file restored after it was deleted gets the
+  permissions it had in the backup, set before any byte is written.
+
+## Limits
+
+- One HyprConfig instance at a time is assumed. If two instances back up the same target in the
+  same millisecond, one of them gets `BackupFailed` and writes nothing; no backup is lost.
+- A hidden `.tmp-*` folder left by a crash stays until a backup with the same id is made. It is
+  never shown and holds at most one backup's files.

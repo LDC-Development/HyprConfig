@@ -59,3 +59,15 @@ target_compile_definitions(tst_scalarschema PRIVATE
 hyprconfig_set_compile_options(tst_scalarschema)
 
 add_test(NAME scalarschema COMMAND tst_scalarschema)
+
+qt_add_executable(tst_atomicfile tst_atomicfile.cpp)
+target_link_libraries(tst_atomicfile PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_atomicfile)
+
+add_test(NAME atomicfile COMMAND tst_atomicfile)
+
+qt_add_executable(tst_backupstore tst_backupstore.cpp)
+target_link_libraries(tst_backupstore PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_backupstore)
+
+add_test(NAME backupstore COMMAND tst_backupstore)
