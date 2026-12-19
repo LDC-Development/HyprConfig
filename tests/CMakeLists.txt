@@ -32,3 +32,14 @@ target_compile_definitions(tst_json PRIVATE
 hyprconfig_set_compile_options(tst_json)
 
 add_test(NAME json COMMAND tst_json)
+
+qt_add_executable(tst_schemasyntax tst_schemasyntax.cpp)
+target_link_libraries(tst_schemasyntax PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schemasyntax)
+
+add_test(NAME schemasyntax COMMAND tst_schemasyntax)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(schemasyntax PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
