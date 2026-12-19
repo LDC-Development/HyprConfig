@@ -215,6 +215,10 @@ resolved, so the reviewer can check the merge commit, even when the approval is 
 **Reviewing a PR (when asked):** check it against this file and `docs/team.md`, flag
 anything outside the PR's area, and always do the security checks listed above.
 
+**Writing on GitHub:** keep reviews, approvals and comments on PRs and issues short and plain,
+the way a person would write them: what is fine and what needs to change. No long, formal
+write-ups with a heading for every point. Security findings stay clear, just brief.
+
 **Summary for the maintainers:** end every task and every review with a short summary in
 Portuguese, in the chat, for the maintainer you work for. Only the chat is in Portuguese:
 everything written to the repository or to GitHub stays in English (see Workflow).
