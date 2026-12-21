@@ -1936,7 +1936,7 @@
       "maxLength": 8,
       "default": "@",
       "title": "Search field prefix",
-      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description.",
+      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description, e for the command, w for the window class, g for the generic name, k for keywords. t lists only apps that run in a terminal.",
       "x-advanced": true,
       "$comment": "launcherconfig.hpp. Global only. See search() in launcher services Apps.qml. Length limits chosen by hand."
     },
@@ -2386,7 +2386,7 @@
       "type": "boolean",
       "default": false,
       "title": "Session buttons on the lock screen",
-      "description": "Show buttons to shut down or restart when the mouse is over the system stats on the lock screen.",
+      "description": "Show buttons to log out, shut down, hibernate and restart when the mouse is over the system stats on the lock screen.",
       "x-when": { "option": "lock.enabled", "equals": true },
       "$comment": "lockconfig.hpp. Global only. See lock Resources.qml."
     },
