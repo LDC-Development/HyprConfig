@@ -30,4 +30,4 @@ when you switch between the two ways. It also writes the version it built into `
 Install the result with `sudo pacman -U hyprconfig-git-*.pkg.tar.zst`.
 
 Before the first release: add a `hyprconfig` package that builds a tagged version with a
-checksum, and check the license identifier (`GPL-3.0-only` here, from the `LICENSE` file).
+checksum.
