@@ -174,6 +174,86 @@
       ]
     },
     {
+      "id": "background",
+      "title": "Wallpaper and desktop",
+      "description": "The wallpaper, and the clock and audio visualizer drawn on it.",
+      "sections": [
+        {
+          "id": "wallpaper",
+          "title": "Wallpaper",
+          "options": ["background.enabled", "background.wallpaperEnabled", "background.wallpaperTransition"]
+        },
+        {
+          "id": "desktopClock",
+          "title": "Desktop clock",
+          "options": [
+            "background.desktopClock.enabled",
+            "background.desktopClock.position",
+            "background.desktopClock.scale",
+            "background.desktopClock.invertColors",
+            "background.desktopClock.background.enabled",
+            "background.desktopClock.background.opacity",
+            "background.desktopClock.background.blur",
+            "background.desktopClock.shadow.enabled",
+            "background.desktopClock.shadow.opacity",
+            "background.desktopClock.shadow.blur"
+          ]
+        },
+        {
+          "id": "visualiser",
+          "title": "Audio visualizer",
+          "options": [
+            "background.visualiser.enabled",
+            "background.visualiser.autoHide",
+            "background.visualiser.blur",
+            "background.visualiser.rounding",
+            "background.visualiser.spacing",
+            "background.visualiser.centerGap"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dashboard",
+      "title": "Dashboard",
+      "description": "The panel that opens from the top edge of the screen.",
+      "sections": [
+        {
+          "id": "opening",
+          "title": "Opening",
+          "options": ["dashboard.enabled", "dashboard.showOnHover", "dashboard.dragThreshold"]
+        },
+        {
+          "id": "tabs",
+          "title": "Tabs",
+          "options": [
+            "dashboard.showDashboard",
+            "dashboard.showClockSeconds",
+            "dashboard.showMedia",
+            "dashboard.showPerformance",
+            "dashboard.showWeather"
+          ]
+        },
+        {
+          "id": "performance",
+          "title": "System stats",
+          "options": [
+            "dashboard.performance.showCpu",
+            "dashboard.performance.showGpu",
+            "dashboard.performance.showMemory",
+            "dashboard.performance.showStorage",
+            "dashboard.performance.showNetwork",
+            "dashboard.performance.showBattery"
+          ]
+        },
+        {
+          "id": "refresh",
+          "title": "Refresh",
+          "options": ["dashboard.mediaUpdateInterval", "dashboard.resourceUpdateInterval"]
+        }
+      ]
+    },
+    {
       "id": "notifs",
       "title": "Notifications",
       "description": "Notification pop-ups and the notification list.",
@@ -1025,6 +1105,542 @@
       "x-keywords": ["radius", "corners"],
       "$comment": "borderconfig.hpp. Limits chosen by hand: Nexus has no control for it."
     },
+    "background.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Draw the desktop",
+      "description": "Turn off to draw nothing behind the windows: no wallpaper, desktop clock or visualizer.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "backgroundconfig.hpp. Background.qml makes no window for a screen where it is false."
+    },
+    "background.wallpaperEnabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show the wallpaper",
+      "description": "Turn off to use another wallpaper program. The desktop clock and the visualizer still work.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "background.enabled", "equals": true },
+      "x-keywords": ["background", "image"],
+      "$comment": "backgroundconfig.hpp. When false, Background.qml moves to a transparent layer above the wallpaper."
+    },
+    "background.wallpaperTransition": {
+      "type": "string",
+      "enum": [
+        "ChromaticBloom",
+        "ColourDistance",
+        "Crossfade",
+        "Crosshatch",
+        "Crosswarp",
+        "Directional",
+        "DirectionalWipe",
+        "FadeColour",
+        "Glitch",
+        "GlitchDisplace",
+        "HeatMelt",
+        "InkSplash",
+        "InkwellDrop",
+        "Iris",
+        "Morph",
+        "ParametricGlitch",
+        "Perlin",
+        "Pixelate",
+        "PixelfadeWave",
+        "PlasmaFlow",
+        "PolkaDotsCurtain",
+        "PuzzleRight",
+        "RandomSquares",
+        "Smoke",
+        "SoftWarpFade",
+        "VoronoiShatter",
+        "ZoomBlurPull"
+      ],
+      "x-enumLabels": [
+        "Chromatic bloom",
+        "Color distance",
+        "Crossfade",
+        "Crosshatch",
+        "Crosswarp",
+        "Directional",
+        "Directional wipe",
+        "Fade through a color",
+        "Glitch",
+        "Glitch displace",
+        "Heat melt",
+        "Ink splash",
+        "Inkwell drop",
+        "Iris",
+        "Morph",
+        "Parametric glitch",
+        "Perlin noise",
+        "Pixelate",
+        "Pixel fade wave",
+        "Plasma flow",
+        "Polka dot curtain",
+        "Puzzle",
+        "Random squares",
+        "Smoke",
+        "Soft warp fade",
+        "Voronoi shatter",
+        "Zoom blur pull"
+      ],
+      "x-enumCaseInsensitive": true,
+      "default": "Crossfade",
+      "title": "Wallpaper transition",
+      "description": "The effect used when the wallpaper changes.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.wallpaperEnabled", "equals": true }
+        ]
+      },
+      "x-keywords": ["animation", "effect"],
+      "$comment": "backgroundconfig.hpp, enum WallpaperTransition."
+    },
+    "background.desktopClock.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show a clock on the desktop",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "background.enabled", "equals": true },
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.desktopClock.position": {
+      "type": "string",
+      "enum": [
+        "top-left",
+        "top-center",
+        "top-right",
+        "middle-left",
+        "middle-center",
+        "middle-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right"
+      ],
+      "x-enumLabels": [
+        "Top left",
+        "Top center",
+        "Top right",
+        "Middle left",
+        "Center",
+        "Middle right",
+        "Bottom left",
+        "Bottom center",
+        "Bottom right"
+      ],
+      "default": "bottom-right",
+      "title": "Position",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. Stored as a string; the values are the QML state names in Background.qml, which match exactly."
+    },
+    "background.desktopClock.scale": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 4,
+      "x-step": 0.05,
+      "default": 1.0,
+      "title": "Size",
+      "description": "Size of the clock. 1 is the normal size.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true }
+        ]
+      },
+      "x-keywords": ["scale"],
+      "$comment": "backgroundconfig.hpp. Limits chosen by hand."
+    },
+    "background.desktopClock.invertColors": {
+      "type": "boolean",
+      "default": false,
+      "title": "Invert colors",
+      "description": "Use the opposite colors, for wallpapers where the clock is hard to read.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.desktopClock.background.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Background behind the clock",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.desktopClock.background.opacity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.7,
+      "title": "Background opacity",
+      "description": "0 is fully transparent and 1 is solid.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true },
+          { "option": "background.desktopClock.background.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. An opacity, so 0 to 1."
+    },
+    "background.desktopClock.background.blur": {
+      "type": "boolean",
+      "default": true,
+      "title": "Blur behind the background",
+      "description": "Blur the wallpaper behind the clock's background. Off while game mode is on.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true },
+          { "option": "background.desktopClock.background.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. See DesktopClock.qml."
+    },
+    "background.desktopClock.shadow.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Shadow",
+      "description": "Draw a shadow behind the clock's text.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.desktopClock.shadow.opacity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.7,
+      "title": "Shadow opacity",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true },
+          { "option": "background.desktopClock.shadow.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. MultiEffect shadowOpacity, 0 to 1."
+    },
+    "background.desktopClock.shadow.blur": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.4,
+      "title": "Shadow softness",
+      "description": "0 is a sharp shadow and 1 is the softest.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.desktopClock.enabled", "equals": true },
+          { "option": "background.desktopClock.shadow.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. MultiEffect shadowBlur, 0 to 1."
+    },
+    "background.visualiser.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show an audio visualizer",
+      "description": "Bars on the wallpaper that move with the sound that is playing.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "background.enabled", "equals": true },
+      "x-keywords": ["music", "bars", "cava"],
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.visualiser.autoHide": {
+      "type": "boolean",
+      "default": true,
+      "title": "Hide behind windows",
+      "description": "Hide the visualizer while the workspace has a window that is not floating.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.visualiser.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. See Visualiser.qml."
+    },
+    "background.visualiser.blur": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur behind the bars",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.visualiser.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp."
+    },
+    "background.visualiser.rounding": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "x-step": 0.1,
+      "default": 1,
+      "title": "Bar rounding",
+      "description": "Rounding of the bars, as a multiple of the theme's rounding. 0 gives square bars.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.visualiser.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. Multiplies Tokens.rounding.medium. Limits chosen by hand."
+    },
+    "background.visualiser.spacing": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "x-step": 0.1,
+      "default": 1,
+      "title": "Bar spacing",
+      "description": "Space between the bars, as a multiple of the theme's spacing.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.visualiser.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. Multiplies Tokens.spacing.extraSmall. Limits chosen by hand."
+    },
+    "background.visualiser.centerGap": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.9,
+      "x-step": 0.05,
+      "default": 0.2,
+      "title": "Gap in the middle",
+      "description": "Width of the empty space in the middle of the visualizer, as a share of its width.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "x-when": {
+        "all": [
+          { "option": "background.enabled", "equals": true },
+          { "option": "background.visualiser.enabled", "equals": true }
+        ]
+      },
+      "$comment": "backgroundconfig.hpp. Limits chosen by hand."
+    },
+    "dashboard.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the dashboard",
+      "description": "Turn off to never open the dashboard.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Open on hover",
+      "description": "Open the dashboard when the mouse reaches the top edge of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.dragThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 50,
+      "title": "Drag distance to open",
+      "description": "How far the mouse must be dragged down from the top edge to open the dashboard.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp. Limits from the Nexus slider."
+    },
+    "dashboard.showDashboard": {
+      "type": "boolean",
+      "default": true,
+      "title": "Overview tab",
+      "description": "The tab with the clock, the calendar and short summaries of the media, the weather and system use.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp. The first tab in Content.qml."
+    },
+    "dashboard.showClockSeconds": {
+      "type": "boolean",
+      "default": false,
+      "title": "Seconds on the clock",
+      "description": "Show seconds on the clock of the overview tab.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showDashboard", "equals": true }
+        ]
+      },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.showMedia": {
+      "type": "boolean",
+      "default": true,
+      "title": "Media tab",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.showPerformance": {
+      "type": "boolean",
+      "default": true,
+      "title": "System stats tab",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.showWeather": {
+      "type": "boolean",
+      "default": true,
+      "title": "Weather tab",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "dashboard.enabled", "equals": true },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showCpu": {
+      "type": "boolean",
+      "default": true,
+      "title": "Processor",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "x-keywords": ["cpu"],
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showGpu": {
+      "type": "boolean",
+      "default": true,
+      "title": "Graphics card",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "x-keywords": ["gpu"],
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showMemory": {
+      "type": "boolean",
+      "default": true,
+      "title": "Memory",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "x-keywords": ["ram"],
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showStorage": {
+      "type": "boolean",
+      "default": true,
+      "title": "Storage",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "x-keywords": ["disk"],
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showNetwork": {
+      "type": "boolean",
+      "default": true,
+      "title": "Network",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.performance.showBattery": {
+      "type": "boolean",
+      "default": true,
+      "title": "Battery",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "dashboard.enabled", "equals": true },
+          { "option": "dashboard.showPerformance", "equals": true }
+        ]
+      },
+      "$comment": "dashboardconfig.hpp."
+    },
+    "dashboard.mediaUpdateInterval": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 2000,
+      "x-step": 50,
+      "x-unit": "ms",
+      "default": 500,
+      "title": "Media position refresh",
+      "description": "How often the position of the playing track is updated.",
+      "x-advanced": true,
+      "$comment": "dashboardconfig.hpp. Global only. Limits from the Nexus slider."
+    },
+    "dashboard.resourceUpdateInterval": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 10000,
+      "x-step": 500,
+      "x-unit": "ms",
+      "default": 1000,
+      "title": "System stats refresh",
+      "description": "How often the processor, memory and graphics card use is updated.",
+      "x-advanced": true,
+      "$comment": "dashboardconfig.hpp. Global only. Limits from the Nexus slider, which shows seconds (0.5 to 10 in steps of 0.5)."
+    },
     "notifs.fullscreen": {
       "type": "string",
       "enum": ["On", "Off"],
@@ -1673,6 +2289,144 @@
       },
       "nexus.networkRescanInterval": {
         "global": { "location": "main", "path": ["nexus", "networkRescanInterval"] }
+      },
+      "background.enabled": {
+        "global": { "location": "main", "path": ["background", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "enabled"] }
+      },
+      "background.wallpaperEnabled": {
+        "global": { "location": "main", "path": ["background", "wallpaperEnabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "wallpaperEnabled"] }
+      },
+      "background.wallpaperTransition": {
+        "global": { "location": "main", "path": ["background", "wallpaperTransition"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "wallpaperTransition"] }
+      },
+      "background.desktopClock.enabled": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "enabled"] }
+      },
+      "background.desktopClock.position": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "position"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "position"] }
+      },
+      "background.desktopClock.scale": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "scale"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "scale"] }
+      },
+      "background.desktopClock.invertColors": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "invertColors"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "invertColors"] }
+      },
+      "background.desktopClock.background.enabled": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "background", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "background", "enabled"] }
+      },
+      "background.desktopClock.background.opacity": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "background", "opacity"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "background", "opacity"] }
+      },
+      "background.desktopClock.background.blur": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "background", "blur"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "background", "blur"] }
+      },
+      "background.desktopClock.shadow.enabled": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "shadow", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "shadow", "enabled"] }
+      },
+      "background.desktopClock.shadow.opacity": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "shadow", "opacity"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "shadow", "opacity"] }
+      },
+      "background.desktopClock.shadow.blur": {
+        "global": { "location": "main", "path": ["background", "desktopClock", "shadow", "blur"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "desktopClock", "shadow", "blur"] }
+      },
+      "background.visualiser.enabled": {
+        "global": { "location": "main", "path": ["background", "visualiser", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "enabled"] }
+      },
+      "background.visualiser.autoHide": {
+        "global": { "location": "main", "path": ["background", "visualiser", "autoHide"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "autoHide"] }
+      },
+      "background.visualiser.blur": {
+        "global": { "location": "main", "path": ["background", "visualiser", "blur"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "blur"] }
+      },
+      "background.visualiser.rounding": {
+        "global": { "location": "main", "path": ["background", "visualiser", "rounding"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "rounding"] }
+      },
+      "background.visualiser.spacing": {
+        "global": { "location": "main", "path": ["background", "visualiser", "spacing"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "spacing"] }
+      },
+      "background.visualiser.centerGap": {
+        "global": { "location": "main", "path": ["background", "visualiser", "centerGap"] },
+        "monitor": { "location": "main_monitor", "path": ["background", "visualiser", "centerGap"] }
+      },
+      "dashboard.enabled": {
+        "global": { "location": "main", "path": ["dashboard", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "enabled"] }
+      },
+      "dashboard.showOnHover": {
+        "global": { "location": "main", "path": ["dashboard", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showOnHover"] }
+      },
+      "dashboard.dragThreshold": {
+        "global": { "location": "main", "path": ["dashboard", "dragThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "dragThreshold"] }
+      },
+      "dashboard.showDashboard": {
+        "global": { "location": "main", "path": ["dashboard", "showDashboard"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showDashboard"] }
+      },
+      "dashboard.showClockSeconds": {
+        "global": { "location": "main", "path": ["dashboard", "showClockSeconds"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showClockSeconds"] }
+      },
+      "dashboard.showMedia": {
+        "global": { "location": "main", "path": ["dashboard", "showMedia"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showMedia"] }
+      },
+      "dashboard.showPerformance": {
+        "global": { "location": "main", "path": ["dashboard", "showPerformance"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showPerformance"] }
+      },
+      "dashboard.showWeather": {
+        "global": { "location": "main", "path": ["dashboard", "showWeather"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "showWeather"] }
+      },
+      "dashboard.performance.showCpu": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showCpu"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showCpu"] }
+      },
+      "dashboard.performance.showGpu": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showGpu"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showGpu"] }
+      },
+      "dashboard.performance.showMemory": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showMemory"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showMemory"] }
+      },
+      "dashboard.performance.showStorage": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showStorage"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showStorage"] }
+      },
+      "dashboard.performance.showNetwork": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showNetwork"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showNetwork"] }
+      },
+      "dashboard.performance.showBattery": {
+        "global": { "location": "main", "path": ["dashboard", "performance", "showBattery"] },
+        "monitor": { "location": "main_monitor", "path": ["dashboard", "performance", "showBattery"] }
+      },
+      "dashboard.mediaUpdateInterval": {
+        "global": { "location": "main", "path": ["dashboard", "mediaUpdateInterval"] }
+      },
+      "dashboard.resourceUpdateInterval": {
+        "global": { "location": "main", "path": ["dashboard", "resourceUpdateInterval"] }
       }
     }
   }
