@@ -42,6 +42,22 @@ Result resultFor(std::string_view reported)
     return result;
 }
 
+// The distributor from the lines after the version: the git revision, then the distributor.
+// Empty when that line is missing, unfinished or not plain text.
+std::string distributorFrom(std::string_view lines)
+{
+    const auto revisionEnd = lines.find('\n');
+    if (revisionEnd == std::string_view::npos) {
+        return {};
+    }
+    lines.remove_prefix(revisionEnd + 1);
+    const auto end = lines.find('\n');
+    if (end == std::string_view::npos || !isReportable(lines.substr(0, end))) {
+        return {};
+    }
+    return std::string(lines.substr(0, end));
+}
+
 Result notDetected()
 {
     return Result{};
@@ -102,7 +118,9 @@ Result parseCaelestiaVersion(std::string_view output)
     if (secondEnd == std::string_view::npos) {
         return notDetected();
     }
-    return resultFor(rest.substr(0, secondEnd));
+    Result result = resultFor(rest.substr(0, secondEnd));
+    result.distributor = distributorFrom(rest.substr(secondEnd + 1));
+    return result;
 }
 
 Detector::Detector(Kind kind, QString program, QObject *parent)

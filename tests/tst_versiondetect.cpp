@@ -156,6 +156,7 @@ class TestVersionDetect : public QObject
         QCOMPARE(result->version->major, 2U);
         QCOMPARE(result->version->minor, 6U);
         QCOMPARE(QByteArray::fromStdString(result->reported), QByteArray("2.6.0"));
+        QCOMPARE(QByteArray::fromStdString(result->distributor), QByteArray("Unset"));
         QCOMPARE(calls(QStringLiteral("fake_caelestia_version")), QByteArray("-t\n"));
     }
 

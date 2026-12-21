@@ -56,6 +56,10 @@ struct Result
     // ASCII, at most kMaxReportedLength bytes. May be set even when no version could be made
     // from it; empty when the program gave nothing usable.
     std::string reported;
+    // Who built the program, as it says itself, for bug reports: `AUR (package:
+    // caelestia-shell-git)` tells a -git build from the release with the same version. Same
+    // limits as `reported`. Never used for matching. Empty when the target does not say.
+    std::string distributor;
 };
 
 // Turns the version text a target reports into MAJOR.MINOR.PATCH (schema contract §11.1):
@@ -70,7 +74,7 @@ struct Result
 
 // Reads the output of Caelestia's version helper with `-t`: four lines, the project name
 // (`caelestia-shell`), the version, the git revision and the distributor. Only the first two
-// are used.
+// decide the version; the distributor is kept for bug reports when it is there.
 [[nodiscard]] Result parseCaelestiaVersion(std::string_view output);
 
 // Which program a Detector runs, and so which arguments and which parser it uses.

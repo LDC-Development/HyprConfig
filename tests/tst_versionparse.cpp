@@ -80,6 +80,7 @@ class TestVersionParse : public QObject
     void versionFromReported();
     void hyprctlVersion();
     void caelestiaVersion();
+    void caelestiaDistributor();
     void chooseReasonsComeFirst();
     void chooseByRange();
     void newerThanEveryRangeIsUntested();
@@ -212,6 +213,41 @@ void TestVersionParse::hyprctlVersion()
                 .reported = "",
             },
         });
+}
+
+void TestVersionParse::caelestiaDistributor()
+{
+    struct Case
+    {
+        const char *name;
+        std::string_view afterVersion;
+        std::string_view expected;
+    };
+    const std::string tooLong = "rev\n" + std::string(129, 'a') + "\n";
+    const std::vector<Case> cases = {
+        {
+            .name = "git build",
+            .afterVersion = "rev\nAUR (package: caelestia-shell-git)\n",
+            .expected = "AUR (package: caelestia-shell-git)",
+        },
+        {.name = "unset", .afterVersion = "\nUnset\n", .expected = "Unset"},
+        {.name = "more lines", .afterVersion = "rev\nUnset\nmore\n", .expected = "Unset"},
+        {.name = "no lines", .afterVersion = "", .expected = ""},
+        {.name = "revision only", .afterVersion = "rev\n", .expected = ""},
+        {.name = "empty line", .afterVersion = "rev\n\n", .expected = ""},
+        {.name = "cut short", .afterVersion = "rev\nAUR (pack", .expected = ""},
+        {.name = "escape sequence", .afterVersion = "rev\n\x1b[2JAUR\n", .expected = ""},
+        {.name = "not ASCII", .afterVersion = "rev\nAUR \xc3\xa9\n", .expected = ""},
+        {.name = "too long", .afterVersion = tooLong, .expected = ""},
+    };
+    for (const Case &c : cases) {
+        const std::string output = "caelestia-shell\n2.6.0\n" + std::string(c.afterVersion);
+        const Result result = parseCaelestiaVersion(output);
+        // Whatever these lines say, the version is still found.
+        QVERIFY2(result.failure == Failure::None, c.name);
+        QVERIFY2(result.version == v(2, 6, 0), c.name);
+        QVERIFY2(show(result.distributor) == show(c.expected), c.name);
+    }
 }
 
 void TestVersionParse::caelestiaVersion()
