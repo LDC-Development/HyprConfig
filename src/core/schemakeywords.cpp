@@ -1,0 +1,82 @@
+#include "core/schemakeywords.h"
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+namespace hyprconfig::core::schema::detail {
+
+SchemaError error(SchemaErrorCode code, std::size_t member, std::optional<IssueCode> valueIssue)
+{
+    SchemaError failure;
+    failure.code = code;
+    failure.member = member;
+    failure.valueIssue = valueIssue;
+    return failure;
+}
+
+bool isNumber(const json::Value &value)
+{
+    return value.kind() == json::Kind::Integer || value.kind() == json::Kind::Number;
+}
+
+std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword, bool &out)
+{
+    if (const json::Value *value = members.value(keyword)) {
+        if (value->kind() != json::Kind::Boolean) {
+            return error(SchemaErrorCode::WrongKeywordType, members.index(keyword));
+        }
+        out = value->boolean();
+    }
+    return std::nullopt;
+}
+
+std::optional<SchemaError> readString(const Members &members, Keyword keyword, std::string &out)
+{
+    if (const json::Value *value = members.value(keyword)) {
+        if (value->kind() != json::Kind::String) {
+            return error(SchemaErrorCode::WrongKeywordType, members.index(keyword));
+        }
+        out = std::string(value->string());
+    }
+    return std::nullopt;
+}
+
+std::optional<SchemaError> readCount(const Members &members, Keyword keyword,
+                                     std::optional<std::size_t> &out)
+{
+    if (const json::Value *value = members.value(keyword)) {
+        if (!isNumber(*value)) {
+            return error(SchemaErrorCode::WrongKeywordType, members.index(keyword));
+        }
+        const std::optional<std::int64_t> whole = value->integer();
+        if (!value->isWholeNumber() || !whole || *whole < 0) {
+            return error(SchemaErrorCode::BadKeywordValue, members.index(keyword));
+        }
+        // Saturates where std::size_t is narrower than std::int64_t; any count that large is
+        // over every limit anyway.
+        out = std::cmp_greater(*whole, std::numeric_limits<std::size_t>::max())
+                  ? std::numeric_limits<std::size_t>::max()
+                  : static_cast<std::size_t>(*whole);
+    }
+    return std::nullopt;
+}
+
+std::optional<SchemaError> findKeywords(const json::Value &node, NodeContext context,
+                                        Members &members)
+{
+    const auto all = node.members();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const std::string_view key = all[i].key;
+        if (const std::optional<Keyword> keyword =
+                lookUp<decltype(kKeywords), Keyword>(kKeywords, key)) {
+            members.set(*keyword, i);
+        } else if (!context.optionRoot ||
+                   std::ranges::find(kRootOnlyKeywords, key) == kRootOnlyKeywords.end()) {
+            return error(SchemaErrorCode::UnknownKeyword, i);
+        }
+    }
+    return std::nullopt;
+}
+
+} // namespace hyprconfig::core::schema::detail

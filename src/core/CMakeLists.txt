@@ -11,8 +11,12 @@ qt_add_library(hyprconfig_core STATIC
     scalarschema.h
     schemachoice.cpp
     schemachoice.h
+    schemakeywords.cpp
+    schemakeywords.h
     schemasyntax.cpp
     schemasyntax.h
+    valueschema.cpp
+    valueschema.h
     versiondetect.cpp
     versiondetect.h
 )
