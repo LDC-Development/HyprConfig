@@ -121,6 +121,17 @@ enum class SchemaErrorCode : std::uint8_t
                          // of §10 (core/schematext.h)
     NotSupportedYet,     // `$ref`, or `type` array or object, given to parseScalarSchema()
                          // instead of parseValueSchema()
+
+    // Only from parseCatalog() (core/schemacatalog.h).
+    UnsupportedFormat,  // `hyprconfigSchema` is not the format version this core reads
+    UnknownOption,      // a section, a condition or a replacement names no option of the file
+    Repeated,           // a repeated page or section id, scope or `in` value, or an option that is
+                        // already in a section
+    NotInASection,      // an option that no section lists
+    BadConditionOption, // a condition on an option that does not hold a single value of a known
+                        // type, or whose default the target works out
+    BadConditionValue,  // a condition with a value of another type, or not in the option's `enum`
+    ConditionCycle,     // conditions that depend on each other
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

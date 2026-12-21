@@ -19,6 +19,7 @@ using detail::findKeywords;
 using detail::inChild;
 using detail::Keyword;
 using detail::kKeywordCount;
+using detail::memberIndex;
 using detail::Members;
 using detail::readBoolean;
 using detail::readCount;
@@ -38,17 +39,6 @@ struct Refs
 };
 
 constexpr std::string_view kRefPrefix = "#/$defs/";
-
-std::size_t memberIndex(const json::Value &node, std::string_view key)
-{
-    const auto all = node.members();
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        if (all[i].key == key) {
-            return i;
-        }
-    }
-    return kNoMember;
-}
 
 // The `type` of a list, group or map node; nothing for any other node.
 std::optional<std::string_view> compositeType(const json::Value &node)
