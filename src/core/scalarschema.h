@@ -132,6 +132,15 @@ enum class SchemaErrorCode : std::uint8_t
                         // type, or whose default the target works out
     BadConditionValue,  // a condition with a value of another type, or not in the option's `enum`
     ConditionCycle,     // conditions that depend on each other
+
+    // Only from parseBindings() (core/schemabindings.h).
+    MissingBinding,     // an option without a binding
+    WrongScopes,        // a binding whose entries are not exactly the option's scopes
+    UnknownLocation,    // a location the target's module does not define
+    WrongLocationScope, // a location of the other scope
+    NotALuaName,        // a path segment, or a field name inside the option's value, that cannot be
+                        // a bare key in a `lua` location
+    OverlappingPaths,   // a path that meets another one with the same path root (§9.2)
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

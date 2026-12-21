@@ -16,44 +16,13 @@ namespace hyprconfig::core::schema {
 
 namespace {
 
+using detail::checkObject;
 using detail::error;
+using detail::FieldRule;
 using detail::inChild;
 using detail::memberIndex;
 
 using Failure = std::optional<SchemaError>;
-
-// A field of a closed object.
-struct FieldRule
-{
-    std::string_view name;
-    std::optional<json::Kind> kind = std::nullopt; // nothing: the reader of the field checks it
-    bool required = false;
-};
-
-// Whether `node` is an object with only the listed fields, each of its kind, and all the required
-// ones.
-Failure checkObject(const json::Value &node, std::span<const FieldRule> rules)
-{
-    if (node.kind() != json::Kind::Object) {
-        return error(SchemaErrorCode::NotAnObject);
-    }
-    const auto all = node.members();
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        const auto rule = std::ranges::find(rules, std::string_view(all[i].key), &FieldRule::name);
-        if (rule == rules.end()) {
-            return error(SchemaErrorCode::UnknownKeyword, i);
-        }
-        if (rule->kind && all[i].value.kind() != *rule->kind) {
-            return error(SchemaErrorCode::WrongKeywordType, i);
-        }
-    }
-    for (const FieldRule &rule : rules) {
-        if (rule.required && node.find(rule.name) == nullptr) {
-            return error(SchemaErrorCode::MissingKeyword);
-        }
-    }
-    return std::nullopt;
-}
 
 // The readers below take an object whose fields checkObject() has checked, or the root of an
 // option, and read one field into `out`. They leave `out` as it is when the field is absent.

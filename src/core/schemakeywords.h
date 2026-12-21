@@ -8,14 +8,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
-// Internal to the schema readers (scalarschema.cpp, valueschema.cpp and schemacatalog.cpp): the
-// closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5, §5.7, §5.8) and small
-// helpers that read a keyword's value. Not part of the core's interface. The node readers share
-// this one list, so a keyword is known to all node kinds or to none.
+// Internal to the schema readers (scalarschema.cpp, valueschema.cpp, schemacatalog.cpp and
+// schemabindings.cpp): the closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5,
+// §5.7, §5.8) and small helpers that read a keyword's value or check the fields of an object. Not
+// part of the core's interface. The node readers share this one list, so a keyword is known to all
+// node kinds or to none.
 namespace hyprconfig::core::schema::detail {
 
 // Every keyword a value schema node may have, of any kind, so that a keyword on the wrong kind is
@@ -163,6 +165,19 @@ class Members
 [[nodiscard]] std::size_t memberIndex(const json::Value &node, std::string_view key);
 
 [[nodiscard]] bool isNumber(const json::Value &value);
+
+// A field of a closed object that is not a value schema node.
+struct FieldRule
+{
+    std::string_view name;
+    std::optional<json::Kind> kind = std::nullopt; // nothing: the reader of the field checks it
+    bool required = false;
+};
+
+// Whether `node` is an object with only the listed fields, each of its kind, and all the required
+// ones.
+[[nodiscard]] std::optional<SchemaError> checkObject(const json::Value &node,
+                                                     std::span<const FieldRule> rules);
 
 // Read a keyword's value into `out` when the node has the keyword; `out` is left as it is when it
 // does not. A value of the wrong JSON type is WrongKeywordType.

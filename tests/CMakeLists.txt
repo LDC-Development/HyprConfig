@@ -96,6 +96,16 @@ hyprconfig_set_compile_options(tst_schemacatalog)
 
 add_test(NAME schemacatalog COMMAND tst_schemacatalog)
 
+qt_add_executable(tst_schemabindings tst_schemabindings.cpp)
+target_link_libraries(tst_schemabindings PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemabindings PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemabindings)
+
+add_test(NAME schemabindings COMMAND tst_schemabindings)
+
 qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
 target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
 # The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md).
