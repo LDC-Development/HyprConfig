@@ -1283,6 +1283,9 @@ class DocumentChecker:
     def _renamed_values(self, migration: dict[str, Any], where: str) -> Iterator[Problem]:
         values = migration["values"]
         place = step(where, "values")
+        for name, value in values.items():
+            if string_issue(value, {}, None):
+                yield Problem(step(place, name), "is not a valid string value")
         if values.keys() & set(values.values()):
             yield Problem(place, "uses a value both as an old and as a new one")
         for name in self.options:

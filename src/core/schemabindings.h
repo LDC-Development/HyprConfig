@@ -21,8 +21,8 @@
 // defines in C++, and gives the keys that lead to the option inside one. Those keys end up in the
 // user's files, in a `lua` location as bare Lua keys, so this is a security boundary (§13, rule 5).
 //
-// This is one step of the loader, not a way to load a file. Not here yet: `migrations`, of which
-// only the JSON type is checked.
+// This is one step of the loader, not a way to load a file. Not here: `migrations`, of which only
+// the JSON type is checked (core/schemamigrations.h).
 namespace hyprconfig::core::schema {
 
 // The segment of a path that stands for the name of a monitor (§9.2).

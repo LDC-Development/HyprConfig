@@ -1,9 +1,8 @@
 #include "core/schemabindings.h"
 
-#include "core/scalarcheck.h"
 #include "core/schemakeywords.h"
+#include "core/schemastorage.h"
 #include "core/schemasyntax.h"
-#include "core/valueschema.h"
 
 #include <algorithm>
 #include <array>
@@ -15,115 +14,16 @@ namespace hyprconfig::core::schema {
 namespace {
 
 using detail::checkObject;
+using detail::Contents;
+using detail::ContentsReader;
 using detail::error;
 using detail::FieldRule;
 using detail::inChild;
 using detail::memberIndex;
+using detail::PathTree;
+using detail::readPlace;
 
 using Failure = std::optional<SchemaError>;
-
-// The paths bound so far with one path root, to find overlaps without comparing every pair.
-class PathTree
-{
-  public:
-    // Adds a path, unless it overlaps one that is there (§9.2). Says whether it was added.
-    bool add(const std::vector<std::string> &path)
-    {
-        std::size_t at = 0;
-        for (const std::string &segment : path) {
-            const bool monitor = segment == kMonitorPlaceholder;
-            // A path ends here, above this one; or this table holds monitors and this path has a
-            // name in it, or the other way around.
-            Node &node = m_nodes[at];
-            if (node.isEnd || (monitor ? node.hasNames : node.hasMonitors)) {
-                return false;
-            }
-            (monitor ? node.hasMonitors : node.hasNames) = true;
-            const auto [child, isNew] = m_children.try_emplace({at, segment}, m_nodes.size());
-            if (isNew) {
-                m_nodes.emplace_back();
-            }
-            at = child->second;
-        }
-        // The same path, or one that starts with it.
-        Node &last = m_nodes[at];
-        if (last.isEnd || last.hasNames || last.hasMonitors) {
-            return false;
-        }
-        last.isEnd = true;
-        return true;
-    }
-
-  private:
-    struct Node
-    {
-        bool isEnd = false; // a path ends here
-        bool hasNames = false;
-        bool hasMonitors = false; // has the child kMonitorPlaceholder
-    };
-
-    // Nodes by index and not by pointer, so a path of any length needs no recursion to free.
-    std::vector<Node> m_nodes{Node{}};
-    std::map<std::pair<std::size_t, std::string>, std::size_t> m_children;
-};
-
-// What the rules on bindings ask about an option's value, at any depth.
-struct Contents
-{
-    bool onlyLuaNames = true; // every field's name can be a bare Lua key
-    bool hasColor = false;
-    bool hasAlpha = false; // a color that may have alpha
-
-    void add(const Contents &other)
-    {
-        onlyLuaNames = onlyLuaNames && other.onlyLuaNames;
-        hasColor = hasColor || other.hasColor;
-        hasAlpha = hasAlpha || other.hasAlpha;
-    }
-};
-
-class ContentsReader
-{
-  public:
-    // NOLINTNEXTLINE(misc-no-recursion): at most kMaxNesting deep, plus one `$ref`.
-    Contents read(const ValueSchema &node)
-    {
-        Contents contents;
-        switch (node.kind) {
-        case ValueSchema::Kind::Scalar:
-            contents.hasColor = node.scalar.string.format == Format::Color;
-            contents.hasAlpha = contents.hasColor && node.scalar.string.alpha;
-            break;
-        case ValueSchema::Kind::List:
-            return read(*node.items);
-        case ValueSchema::Kind::Map: // its keys are always written as strings (§13, rule 5)
-            return read(*node.entries);
-        case ValueSchema::Kind::Group:
-            for (const Field &field : node.fields) {
-                contents.onlyLuaNames = contents.onlyLuaNames && isLuaPathSegment(field.name);
-                contents.add(read(*field.schema));
-            }
-            break;
-        case ValueSchema::Kind::Ref:
-            return readDefinition(*node.definition);
-        }
-        return contents;
-    }
-
-  private:
-    // Reads each definition once: every option of a file may point to the same large one.
-    // NOLINTNEXTLINE(misc-no-recursion): a definition never holds a `$ref`.
-    const Contents &readDefinition(const ValueSchema &definition)
-    {
-        auto found = m_definitions.find(&definition);
-        if (found == m_definitions.end()) {
-            found = m_definitions.emplace(&definition, read(definition)).first;
-        }
-        return found->second;
-    }
-
-    std::map<const ValueSchema *, Contents> m_definitions;
-};
 
 // Reads the bindings one by one, and remembers their paths.
 class BindingReader
@@ -148,12 +48,12 @@ class BindingReader
         }
         const Contents contents = m_contents.read(option.value);
         if (option.global) {
-            if (auto failure = readPlace(node, Scope::Global, contents, binding.global)) {
+            if (auto failure = readEntry(node, Scope::Global, contents, binding.global)) {
                 return failure;
             }
         }
         if (option.monitor) {
-            if (auto failure = readPlace(node, Scope::Monitor, contents, binding.monitor)) {
+            if (auto failure = readEntry(node, Scope::Monitor, contents, binding.monitor)) {
                 return failure;
             }
         }
@@ -162,22 +62,15 @@ class BindingReader
 
   private:
     // Reads the binding's entry for `scope`, which is there.
-    Failure readPlace(const json::Value &binding, Scope scope, const Contents &contents,
+    Failure readEntry(const json::Value &binding, Scope scope, const Contents &contents,
                       std::optional<Place> &out)
     {
-        static constexpr auto fields = std::to_array<FieldRule>({
-            {.name = "location", .kind = json::Kind::String, .required = true},
-            {.name = "path", .kind = json::Kind::Array, .required = true},
-        });
         const std::size_t at = memberIndex(binding, scope == Scope::Global ? "global" : "monitor");
         const json::Value &node = binding.members()[at].value;
         Place place;
-        auto failure = checkObject(node, fields);
+        auto failure = readPlace(node, m_locations, place);
         if (!failure) {
-            failure = readPath(node, scope, place);
-        }
-        if (!failure) {
-            failure = readLocation(node, scope, contents, place);
+            failure = bind(node, scope, contents, place);
         }
         if (failure) {
             return inChild(std::move(*failure), at);
@@ -186,60 +79,25 @@ class BindingReader
         return std::nullopt;
     }
 
-    static Failure readPath(const json::Value &node, Scope scope, Place &place)
+    // Checks a place read from `node` against its scope and the option's value, and remembers its
+    // path.
+    Failure bind(const json::Value &node, Scope scope, const Contents &contents, const Place &place)
     {
-        const std::size_t at = memberIndex(node, "path");
-        const auto items = node.members()[at].value.items();
-        if (items.empty()) {
-            return error(SchemaErrorCode::BadKeywordValue, at);
+        const Location &location = m_locations.all()[place.location];
+        if (scope != Scope::Monitor && place.monitorAt) {
+            return error(SchemaErrorCode::BadKeywordValue, memberIndex(node, "path"));
         }
-        place.path.reserve(items.size());
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            if (items[i].kind() != json::Kind::String) {
-                return inChild(error(SchemaErrorCode::WrongKeywordType, i), at);
-            }
-            const std::string_view segment = items[i].string();
-            if (segment == kMonitorPlaceholder) {
-                if (scope != Scope::Monitor || place.monitorAt) {
-                    return error(SchemaErrorCode::BadKeywordValue, at);
-                }
-                place.monitorAt = i;
-            } else if (!isPathSegment(segment)) {
-                return inChild(error(SchemaErrorCode::BadKeywordValue, i), at);
-            }
-            place.path.emplace_back(segment);
-        }
-        return std::nullopt;
-    }
-
-    // Reads the location and checks the path, already read, against it.
-    Failure readLocation(const json::Value &node, Scope scope, const Contents &contents,
-                         Place &place)
-    {
-        const std::size_t locationAt = memberIndex(node, "location");
-        const std::size_t pathAt = memberIndex(node, "path");
-        const auto index = m_locations.find(node.members()[locationAt].value.string());
-        if (!index) {
-            return error(SchemaErrorCode::UnknownLocation, locationAt);
-        }
-        const Location &location = m_locations.all()[*index];
         if (location.scope != scope) {
-            return error(SchemaErrorCode::WrongLocationScope, locationAt);
+            return error(SchemaErrorCode::WrongLocationScope, memberIndex(node, "location"));
         }
-        if (location.format == FileFormat::Lua) {
-            for (std::size_t i = 0; i < place.path.size(); ++i) {
-                if (i != place.monitorAt && !isLuaPathSegment(place.path[i])) {
-                    return error(SchemaErrorCode::NotALuaName, pathAt);
-                }
-            }
-            if (!contents.onlyLuaNames) {
-                return error(SchemaErrorCode::NotALuaName);
-            }
+        if (location.format == FileFormat::Lua && !contents.onlyLuaNames) {
+            return error(SchemaErrorCode::NotALuaName);
         }
-        if (!m_paths[location.pathRoot].add(place.path)) {
-            return error(SchemaErrorCode::OverlappingPaths, pathAt);
+        PathTree &paths = m_paths[location.pathRoot];
+        if (paths.overlaps(place.path)) {
+            return error(SchemaErrorCode::OverlappingPaths, memberIndex(node, "path"));
         }
-        place.location = *index;
+        paths.add(place.path);
         return std::nullopt;
     }
 

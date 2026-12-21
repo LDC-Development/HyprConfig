@@ -2,6 +2,7 @@
 #include "core/json.h"
 #include "core/schemabindings.h"
 #include "core/schemacatalog.h"
+#include "core/schemamigrations.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
 
@@ -288,18 +289,21 @@ std::optional<schema::SchemaError> documentError(const json::Value &document,
     if (const auto *failure = std::get_if<schema::SchemaError>(&catalog)) {
         return *failure;
     }
-    const auto bindings =
-        schema::parseBindings(document, std::get<schema::Catalog>(catalog), locations);
-    const auto *failure = std::get_if<schema::SchemaError>(&bindings);
+    const auto &options = std::get<schema::Catalog>(catalog);
+    const auto bindings = schema::parseBindings(document, options, locations);
+    if (const auto *failure = std::get_if<schema::SchemaError>(&bindings)) {
+        return *failure;
+    }
+    const auto migrations = schema::parseMigrations(
+        document, options, std::get<std::vector<schema::Binding>>(bindings), locations);
+    const auto *failure = std::get_if<schema::SchemaError>(&migrations);
     return failure != nullptr ? std::optional(*failure) : std::nullopt;
 }
 
-// The rules of documents.json that the core does not have yet: those about each migration, and the
-// name of the folder.
+// The rule of documents.json that the core does not have yet: the name of the folder.
 bool isLeftToTheLoader(const json::Value &testCase)
 {
-    return textOf(testCase, "where").starts_with("/storage/migrations/") ||
-           textOf(testCase, "name") == "a target that is not the folder";
+    return textOf(testCase, "name") == "a target that is not the folder";
 }
 
 class TestSchemaConformance : public QObject

@@ -21,8 +21,8 @@
 // the whole file invalid.
 //
 // This is one step of the loader, not a way to load a file. Not here: `storage`, of which only the
-// presence is checked (its bindings are in core/schemabindings.h). Not here yet: its migrations,
-// and the rules about the file itself, such as the target being the name of its folder (loader).
+// presence is checked (core/schemabindings.h and core/schemamigrations.h). Not here yet: the rules
+// about the file itself, such as the target being the name of its folder (loader).
 namespace hyprconfig::core::schema {
 
 // §2: the format version this core reads.
