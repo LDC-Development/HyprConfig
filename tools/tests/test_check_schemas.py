@@ -98,6 +98,14 @@ class ConformanceTest(unittest.TestCase):
                     problems += nodes.check(case["node"], "")
                 self.assertEqual(not problems, case["valid"], problems)
 
+    def test_values(self):
+        for case in read(CONFORMANCE / "values.json")["cases"]:
+            with self.subTest(case["name"]):
+                values = check.Values(case.get("defs", {}))
+                found = list(values.issues(case["node"], case["value"]))
+                expected = [(tuple(i["path"]), i["code"]) for i in case["issues"]]
+                self.assertEqual(found, expected)
+
     def test_documents(self):
         checker = new_checker()
         cases = read(CONFORMANCE / "documents.json")

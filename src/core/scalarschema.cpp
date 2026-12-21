@@ -602,6 +602,11 @@ std::optional<IssueCode> checkAs(AnyTypeName as, const ScalarSchema &schema,
 
 } // namespace
 
+bool listsArrayOfString(const ScalarSchema &schema)
+{
+    return lists(schema.anyTypes, AnyTypeName::ArrayOfString);
+}
+
 std::variant<ScalarSchema, SchemaError> parseScalarSchema(const json::Value &node,
                                                           NodeContext context)
 {

@@ -90,6 +90,10 @@ struct ValueSchema
     std::vector<std::size_t> fieldsByName;
     std::size_t requiredFields = 0; // how many fields are required
 
+    // The field of a group called `name`, or null. Always null for any other kind; for a `$ref`,
+    // ask resolved(node). O(log n).
+    [[nodiscard]] const Field *findField(std::string_view name) const;
+
     // Kind::Map.
     std::unique_ptr<ValueSchema> entries; // `additionalProperties`; never null for a map
     StringRules keys;                     // `propertyNames`; the format is Identifier unless set

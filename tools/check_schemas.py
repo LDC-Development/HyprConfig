@@ -671,11 +671,12 @@ class Values:
         if not isinstance(value, dict):
             yield at, "WrongType"
             return
-        for name in node.get("x-order", node["properties"]):
-            if name in value:
-                yield from self.issues(node["properties"][name], value[name], (*at, name),
+        for name, item in value.items():
+            if name in node["properties"]:
+                yield from self.issues(node["properties"][name], item, (*at, name),
                                        is_default=is_default)
-            elif name in node.get("required", []):
+        for name in node.get("x-order", node["properties"]):
+            if name in node.get("required", []) and name not in value:
                 yield (*at, name), "MissingField"
         if is_default:
             for name in sorted(value.keys() - node["properties"].keys()):

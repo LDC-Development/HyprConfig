@@ -94,6 +94,9 @@ struct ScalarSchema
     std::optional<json::Value> defaultValue; // valid against this node whenever it is set
 };
 
+// Whether `x-anyType` lists `array-of-string`, so a value may be a list of strings.
+[[nodiscard]] bool listsArrayOfString(const ScalarSchema &schema);
+
 // Why a node is invalid. Errors never carry text from the file; `member` says where.
 enum class SchemaErrorCode : std::uint8_t
 {
