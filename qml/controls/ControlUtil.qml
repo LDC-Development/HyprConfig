@@ -1,0 +1,148 @@
+pragma Singleton
+
+import QtQuick
+import HyprConfig.Core
+
+// Helpers shared by the controls. They read only their arguments, like Core's pure helpers
+// (ui-bridge.md §4), so they are safe in bindings. No option is named here.
+QtObject {
+    // The one place that picks a control for a schema node (FieldControl uses it).
+    function controlKind(node: ValueSchema): string {
+        if (!node)
+            return "none"
+        if (node.executes)
+            return "command"
+        const hasEnum = node.enumValues.length > 0
+        switch (node.kind) {
+        case ValueSchema.Boolean:
+            return "switch"
+        case ValueSchema.Integer:
+        case ValueSchema.Number:
+            return hasEnum ? "choice" : "number"
+        case ValueSchema.String:
+            if (hasEnum)
+                return "choice"
+            switch (node.format) {
+            case ValueSchema.Color:
+                return "color"
+            case ValueSchema.Path:
+                return "path"
+            case ValueSchema.FontFamily:
+                return "font"
+            default:
+                return "text"
+            }
+        default:
+            // Lists, groups, maps and values of several types get their editors in #19.
+            return "composite"
+        }
+    }
+
+    function unitLabel(unit: int): string {
+        switch (unit) {
+        case ValueSchema.Px: return qsTr("px")
+        case ValueSchema.Pt: return qsTr("pt")
+        case ValueSchema.Ms: return qsTr("ms")
+        case ValueSchema.S: return qsTr("s")
+        case ValueSchema.Min: return qsTr("min")
+        case ValueSchema.Percent: return qsTr("%")
+        case ValueSchema.Degrees: return qsTr("°")
+        case ValueSchema.Hz: return qsTr("Hz")
+        default: return ""
+        }
+    }
+
+    // Digits after the decimal point that a step needs: 0.05 needs 2.
+    function decimalsFor(step: var): int {
+        if (step === undefined || Math.floor(step) === step)
+            return 0
+        const text = String(step)
+        const exponent = text.indexOf("e-")
+        if (exponent >= 0)
+            return Number(text.substring(exponent + 2))
+        const dot = text.indexOf(".")
+        return dot < 0 ? 0 : text.length - dot - 1
+    }
+
+    // A color as the user types it: #RRGGBB, or #RRGGBBAA when it has an alpha channel.
+    // The bridge always hands colors as #RRGGBBAA (ui-bridge.md §3).
+    function colorText(value: var, alpha: bool): string {
+        if (typeof value !== "string")
+            return ""
+        const up = value.toUpperCase()
+        return alpha ? up : up.substring(0, 7)
+    }
+
+    // What the user typed, in HyprConfig's color form, or the text as it is when it is not a
+    // color, so the core can say why.
+    function normalizeColor(text: string): string {
+        let t = text.trim().toUpperCase()
+        if (t.length > 0 && !t.startsWith("#"))
+            t = "#" + t
+        if (/^#[0-9A-F]{6}$/.test(t))
+            t += "FF" // #RRGGBB is an opaque color
+        return t
+    }
+
+    // A list from the bridge: a JavaScript array, or a list-like sequence. Array.isArray() is
+    // false for the second kind, which a QVariant list can arrive as.
+    function isList(value: var): bool {
+        return value !== null && typeof value === "object" && typeof value.length === "number"
+    }
+
+    function commandText(value: var): string {
+        if (value === undefined || value === null)
+            return ""
+        if (typeof value === "string")
+            return value
+        if (isList(value))
+            return Array.prototype.join.call(value, " ")
+        return String(value)
+    }
+
+    // A local path from a file dialog's URL. The dialog only gives the path to the UI, which
+    // hands it to the core like typed text (CLAUDE.md, QML rules).
+    function localPath(url: url): string {
+        const text = String(url)
+        if (!text.startsWith("file://"))
+            return text
+        return decodeURIComponent(text.substring("file://".length))
+    }
+
+    // A value as plain text, for "Before: …" and notes. Sensitive values are never shown.
+    function formatValue(option: Option, value: var, node: ValueSchema): string {
+        const n = node ? node : option.schema
+        if (value === undefined)
+            return qsTr("not set")
+        if (option.sensitive)
+            return "••••••"
+        switch (controlKind(n)) {
+        case "switch":
+            return value ? qsTr("On") : qsTr("Off")
+        case "number": {
+            const text = Number(value).toLocaleString(Qt.locale(), "f", decimalsFor(n.step))
+            const unit = unitLabel(n.unit)
+            return unit.length > 0 ? text + " " + unit : text
+        }
+        case "choice": {
+            const i = n.enumIndexOf(value)
+            return i >= 0 ? n.enumLabels[i] : String(value)
+        }
+        case "color":
+            return colorText(value, n.alpha)
+        case "command":
+            return commandText(value)
+        case "composite":
+            if (isList(value))
+                return qsTr("%n item(s)", "", value.length)
+            return qsTr("%n field(s)", "", Object.keys(value).length)
+        default:
+            return "“" + String(value) + "”"
+        }
+    }
+
+    // Two values from the bridge are the same (both are plain JavaScript values).
+    function same(a: var, b: var): bool {
+        return JSON.stringify(a) === JSON.stringify(b)
+    }
+}

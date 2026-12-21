@@ -69,3 +69,32 @@ target_compile_definitions(tst_valueschema PRIVATE
 hyprconfig_set_compile_options(tst_valueschema)
 
 add_test(NAME valueschema COMMAND tst_valueschema)
+
+# ---- QML controls (#18), tested against the fake bridge ---------------------------------------
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 QuickTest)
+
+# QML modules land in one folder of the build tree, so the controls find HyprConfig.Core there
+# when they are compiled, and resources use the /qt/qml prefix that the engine searches.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
+qt_policy(SET QTP0001 NEW)
+
+add_subdirectory(fakes/bridge)
+add_subdirectory(${PROJECT_SOURCE_DIR}/qml/controls ${CMAKE_CURRENT_BINARY_DIR}/controls)
+# The controls are compiled against the bridge's types, so those come first.
+add_dependencies(hyprconfig_controls hyprconfig_fakebridge)
+
+qt_add_executable(tst_qmlcontrols qml/tst_qmlcontrols.cpp)
+target_link_libraries(tst_qmlcontrols PRIVATE
+    hyprconfig_fakebridgeplugin hyprconfig_controlsplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+)
+target_compile_definitions(tst_qmlcontrols PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+)
+hyprconfig_set_compile_options(tst_qmlcontrols)
+
+add_test(NAME qmlcontrols COMMAND tst_qmlcontrols)
+# No display in CI: render offscreen, in software. Fusion is the app's own fallback style.
+set_tests_properties(qmlcontrols PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
+)

@@ -46,8 +46,11 @@ only `ctest` tells them where the Lua interpreter is (see "Optional tools").
   only moves files.
 - `tests/data/` holds test data. `tests/data/schemas/` holds schemas for tests, laid out like
   `schemas/` (see `tests/data/schemas/README.md`).
-- `tests/fakes/` will hold fake programs and fake modules (see "hyprctl and the running
-  Hyprland"). It is created with the first fake.
+- `tests/fakes/` holds fake programs and fake modules (see "hyprctl and the running
+  Hyprland"). The first one is `tests/fakes/bridge/`, a stand-in for the bridge (see "QML
+  tests").
+- `tests/qml/` holds the QML tests (see "QML tests"). The core tests stay flat in `tests/`
+  until the move described above.
 
 ### When to split a test file
 
@@ -206,15 +209,35 @@ A test starts an external program with an argument list (`QProcess`), never thro
 
 ## QML tests
 
-The UI controls (#18) will be tested with Qt Quick Test, following
-`docs/contracts/ui-bridge.md` §2.1:
+The UI controls in `qml/controls/` (#18) are tested with Qt Quick Test, following
+`docs/contracts/ui-bridge.md` §2.1: a control receives the `Option` it edits as a required
+property, so any control can be tested with any option.
 
-- A control receives the `Option` it edits as a required property, so any control can be
-  tested with any option.
-- QML tests point the `Core` singleton at a core built on a schema from
-  `tests/data/schemas/` with a fake module, in a temporary `HOME` and with a fake `hyprctl`.
+- **Files.** `tests/qml/tst_*.qml`, one `TestCase` per group of controls, run by one executable,
+  `tst_qmlcontrols` (ctest name `qmlcontrols`), built from `tests/qml/tst_qmlcontrols.cpp`.
+- **The bridge in tests.** The real bridge (`HyprConfig.Core`) is not written yet, so the tests
+  use a stand-in in `tests/fakes/bridge/`, in the same QML module. It builds each option from
+  a schema node with the real core readers (`core/valueschema.h`) and checks every edit with
+  the core's own value checks, so a value is refused the way the core refuses it. It has one
+  global scope and keeps values in memory: no files, saving, monitors or migrations. Its
+  `FakeBridge` singleton is the tests' way in (`makeOption()` from a schema node written in
+  the test, `exampleOption()` from `tests/data/schemas/example_shell/1.0.json`, `setBusy()`);
+  controls never use it. When the real bridge exists, the tests point `Core` at a core built
+  on a test schema with a fake module, in a temporary `HOME` and with a fake `hyprctl`, and
+  the stand-in goes away.
+- **No display.** ctest runs the QML tests with `QT_QPA_PLATFORM=offscreen` and the software
+  renderer, in the Fusion style. To run them by hand:
 
-The details are added here with the first QML test.
+  ```sh
+  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Fusion \
+      ./build/tests/tst_qmlcontrols
+  ```
+
+- **Clicks after a change.** Buttons that just became visible are laid out on the next polish.
+  Before clicking one, wait until it has its place (`tryVerify()` on its position); otherwise
+  the click can land on its neighbour.
+- **Lint.** `cmake --build build --target hyprconfig_controls_qmllint` checks the controls with
+  `qmllint`, against the bridge's types.
 
 ## Manual tests and the test lab
 
