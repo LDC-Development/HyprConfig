@@ -44,6 +44,8 @@ struct SchemaPart
     // The part is read-only, or belongs to a command field (§13, rule 4), because its node or any
     // node above it on the path says so (ui-bridge §7). Decide whether the part can be edited with
     // these, never with the flags of `schema`, which hold only what that one node says.
+    // They say nothing about a command field below the part: that one rules out replacing the part,
+    // and adding, removing or moving items or entries in it (`CommandInside`, ui-bridge §6.6).
     bool readOnly = false;
     bool executes = false;
 
