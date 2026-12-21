@@ -1,0 +1,12 @@
+{
+  "$comment": "The locations each target's module defines (docs/contracts/schema-format.md, section 9.1), for tools/check_schemas.py. The module in src/modules/ and its docs are the source: change this list together with them.",
+  "targets": {
+    "hyprland": {
+      "config": { "format": "lua", "scope": "global", "pathRoot": "config" }
+    },
+    "caelestia": {
+      "main": { "format": "json", "scope": "global", "pathRoot": "main" },
+      "main_monitor": { "format": "json", "scope": "monitor", "pathRoot": "main_monitor" }
+    }
+  }
+}
