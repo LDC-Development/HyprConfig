@@ -266,6 +266,16 @@ class CommandLineTest(unittest.TestCase):
         code, out, _ = self.run_main()
         self.assertEqual(code, 0, out)
 
+    def test_every_supported_hyprland_has_a_schema(self):
+        files = [json.loads(path.read_text("utf-8"))["versions"]
+                 for path in (TOOLS_DIR.parent / "schemas" / "hyprland").glob("*.json")]
+        ranges = [(check.parse_version(v["min"]),
+                   v["max"] and check.parse_version(v["max"])) for v in files]
+        for text in ("0.56.2", "0.57.0", "0.57.1", "0.57.2"):
+            version = check.parse_version(text)
+            found = [low <= version and (high is None or version < high) for low, high in ranges]
+            self.assertEqual(found.count(True), 1, text)
+
     def test_the_example(self):
         code, out, _ = self.run_main("--target", str(EXAMPLE), "--locations", str(LOCATIONS))
         self.assertEqual((code, out), (0, "1 targets, 2 files, 0 errors\n"))
