@@ -12,6 +12,7 @@
 #include <QString>
 #include <QtEnvironmentVariables>
 #include <QUtf8StringView>
+#include <set>
 #include <system_error>
 #include <utility>
 #include <variant>
@@ -453,13 +454,21 @@ std::vector<BackupInfo> BackupStore::list() const
 void BackupStore::prune() const
 {
     const auto backups = list(); // newest first
-    if (backups.size() <= keep_ + 1) {
-        return;
-    }
-    // Keep the newest keep_ and the oldest one.
-    for (std::size_t i = keep_; i + 1 < backups.size(); ++i) {
-        std::error_code ignored;
-        fs::remove_all(dir_ / backups[i].id, ignored);
+    // Past the newest keep_, from the oldest on: keep a backup that has a path no older backup
+    // has. It holds that file as it was before HyprConfig first wrote it.
+    std::set<fs::path> seen;
+    for (std::size_t i = backups.size(); i > keep_; --i) {
+        const BackupInfo &backup = backups[i - 1];
+        bool holdsAnOriginal = false;
+        for (const auto &file : backup.files) {
+            if (seen.insert(file.path).second) {
+                holdsAnOriginal = true;
+            }
+        }
+        if (!holdsAnOriginal) {
+            std::error_code ignored;
+            fs::remove_all(dir_ / backup.id, ignored);
+        }
     }
 }
 

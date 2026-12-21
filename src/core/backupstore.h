@@ -64,8 +64,8 @@ struct BackupResult
     [[nodiscard]] bool ok() const { return !error.has_value(); }
 };
 
-// How many of the newest backups a store keeps. The oldest backup, the files as they were before
-// HyprConfig first wrote them, is always kept on top of these.
+// How many of the newest backups a store keeps. On top of these it always keeps, for each file,
+// the first backup that has it: the file as it was before HyprConfig first wrote it.
 inline constexpr std::size_t kDefaultBackupsKept = 50;
 
 // The largest file a backup copies. Config files are far smaller.

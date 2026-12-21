@@ -52,9 +52,11 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
 
 ## How many are kept
 
-- The **50 newest** backups of each target, plus the **oldest** one: the files as they were
-  before HyprConfig first wrote them. That one is never removed, so the user can always go back
-  to their own config.
+- The **50 newest** backups of each target, plus, for each file, the **first** backup that has
+  it: the file as it was before HyprConfig first wrote it. Those are never removed, so the user
+  can always go back to their own config. That includes a file first written by a later save,
+  such as `monitors/DP-1/shell.json`.
+- That is at most one extra backup per file, and usually one in all: the first save.
 - Nothing is removed because of its age.
 - Old backups are removed right after a new one is made. Only folders that are complete backups
   are removed; anything else in the folder is left alone.
@@ -79,6 +81,11 @@ Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
 - Step 3 can fail when a current file can no longer be backed up (a broken link, a folder, over
   16 MiB). Then nothing is written and undo is refused with `BackupFailed`: undo never replaces
   a file it could not keep first. The user fixes or moves that file, then undoes again.
+
+- Undoing the first Hyprland save removes `hyprconfig.lua`. A user who already added
+  `require("hyprconfig")` would then get an error from Hyprland at that line. The backup store
+  knows nothing about Lua, so the Hyprland module (#15) handles it: after an undo that removed
+  the file, it writes an empty `hyprconfig.lua`.
 
 `putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
 fails (ui-bridge §8.1, step 3).

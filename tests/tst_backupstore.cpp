@@ -381,6 +381,52 @@ class TestBackupStore : public QObject
         QVERIFY(!fs::exists(backupDir() / made[1].toStdString()));
     }
 
+    // A file first written by a later save: its original is in that later backup, not in the
+    // oldest one.
+    void keepsTheFirstCopyOfEveryFile()
+    {
+        put(m_shell, "my shell");
+        put(m_monitor, "my monitor");
+        auto backups = store(2);
+        const std::vector<fs::path> shellOnly = {m_shell};
+        QStringList made;
+        for (int i = 0; i < 8; ++i) {
+            m_now = std::int64_t{i} * 1000;
+            const auto result = backups.create(i == 2 ? m_files : shellOnly, BackupReason::Save);
+            QVERIFY(result.ok());
+            made << QString::fromStdString(result.id);
+            put(m_shell, "shell " + std::to_string(i));
+            if (i == 2) {
+                put(m_monitor, "written by HyprConfig");
+            }
+        }
+        QCOMPARE(ids(backups.list()), (QStringList{made[7], made[6], made[2], made[0]}));
+
+        QVERIFY(backups.restore(made[2].toStdString(), m_files).ok());
+        QCOMPARE(contentOf(m_monitor), std::string("my monitor"));
+        QVERIFY(backups.restore(made[0].toStdString(), m_files).ok());
+        QCOMPARE(contentOf(m_shell), std::string("my shell"));
+    }
+
+    // "There was no file" is an original state too: undo has to be able to remove it again.
+    void keepsTheFirstRecordOfAMissingFile()
+    {
+        put(m_shell, "{}");
+        auto backups = store(1);
+        const std::vector<fs::path> shellOnly = {m_shell};
+        QStringList made;
+        for (int i = 0; i < 5; ++i) {
+            m_now = std::int64_t{i} * 1000;
+            const auto result = backups.create(i == 1 ? m_files : shellOnly, BackupReason::Save);
+            QVERIFY(result.ok());
+            made << QString::fromStdString(result.id);
+        }
+        put(m_monitor, "written by HyprConfig");
+        QCOMPARE(ids(backups.list()), (QStringList{made[4], made[1], made[0]}));
+        QVERIFY(backups.restore(made[1].toStdString(), m_files).ok());
+        QVERIFY(!fs::exists(m_monitor));
+    }
+
     void pruneLeavesOtherFilesAlone()
     {
         put(m_shell, "{}");
