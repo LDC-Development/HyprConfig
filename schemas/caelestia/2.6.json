@@ -2826,13 +2826,15 @@
             "type": "string",
             "maxLength": 64,
             "title": "VPN program",
-            "description": "wireguard, warp, netbird, tailscale, or custom for your own commands."
+            "description": "wireguard, warp, netbird or tailscale. Caelestia runs any other name as a program.",
+            "x-executes": true
           },
           "interface": {
             "type": "string",
             "maxLength": 64,
             "title": "Network interface",
-            "description": "For example wg0. When empty, the program's usual interface is used."
+            "description": "For example wg0. When empty, the program's usual interface is used. Caelestia puts it inside shell commands.",
+            "x-executes": true
           },
           "connectCmd": {
             "type": "array",
@@ -2861,9 +2863,9 @@
       "maxItems": 100,
       "default": [],
       "title": "VPN connections",
-      "description": "The VPNs the VPN toggle can use. Their commands can't be changed here yet, so connections can't be added or removed here either: use Nexus.",
+      "description": "The VPNs the VPN toggle can use. Caelestia runs their program, interface and commands, so only the name shown can be changed here, and connections can't be added or removed: use Nexus.",
       "x-keywords": ["wireguard", "tailscale", "netbird", "warp"],
-      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. The VPN service gives every entry an id when it starts (ensureProviderIds() in VPN.qml), so id is read-only."
+      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. name and interface are commands too: VPN.qml starts an unknown name as a program (name up, name down), and pastes interface unescaped into two sh -c strings and passes it to pkexec wg-quick. The VPN service gives every entry an id when it starts (ensureProviderIds()), so id is read-only."
     },
     "utilities.vpn.enabled": {
       "type": "boolean",
