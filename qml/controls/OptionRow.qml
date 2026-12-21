@@ -217,7 +217,7 @@ Item {
                 objectName: "wrongTypeValue"
                 Layout.alignment: Qt.AlignRight | row.rowAlignment
                 visible: row.wrongTypeAtRoot
-                text: !row.wrongTypeAtRoot ? "" : row.option.sensitive ? "••••••" : JSON.stringify(row.option.value)
+                text: !row.wrongTypeAtRoot ? "" : row.option.sensitive ? ControlUtil.hiddenText : JSON.stringify(row.option.value)
                 font.family: "monospace"
             }
 

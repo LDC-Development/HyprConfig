@@ -6,6 +6,9 @@ import HyprConfig.Core
 // Helpers shared by the controls. They read only their arguments, like Core's pure helpers
 // (ui-bridge.md §4), so they are safe in bindings. No option is named here.
 QtObject {
+    // What stands in for a sensitive value. Always the same length, so it says nothing about it.
+    readonly property string hiddenText: "••••••"
+
     // The one place that picks a control for a schema node (FieldControl uses it).
     function controlKind(node: ValueSchema): string {
         if (!node)
@@ -52,16 +55,18 @@ QtObject {
         }
     }
 
-    // Digits after the decimal point that a step needs: 0.05 needs 2.
-    function decimalsFor(step: var): int {
-        if (step === undefined || Math.floor(step) === step)
+    // Digits after the decimal point that a number needs to be shown as it is: 0.05 needs 2.
+    function decimalsFor(number: var): int {
+        if (typeof number !== "number" || Math.floor(number) === number)
             return 0
-        const text = String(step)
-        const exponent = text.indexOf("e-")
-        if (exponent >= 0)
-            return Number(text.substring(exponent + 2))
-        const dot = text.indexOf(".")
-        return dot < 0 ? 0 : text.length - dot - 1
+        const parts = String(number).split("e-") // 1.5e-7 needs 8
+        const dot = parts[0].indexOf(".")
+        return (dot < 0 ? 0 : parts[0].length - dot - 1) + (parts.length > 1 ? Number(parts[1]) : 0)
+    }
+
+    // A number with every digit it has, never fewer than `decimals`.
+    function numberText(number: real, decimals: int): string {
+        return number.toLocaleString(Qt.locale(), "f", Math.max(decimals, decimalsFor(number)))
     }
 
     // A color as the user types it: #RRGGBB, or #RRGGBBAA when it has an alpha channel.
@@ -109,35 +114,61 @@ QtObject {
         return decodeURIComponent(text.substring("file://".length))
     }
 
+    // Whether a value has the JSON type its node asks for. A value from the user's file may not.
+    function fitsType(value: var, node: ValueSchema): bool {
+        switch (node.kind) {
+        case ValueSchema.Boolean:
+            return typeof value === "boolean"
+        case ValueSchema.Integer:
+        case ValueSchema.Number:
+            return typeof value === "number"
+        case ValueSchema.String:
+            return typeof value === "string"
+        default:
+            return true
+        }
+    }
+
+    // A value shown by its own type, whatever the schema says.
+    function rawText(value: var): string {
+        if (typeof value === "string")
+            return "“" + value + "”"
+        if (isList(value))
+            return qsTr("%n item(s)", "", value.length)
+        if (value !== null && typeof value === "object")
+            return qsTr("%n field(s)", "", Object.keys(value).length)
+        return typeof value === "number" ? numberText(value, 0) : JSON.stringify(value)
+    }
+
     // A value as plain text, for "Before: …" and notes. Sensitive values are never shown.
     function formatValue(option: Option, value: var, node: ValueSchema): string {
         const n = node ? node : option.schema
         if (value === undefined)
             return qsTr("not set")
         if (option.sensitive)
-            return "••••••"
+            return hiddenText
+        if (!fitsType(value, n))
+            return rawText(value)
         switch (controlKind(n)) {
         case "switch":
             return value ? qsTr("On") : qsTr("Off")
         case "number": {
-            const text = Number(value).toLocaleString(Qt.locale(), "f", decimalsFor(n.step))
+            const text = numberText(value, decimalsFor(n.step))
             const unit = unitLabel(n.unit)
             return unit.length > 0 ? text + " " + unit : text
         }
         case "choice": {
             const i = n.enumIndexOf(value)
-            return i >= 0 ? n.enumLabels[i] : String(value)
+            return i >= 0 ? n.enumLabels[i] : rawText(value)
         }
         case "color":
             return colorText(value, n.alpha)
         case "command":
             return commandText(value)
-        case "composite":
-            if (isList(value))
-                return qsTr("%n item(s)", "", value.length)
-            return qsTr("%n field(s)", "", Object.keys(value).length)
         default:
-            return "“" + String(value) + "”"
+            if (typeof value === "boolean") // one of the types of an x-anyType value
+                return value ? qsTr("On") : qsTr("Off")
+            return rawText(value)
         }
     }
 

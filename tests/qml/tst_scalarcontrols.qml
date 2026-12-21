@@ -257,8 +257,9 @@ Item {
                 default: ["loginctl", "lock-session"], title: "Lock command", "x-executes": true
             })
             const control = createTemporaryObject(commandComp, root, { option: option })
-            compare(control.readOnly, true)
-            compare(control.text, "loginctl lock-session")
+            const field = findChild(control, "field")
+            compare(field.readOnly, true)
+            compare(field.text, "loginctl lock-session")
             compare(option.lockReason, Option.Command)
             compare(option.set(["rm"]).issues[0].code, Issue.Command)
         }

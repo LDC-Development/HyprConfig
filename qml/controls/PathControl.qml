@@ -7,7 +7,7 @@ import HyprConfig.Core
 // Path: the text, plus "Choose…", which opens Qt's file or folder dialog. The dialog only hands
 // the path back; the control passes it to the core like typed text, and the core checks it
 // (CLAUDE.md, QML rules). The path is never opened, loaded or shown as a picture
-// (ui-bridge.md §6.6).
+// (ui-bridge.md §6.6). A sensitive path is masked until the user reveals it.
 ColumnLayout {
     id: control
 
@@ -17,13 +17,10 @@ ColumnLayout {
     readonly property var currentValue: Core.valueAt(option.effectiveValue, path)
     readonly property string current: currentValue !== undefined ? String(currentValue) : ""
     readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
-    property string error: ""
+    readonly property alias error: field.error
 
     function submit(text: string): void {
-        const result = path.length > 0 ? option.setAt(path, text) : option.set(text)
-        error = result.ok ? "" : result.issues[0].message
-        if (result.ok)
-            field.text = Qt.binding(() => control.current)
+        field.finish(path.length > 0 ? option.setAt(path, text) : option.set(text))
     }
 
     spacing: 2
@@ -35,18 +32,23 @@ ColumnLayout {
         Layout.alignment: Qt.AlignRight
         spacing: metrics.averageCharacterWidth
 
-        TextField {
+        DraftField {
             id: field
             objectName: "field"
             width: metrics.averageCharacterWidth * 34
-            text: control.current
+            current: control.current
+            modified: control.option.isModified
+            masked: control.option.sensitive && !reveal.revealed
             placeholderText: control.option.effectiveSource === Option.FromTarget ? qsTr("Automatic") : qsTr("Not set")
             Accessible.name: control.accessibleName
-            Keys.onEscapePressed: {
-                text = Qt.binding(() => control.current)
-                control.error = ""
-            }
-            onEditingFinished: if (text !== control.current || control.error.length > 0) control.submit(text)
+            onSubmitted: draft => control.submit(draft)
+        }
+
+        RevealButton {
+            id: reveal
+            objectName: "reveal"
+            visible: control.option.sensitive
+            title: control.option.title
         }
 
         Button {

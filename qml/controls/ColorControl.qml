@@ -18,16 +18,10 @@ ColumnLayout {
     readonly property bool alpha: node !== null && node.alpha
     readonly property string shown: ControlUtil.colorText(current, alpha)
     readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
-    property string error: ""
+    readonly property alias error: field.error
 
-    function apply(v: string): var {
-        return path.length > 0 ? option.setAt(path, v) : option.set(v)
-    }
-    function submit(text: string): void {
-        const result = apply(ControlUtil.normalizeColor(text))
-        error = result.ok ? "" : result.issues[0].message
-        if (result.ok)
-            field.text = Qt.binding(() => control.shown)
+    function submit(color: string): void {
+        field.finish(path.length > 0 ? option.setAt(path, color) : option.set(color))
     }
 
     spacing: 2
@@ -70,18 +64,15 @@ ColumnLayout {
             }
         }
 
-        TextField {
+        DraftField {
             id: field
             objectName: "field"
             width: metrics.averageCharacterWidth * (control.alpha ? 11 : 9) + leftPadding + rightPadding
             font.family: "monospace"
-            text: control.shown
+            current: control.shown
+            modified: control.option.isModified
             Accessible.name: control.accessibleName
-            Keys.onEscapePressed: {
-                text = Qt.binding(() => control.shown)
-                control.error = ""
-            }
-            onEditingFinished: if (text !== control.shown || control.error.length > 0) control.submit(text)
+            onSubmitted: draft => control.submit(ControlUtil.normalizeColor(draft))
         }
     }
 
@@ -95,10 +86,6 @@ ColumnLayout {
         id: dialog
         title: qsTr("Choose a color")
         options: control.alpha ? ColorDialog.ShowAlphaChannel : 0
-        onAccepted: {
-            const result = control.apply(Core.fromColor(selectedColor, control.alpha))
-            control.error = result.ok ? "" : result.issues[0].message
-            field.text = Qt.binding(() => control.shown)
-        }
+        onAccepted: control.submit(Core.fromColor(selectedColor, control.alpha))
     }
 }

@@ -236,6 +236,9 @@ property, so any control can be tested with any option.
 - **Clicks after a change.** Buttons that just became visible are laid out on the next polish.
   Before clicking one, wait until it has its place (`tryVerify()` on its position); otherwise
   the click can land on its neighbour.
+- **Texts after a redraw.** An editable `ComboBox` changes its text again when it is drawn, so a
+  test that reads it at once can pass on a text the user never sees. Let the window draw first
+  (`settle()` in `tst_controlvalues.qml`).
 - **Lint.** `cmake --build build --target hyprconfig_controls_qmllint` checks the controls with
   `qmllint`, against the bridge's types.
 

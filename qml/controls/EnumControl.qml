@@ -20,11 +20,15 @@ Item {
     readonly property bool useRadios: values.length <= 3
     readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
 
-    function apply(v: var): void {
+    function pick(index: int): void {
+        // Picking the entry that is already set changes nothing, so a value read as "icons" is
+        // not rewritten as "Icons" (schema contract §5.4).
+        if (index === currentIndex && Core.valueAt(option.value, path) !== undefined)
+            return
         if (path.length > 0)
-            option.setAt(path, v)
+            option.setAt(path, values[index])
         else
-            option.set(v)
+            option.set(values[index])
     }
 
     implicitWidth: useRadios ? radios.implicitWidth : combo.implicitWidth
@@ -61,7 +65,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
-                    control.apply(control.values[index])
+                    control.pick(index)
                     checked = Qt.binding(() => radio.index === control.currentIndex)
                 }
             }
@@ -88,7 +92,7 @@ Item {
             }
         }
         onActivated: index => {
-            control.apply(control.values[index])
+            control.pick(index)
             currentIndex = Qt.binding(() => control.currentIndex)
         }
     }

@@ -20,6 +20,7 @@ qt_add_qml_module(hyprconfig_controls
         CommandControl.qml
         CompositeSummary.qml
         ControlUtil.qml
+        DraftField.qml
         EnumControl.qml
         FieldControl.qml
         FieldError.qml
@@ -30,6 +31,8 @@ qt_add_qml_module(hyprconfig_controls
         PlainButton.qml
         PlainLabel.qml
         PlainToolTip.qml
+        RevealButton.qml
+        SensitiveCover.qml
         TextControl.qml
 )
 
