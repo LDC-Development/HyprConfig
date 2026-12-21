@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(HYPRCONFIG_SANITIZE "Build with address and undefined-behaviour sanitizers" OFF)
 option(HYPRCONFIG_BUILD_TESTS "Build the automated tests" ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 qt_standard_project_setup()
 
 enable_testing()
@@ -39,7 +39,7 @@ qt_add_qml_module(hyprconfig
         qml/Main.qml
 )
 
-target_link_libraries(hyprconfig PRIVATE hyprconfig_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(hyprconfig PRIVATE hyprconfig_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 hyprconfig_set_compile_options(hyprconfig)
 
 if(HYPRCONFIG_BUILD_TESTS)

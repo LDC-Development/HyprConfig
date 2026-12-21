@@ -60,6 +60,16 @@ hyprconfig_set_compile_options(tst_scalarschema)
 
 add_test(NAME scalarschema COMMAND tst_scalarschema)
 
+qt_add_executable(tst_valueschema tst_valueschema.cpp)
+target_link_libraries(tst_valueschema PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_valueschema PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_valueschema)
+
+add_test(NAME valueschema COMMAND tst_valueschema)
+
 qt_add_executable(tst_atomicfile tst_atomicfile.cpp)
 target_link_libraries(tst_atomicfile PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_atomicfile)

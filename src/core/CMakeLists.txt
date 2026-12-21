@@ -13,8 +13,12 @@ qt_add_library(hyprconfig_core STATIC
     scalarcheck.h
     scalarschema.cpp
     scalarschema.h
+    schemakeywords.cpp
+    schemakeywords.h
     schemasyntax.cpp
     schemasyntax.h
+    valueschema.cpp
+    valueschema.h
 )
 
 # Headers are included as "core/<file>.h".
