@@ -385,6 +385,81 @@
       ]
     },
     {
+      "id": "lock",
+      "title": "Lock screen",
+      "sections": [
+        {
+          "id": "lock",
+          "title": "Lock screen",
+          "options": [
+            "lock.enabled",
+            "lock.useWallpaper",
+            "lock.hidden",
+            "lock.hideNotifs",
+            "lock.recolourLogo",
+            "lock.enableSessionControls"
+          ]
+        },
+        {
+          "id": "fingerprint",
+          "title": "Fingerprint",
+          "options": ["lock.enableFprint", "lock.maxFprintTries"]
+        },
+        {
+          "id": "face",
+          "title": "Face recognition",
+          "options": [
+            "lock.enableFaceAuth",
+            "lock.faceAuthProvider",
+            "lock.maxFaceAuthTries",
+            "lock.triggerFaceAuthOnWake"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "title": "Units and services",
+      "description": "Units, the weather, media players and other services Caelestia uses.",
+      "sections": [
+        {
+          "id": "units",
+          "title": "Units and formats",
+          "options": [
+            "services.clockFormat",
+            "services.weatherUnits",
+            "services.sensorUnits",
+            "services.dataUnits"
+          ]
+        },
+        {
+          "id": "weather",
+          "title": "Weather",
+          "options": ["services.weatherLocation"]
+        },
+        {
+          "id": "audio",
+          "title": "Volume and brightness",
+          "options": [
+            "services.audioIncrement",
+            "services.brightnessIncrement",
+            "services.maxVolume",
+            "services.visualiserBars"
+          ]
+        },
+        {
+          "id": "media",
+          "title": "Media",
+          "options": ["services.defaultPlayer", "services.playerAliases", "services.lyricsBackend"]
+        },
+        {
+          "id": "system",
+          "title": "System",
+          "options": ["services.smartScheme", "services.gpuType"]
+        }
+      ]
+    },
+    {
       "id": "paths",
       "title": "Files and pictures",
       "description": "Folders Caelestia reads, and the pictures and animations it shows.",
@@ -2209,6 +2284,298 @@
       "x-executes": true,
       "$comment": "sessionconfig.hpp."
     },
+    "lock.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use Caelestia's lock screen",
+      "description": "Turn off to use another screen locker. Caelestia then never locks the screen itself.",
+      "x-keywords": ["screen locker"],
+      "$comment": "lockconfig.hpp. Global only. Since 2.6.0 it disables the lock completely (shell.qml)."
+    },
+    "lock.useWallpaper": {
+      "type": "boolean",
+      "default": false,
+      "title": "Wallpaper behind the lock screen",
+      "description": "Show the wallpaper behind the lock screen instead of a blurred copy of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "$comment": "lockconfig.hpp. See LockSurface.qml."
+    },
+    "lock.hidden": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the lock screen content",
+      "description": "Show only the background, without the clock, password field and other content. Useful for one monitor of several.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "$comment": "lockconfig.hpp. Hides lockContent in LockSurface.qml."
+    },
+    "lock.hideNotifs": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide notifications",
+      "description": "Don't show notifications on the lock screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "x-keywords": ["privacy"],
+      "$comment": "lockconfig.hpp."
+    },
+    "lock.recolourLogo": {
+      "type": "boolean",
+      "default": true,
+      "title": "Recolor the logo",
+      "description": "Tint the logo on the lock screen with the color scheme.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "$comment": "lockconfig.hpp."
+    },
+    "lock.enableSessionControls": {
+      "type": "boolean",
+      "default": false,
+      "title": "Session buttons on the lock screen",
+      "description": "Show buttons to shut down or restart when the mouse is over the system stats on the lock screen.",
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "$comment": "lockconfig.hpp. Global only. See lock Resources.qml."
+    },
+    "lock.enableFprint": {
+      "type": "boolean",
+      "default": true,
+      "title": "Unlock with a fingerprint",
+      "description": "Used when a fingerprint reader is set up.",
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "x-keywords": ["fprint", "biometric"],
+      "$comment": "lockconfig.hpp. Global only."
+    },
+    "lock.maxFprintTries": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "x-step": 1,
+      "default": 3,
+      "title": "Fingerprint tries",
+      "description": "Failed tries before the password is needed.",
+      "x-when": {
+        "all": [
+          { "option": "lock.enabled", "equals": true },
+          { "option": "lock.enableFprint", "equals": true }
+        ]
+      },
+      "$comment": "lockconfig.hpp. Global only. Limits chosen by hand."
+    },
+    "lock.enableFaceAuth": {
+      "type": "boolean",
+      "default": true,
+      "title": "Unlock with your face",
+      "description": "Used when the face recognition program below is set up.",
+      "x-when": { "option": "lock.enabled", "equals": true },
+      "x-keywords": ["face", "biometric", "howdy"],
+      "$comment": "lockconfig.hpp. Global only."
+    },
+    "lock.faceAuthProvider": {
+      "type": "string",
+      "enum": ["Howdy", "Visage"],
+      "x-enumLabels": ["Howdy", "Visage"],
+      "x-enumCaseInsensitive": true,
+      "default": "Howdy",
+      "title": "Face recognition program",
+      "x-when": {
+        "all": [
+          { "option": "lock.enabled", "equals": true },
+          { "option": "lock.enableFaceAuth", "equals": true }
+        ]
+      },
+      "$comment": "lockconfig.hpp, enum FaceAuthProvider. Global only."
+    },
+    "lock.maxFaceAuthTries": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "x-step": 1,
+      "default": 3,
+      "title": "Face recognition tries",
+      "description": "Failed tries before the password is needed.",
+      "x-when": {
+        "all": [
+          { "option": "lock.enabled", "equals": true },
+          { "option": "lock.enableFaceAuth", "equals": true }
+        ]
+      },
+      "$comment": "lockconfig.hpp. Global only. Limits chosen by hand."
+    },
+    "lock.triggerFaceAuthOnWake": {
+      "type": "boolean",
+      "default": true,
+      "title": "Try face recognition on wake",
+      "description": "Start face recognition when the screen wakes up, without a key press.",
+      "x-when": {
+        "all": [
+          { "option": "lock.enabled", "equals": true },
+          { "option": "lock.enableFaceAuth", "equals": true }
+        ]
+      },
+      "$comment": "lockconfig.hpp. Global only. See lock Pam.qml."
+    },
+    "services.clockFormat": {
+      "type": "string",
+      "enum": ["Auto", "TwelveHour", "TwentyFourHour"],
+      "x-enumLabels": ["From the system region", "12-hour", "24-hour"],
+      "x-enumCaseInsensitive": true,
+      "default": "Auto",
+      "title": "Clock format",
+      "x-keywords": ["time", "am", "pm"],
+      "$comment": "serviceconfig.hpp, enum ClockFormat. Global only."
+    },
+    "services.weatherUnits": {
+      "type": "string",
+      "enum": ["Auto", "Celsius", "Fahrenheit", "Kelvin"],
+      "x-enumLabels": ["From the system region", "Celsius", "Fahrenheit", "Kelvin"],
+      "x-enumCaseInsensitive": true,
+      "default": "Auto",
+      "title": "Weather temperature unit",
+      "x-keywords": ["temperature"],
+      "$comment": "serviceconfig.hpp, enum TemperatureUnit. Global only."
+    },
+    "services.sensorUnits": {
+      "type": "string",
+      "enum": ["Auto", "Celsius", "Fahrenheit", "Kelvin"],
+      "x-enumLabels": ["From the system region", "Celsius", "Fahrenheit", "Kelvin"],
+      "x-enumCaseInsensitive": true,
+      "default": "Celsius",
+      "title": "Hardware temperature unit",
+      "description": "Unit for the processor and graphics card temperatures.",
+      "x-keywords": ["temperature", "cpu", "gpu"],
+      "$comment": "serviceconfig.hpp, enum TemperatureUnit. Global only."
+    },
+    "services.dataUnits": {
+      "type": "string",
+      "enum": ["Binary", "Decimal"],
+      "x-enumLabels": ["Binary (KiB, MiB, GiB)", "Decimal (KB, MB, GB)"],
+      "x-enumCaseInsensitive": true,
+      "default": "Binary",
+      "title": "Data size unit",
+      "$comment": "serviceconfig.hpp, enum DataUnit. Global only."
+    },
+    "services.weatherLocation": {
+      "type": "string",
+      "maxLength": 256,
+      "default": "",
+      "title": "Weather location",
+      "description": "A city name, or a latitude and longitude separated by a comma. When empty, Caelestia guesses the location from your internet address, using an online service.",
+      "x-sensitive": true,
+      "x-keywords": ["city", "coordinates"],
+      "$comment": "serviceconfig.hpp. Global only. See reload() in Weather.qml. A location is personal data, so x-sensitive (contract section 8)."
+    },
+    "services.audioIncrement": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 0.5,
+      "x-step": 0.01,
+      "default": 0.1,
+      "title": "Volume step",
+      "description": "How much the volume changes per scroll or key press, as a share of the full volume. 0.1 is 10 %.",
+      "$comment": "serviceconfig.hpp. Global only. Limits from the Nexus slider, which shows percent."
+    },
+    "services.brightnessIncrement": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 0.5,
+      "x-step": 0.01,
+      "default": 0.1,
+      "title": "Brightness step",
+      "description": "How much the brightness changes per scroll or key press, as a share of the full brightness. 0.1 is 10 %.",
+      "$comment": "serviceconfig.hpp. Global only. Limits from the Nexus slider, which shows percent."
+    },
+    "services.maxVolume": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "x-step": 0.05,
+      "default": 1.0,
+      "title": "Highest volume",
+      "description": "The most the volume can be raised to. 1 is 100 %; above it the sound is amplified.",
+      "x-keywords": ["boost", "amplify"],
+      "$comment": "serviceconfig.hpp. Global only. Limits from the Nexus slider, which shows percent."
+    },
+    "services.visualiserBars": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 120,
+      "x-step": 2,
+      "default": 60,
+      "title": "Visualizer bars",
+      "description": "Number of bars in the audio visualizers.",
+      "x-advanced": true,
+      "$comment": "serviceconfig.hpp. Global only. Limits from the Nexus slider."
+    },
+    "services.defaultPlayer": {
+      "type": "string",
+      "maxLength": 256,
+      "default": "Spotify",
+      "title": "Preferred media player",
+      "description": "The player the media controls pick first when several are open, by its name.",
+      "$comment": "serviceconfig.hpp. Global only. Compared with the player identity after aliases (Players.qml)."
+    },
+    "services.playerAliases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "title": "Player name",
+            "description": "The name the player reports."
+          },
+          "to": { "type": "string", "maxLength": 256, "title": "Shown as" }
+        },
+        "x-order": ["from", "to"],
+        "required": ["from"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "from",
+      "default": [{ "from": "com.github.th_ch.youtube_music", "to": "YT Music" }],
+      "title": "Player names",
+      "description": "Nicer names for media players that report a technical one.",
+      "x-advanced": true,
+      "$comment": "serviceconfig.hpp, PlayerAlias. Global only. The first alias whose from matches is used."
+    },
+    "services.lyricsBackend": {
+      "type": "string",
+      "enum": ["Auto", "Local", "LRCLIB", "NetEase"],
+      "x-enumLabels": ["Automatic", "Local files only", "LRCLIB", "NetEase"],
+      "x-enumCaseInsensitive": true,
+      "default": "Auto",
+      "title": "Lyrics source",
+      "description": "Where Caelestia looks for song lyrics. LRCLIB and NetEase are online services.",
+      "$comment": "serviceconfig.hpp, enum LyricsBackend. Global only. Caelestia's lyrics service also writes it."
+    },
+    "services.smartScheme": {
+      "type": "boolean",
+      "default": true,
+      "title": "Colors from the wallpaper",
+      "description": "Pick light or dark mode and the scheme variant from the wallpaper when it changes.",
+      "x-keywords": ["theme", "dynamic", "color scheme"],
+      "$comment": "serviceconfig.hpp. Global only. Adds --no-smart to the wallpaper command when off (Wallpapers.qml)."
+    },
+    "services.gpuType": {
+      "type": "string",
+      "enum": ["Auto", "Nvidia", "Generic", "None"],
+      "x-enumLabels": ["Detect", "NVIDIA", "Other", "None"],
+      "x-enumDescriptions": [
+        "Caelestia finds out which graphics card the computer has.",
+        "Read the stats of an NVIDIA card.",
+        "Read the stats of another card, such as AMD or Intel.",
+        "Don't show graphics card stats."
+      ],
+      "x-enumCaseInsensitive": true,
+      "default": "Auto",
+      "title": "Graphics card type",
+      "description": "Which kind of graphics card the system stats read.",
+      "x-advanced": true,
+      "$comment": "serviceconfig.hpp, enum GpuType. Global only."
+    },
     "paths.wallpaperDir": {
       "type": "string",
       "format": "path",
@@ -2902,6 +3269,88 @@
       "session.commands.reboot": {
         "global": { "location": "main", "path": ["session", "commands", "reboot"] },
         "monitor": { "location": "main_monitor", "path": ["session", "commands", "reboot"] }
+      },
+      "lock.enabled": {
+        "global": { "location": "main", "path": ["lock", "enabled"] }
+      },
+      "lock.useWallpaper": {
+        "global": { "location": "main", "path": ["lock", "useWallpaper"] },
+        "monitor": { "location": "main_monitor", "path": ["lock", "useWallpaper"] }
+      },
+      "lock.hidden": {
+        "global": { "location": "main", "path": ["lock", "hidden"] },
+        "monitor": { "location": "main_monitor", "path": ["lock", "hidden"] }
+      },
+      "lock.hideNotifs": {
+        "global": { "location": "main", "path": ["lock", "hideNotifs"] },
+        "monitor": { "location": "main_monitor", "path": ["lock", "hideNotifs"] }
+      },
+      "lock.recolourLogo": {
+        "global": { "location": "main", "path": ["lock", "recolourLogo"] },
+        "monitor": { "location": "main_monitor", "path": ["lock", "recolourLogo"] }
+      },
+      "lock.enableSessionControls": {
+        "global": { "location": "main", "path": ["lock", "enableSessionControls"] }
+      },
+      "lock.enableFprint": {
+        "global": { "location": "main", "path": ["lock", "enableFprint"] }
+      },
+      "lock.maxFprintTries": {
+        "global": { "location": "main", "path": ["lock", "maxFprintTries"] }
+      },
+      "lock.enableFaceAuth": {
+        "global": { "location": "main", "path": ["lock", "enableFaceAuth"] }
+      },
+      "lock.faceAuthProvider": {
+        "global": { "location": "main", "path": ["lock", "faceAuthProvider"] }
+      },
+      "lock.maxFaceAuthTries": {
+        "global": { "location": "main", "path": ["lock", "maxFaceAuthTries"] }
+      },
+      "lock.triggerFaceAuthOnWake": {
+        "global": { "location": "main", "path": ["lock", "triggerFaceAuthOnWake"] }
+      },
+      "services.clockFormat": {
+        "global": { "location": "main", "path": ["services", "clockFormat"] }
+      },
+      "services.weatherUnits": {
+        "global": { "location": "main", "path": ["services", "weatherUnits"] }
+      },
+      "services.sensorUnits": {
+        "global": { "location": "main", "path": ["services", "sensorUnits"] }
+      },
+      "services.dataUnits": {
+        "global": { "location": "main", "path": ["services", "dataUnits"] }
+      },
+      "services.weatherLocation": {
+        "global": { "location": "main", "path": ["services", "weatherLocation"] }
+      },
+      "services.audioIncrement": {
+        "global": { "location": "main", "path": ["services", "audioIncrement"] }
+      },
+      "services.brightnessIncrement": {
+        "global": { "location": "main", "path": ["services", "brightnessIncrement"] }
+      },
+      "services.maxVolume": {
+        "global": { "location": "main", "path": ["services", "maxVolume"] }
+      },
+      "services.visualiserBars": {
+        "global": { "location": "main", "path": ["services", "visualiserBars"] }
+      },
+      "services.defaultPlayer": {
+        "global": { "location": "main", "path": ["services", "defaultPlayer"] }
+      },
+      "services.playerAliases": {
+        "global": { "location": "main", "path": ["services", "playerAliases"] }
+      },
+      "services.lyricsBackend": {
+        "global": { "location": "main", "path": ["services", "lyricsBackend"] }
+      },
+      "services.smartScheme": {
+        "global": { "location": "main", "path": ["services", "smartScheme"] }
+      },
+      "services.gpuType": {
+        "global": { "location": "main", "path": ["services", "gpuType"] }
       }
     }
   }
