@@ -205,6 +205,16 @@ class Validator
     std::vector<Issue> m_issues;
 };
 
+// Adds the locks that `node` puts on itself and on every part below it. What is written next to a
+// `$ref` and what its definition says both count, so neither can unlock the other.
+void addLocks(SchemaPart &part, const ValueSchema &node)
+{
+    const ValueSchema &shape = resolved(node);
+    // A scalar keeps its flags in `scalar`, any other kind in the node; the unused ones are false.
+    part.readOnly = part.readOnly || node.readOnly || shape.readOnly || shape.scalar.readOnly;
+    part.executes = part.executes || shape.executes || shape.scalar.executes;
+}
+
 } // namespace
 
 std::vector<Issue> validateValue(const ValueSchema &schema, const json::Value &value)
@@ -216,7 +226,8 @@ std::vector<Issue> validateValue(const ValueSchema &schema, const json::Value &v
 
 SchemaPart schemaAt(const ValueSchema &schema, std::span<const ValuePathStep> path)
 {
-    SchemaPart part{.schema = &schema, .stringItem = false};
+    SchemaPart part{.schema = &schema};
+    addLocks(part, schema);
     for (const ValuePathStep &step : path) {
         const ValueSchema &node = resolved(*part.schema);
         const auto *key = std::get_if<std::string>(&step);
@@ -226,7 +237,7 @@ SchemaPart schemaAt(const ValueSchema &schema, std::span<const ValuePathStep> pa
         if (key == nullptr && node.kind == Kind::List) {
             part.schema = node.items.get();
         } else if (key == nullptr && node.kind == Kind::Scalar && listsArrayOfString(node.scalar)) {
-            part.stringItem = true;
+            part.stringItem = true; // still the same node, whose locks are already there
         } else if (key != nullptr && node.kind == Kind::Map) {
             part.schema = node.entries.get();
         } else if (key != nullptr && node.kind == Kind::Group) {
@@ -238,6 +249,7 @@ SchemaPart schemaAt(const ValueSchema &schema, std::span<const ValuePathStep> pa
         } else {
             return {};
         }
+        addLocks(part, *part.schema);
     }
     return part;
 }

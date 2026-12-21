@@ -110,6 +110,8 @@ class TestValueCheck : public QObject
     void pathsOfTheContract();
     void pathsFollowTheSchema();
     void pathsToNothing();
+    void locksReachEveryPartBelow();
+    void locksThroughReferences();
 };
 
 // However many problems a value has, only the first kMaxValueIssues are reported.
@@ -240,6 +242,72 @@ void TestValueCheck::pathsToNothing()
     QVERIFY(!schemaAt(map, Path{"a", std::size_t{0}})); // inside a scalar
     const ValueSchema any = schemaOf(R"({"x-anyType": ["string", "integer"]})");
     QVERIFY(!schemaAt(any, Path{std::size_t{0}})); // lists no array-of-string
+}
+
+// A command field or a read-only node locks every part below it, and nothing beside or above it.
+void TestValueCheck::locksReachEveryPartBelow()
+{
+    const ExampleOption command("idle.lock_command");
+    QVERIFY(command.at({}).executes);
+    QVERIFY(command.at({std::size_t{0}}).executes);
+    QVERIFY(!command.at({std::size_t{0}}).readOnly);
+
+    const ValueSchema strings = schemaOf(
+        R"({"type": "array", "items": {"type": "string"}, "maxItems": 32, "x-executes": true})");
+    const SchemaPart item = schemaAt(strings, Path{std::size_t{0}});
+    QVERIFY(item.executes);
+    QVERIFY(!item.schema->scalar.executes); // the node itself does not know
+
+    const ValueSchema group = schemaOf(R"({"type": "object", "x-order": ["run", "limits", "name"],
+        "properties": {
+            "run": {"x-anyType": ["string", "array-of-string"], "maxItems": 4, "x-executes": true},
+            "limits": {"type": "object", "readOnly": true, "additionalProperties":
+                {"type": "array", "items": {"type": "integer"}, "maxItems": 3}, "maxProperties": 3},
+            "name": {"type": "string"}}})");
+    QVERIFY(!schemaAt(group, Path{}).executes);
+    QVERIFY(!schemaAt(group, Path{}).readOnly);
+    QVERIFY(schemaAt(group, Path{"run"}).executes);
+    const SchemaPart word = schemaAt(group, Path{"run", std::size_t{1}});
+    QVERIFY(word.stringItem);
+    QVERIFY(word.executes);
+    QVERIFY(schemaAt(group, Path{"limits"}).readOnly);
+    QVERIFY(schemaAt(group, Path{"limits", "a"}).readOnly);
+    const SchemaPart number = schemaAt(group, Path{"limits", "a", std::size_t{0}});
+    QVERIFY(number.readOnly);
+    QVERIFY(!number.executes);
+    QVERIFY(!schemaAt(group, Path{"name"}).executes);
+    QVERIFY(!schemaAt(group, Path{"name"}).readOnly);
+}
+
+// The definition and what is written next to `$ref` both lock; neither unlocks the other.
+void TestValueCheck::locksThroughReferences()
+{
+    const auto read = parseDefinitions(parsed(R"({
+        "command": {"type": "array", "items": {"type": "string"}, "maxItems": 4, "x-executes": true},
+        "fixed": {"type": "array", "items": {"type": "string"}, "maxItems": 4, "readOnly": true},
+        "word": {"type": "string", "readOnly": true},
+        "free": {"type": "array", "items": {"type": "string"}, "maxItems": 4}})"));
+    const auto *definitions = std::get_if<Definitions>(&read);
+    QVERIFY(definitions != nullptr);
+    const ValueSchema group = schemaOf(parsed(R"({"type": "object",
+        "x-order": ["command", "fixed", "word", "locked", "free"],
+        "properties": {
+            "command": {"$ref": "#/$defs/command"},
+            "fixed": {"$ref": "#/$defs/fixed", "readOnly": false},
+            "word": {"$ref": "#/$defs/word"},
+            "locked": {"$ref": "#/$defs/free", "readOnly": true},
+            "free": {"$ref": "#/$defs/free"}}})"),
+                                       *definitions);
+    const auto at = [&group](const Path &path) { return schemaAt(group, path); };
+    QVERIFY(at({"command"}).executes);
+    QVERIFY(at({"command", std::size_t{0}}).executes);
+    QVERIFY(at({"fixed"}).readOnly);
+    QVERIFY(at({"fixed", std::size_t{0}}).readOnly);
+    QVERIFY(at({"word"}).readOnly);
+    QVERIFY(at({"locked"}).readOnly);
+    QVERIFY(at({"locked", std::size_t{0}}).readOnly);
+    QVERIFY(!at({"free", std::size_t{0}}).readOnly);
+    QVERIFY(!at({"free", std::size_t{0}}).executes);
 }
 
 } // namespace

@@ -39,8 +39,13 @@ struct SchemaPart
     // other annotations are its own: use resolved() for the shape.
     const ValueSchema *schema = nullptr;
     // The part is one string of an `array-of-string`, which has no node of its own (§5.8): then
-    // `schema` is the `x-anyType` node, whose lengths, `readOnly` and `executes` apply to it.
+    // `schema` is the `x-anyType` node, whose lengths apply to it.
     bool stringItem = false;
+    // The part is read-only, or belongs to a command field (§13, rule 4), because its node or any
+    // node above it on the path says so (ui-bridge §7). Decide whether the part can be edited with
+    // these, never with the flags of `schema`, which hold only what that one node says.
+    bool readOnly = false;
+    bool executes = false;
 
     explicit operator bool() const { return schema != nullptr; }
 };
