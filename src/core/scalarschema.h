@@ -113,8 +113,10 @@ enum class SchemaErrorCode : std::uint8_t
     LengthMismatch,      // `x-enumLabels` or `x-enumDescriptions` not as long as `enum`
     BadDefault,          // `default` is not valid against the node
     TooDeep,             // lists, groups and maps nested more than kMaxNesting levels (§5.5)
-    NotSupportedYet,     // `$ref` (next PR), or `type` array or object given to
-                         // parseScalarSchema() instead of parseValueSchema()
+    BadReference,        // a `$ref` that is not `#/$defs/<id>`, or names no `$defs` entry
+    NestedReference,     // a `$ref` inside a `$defs` entry (§5.6: no chains)
+    NotSupportedYet,     // `$ref`, or `type` array or object, given to parseScalarSchema()
+                         // instead of parseValueSchema()
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

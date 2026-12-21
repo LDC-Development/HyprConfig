@@ -31,6 +31,16 @@ using Parsed = std::variant<ValueSchema, SchemaError>;
 
 constexpr NodeContext kChild{.optionRoot = false};
 
+// What a `$ref` may point to where a node is read: the file's definitions (null when the file has
+// none), or nothing at all inside a definition (§5.6).
+struct Refs
+{
+    const Definitions *definitions = nullptr;
+    bool inDefinition = false;
+};
+
+constexpr std::string_view kRefPrefix = "#/$defs/";
+
 // The error of a child node as its parent reports it: the child is member `step` of the parent.
 SchemaError inChild(SchemaError failure, std::size_t step)
 {
@@ -184,6 +194,31 @@ bool listsArrayOfString(const ScalarSchema &scalar)
     return std::ranges::find(scalar.anyTypes, AnyTypeName::ArrayOfString) != scalar.anyTypes.end();
 }
 
+// §5.5: how many lists, groups and maps a node holds on its deepest path, itself included. Bounded
+// by the nesting limit.
+// NOLINTNEXTLINE(misc-no-recursion)
+std::size_t nestingLevels(const ValueSchema &schema)
+{
+    switch (schema.kind) {
+    case Kind::Scalar:
+        return listsArrayOfString(schema.scalar) ? 1 : 0;
+    case Kind::List:
+        return 1 + nestingLevels(*schema.items);
+    case Kind::Group: {
+        std::size_t deepest = 0;
+        for (const Field &field : schema.fields) {
+            deepest = std::max(deepest, nestingLevels(*field.schema));
+        }
+        return 1 + deepest;
+    }
+    case Kind::Map:
+        return 1 + nestingLevels(*schema.entries);
+    case Kind::Ref:
+        return nestingLevels(*schema.definition);
+    }
+    return 0; // Only reached for a kind outside the enum.
+}
+
 // Sorts the indexes of a group's fields by name, for fieldIndex(). Lookups stay O(log n), so a
 // group with many fields cannot make the checks below take quadratic time.
 void indexFields(ValueSchema &group)
@@ -213,7 +248,7 @@ std::optional<SchemaError> readUniqueItems(const Members &members, ValueSchema &
     if (!members.has(Keyword::UniqueItems)) {
         return std::nullopt;
     }
-    const ValueSchema &items = *schema.items;
+    const ValueSchema &items = resolved(*schema.items);
     if (items.kind != Kind::Scalar || listsArrayOfString(items.scalar)) {
         return error(SchemaErrorCode::NotForThisType, members.index(Keyword::UniqueItems));
     }
@@ -228,7 +263,7 @@ std::optional<SchemaError> readItemKey(const Members &members, ValueSchema &sche
         return std::nullopt;
     }
     const std::size_t at = members.index(Keyword::ItemKey);
-    const ValueSchema &items = *schema.items;
+    const ValueSchema &items = resolved(*schema.items);
     if (items.kind != Kind::Group) {
         return error(SchemaErrorCode::NotForThisType, at);
     }
@@ -240,9 +275,10 @@ std::optional<SchemaError> readItemKey(const Members &members, ValueSchema &sche
         return error(SchemaErrorCode::BadKeywordValue, at);
     }
     const Field &field = items.fields[*index];
-    if (!field.required || field.schema->kind != Kind::Scalar ||
-        (field.schema->scalar.type != ScalarType::String &&
-         field.schema->scalar.type != ScalarType::Integer)) {
+    const ValueSchema &keySchema = resolved(*field.schema);
+    if (!field.required || keySchema.kind != Kind::Scalar ||
+        (keySchema.scalar.type != ScalarType::String &&
+         keySchema.scalar.type != ScalarType::Integer)) {
         return error(SchemaErrorCode::BadKeywordValue, at);
     }
     schema.itemKey = std::string(key->string());
@@ -255,7 +291,7 @@ std::optional<SchemaError> readListExecutes(const Members &members, ValueSchema 
     if (!members.has(Keyword::Executes)) {
         return std::nullopt;
     }
-    const ValueSchema &items = *schema.items;
+    const ValueSchema &items = resolved(*schema.items);
     if (items.kind != Kind::Scalar || items.scalar.type != ScalarType::String) {
         return error(SchemaErrorCode::NotForThisType, members.index(Keyword::Executes));
     }
@@ -605,6 +641,8 @@ std::optional<Fault> checkDefault(const ValueSchema &schema, const json::Value &
         return checkGroup(schema, value);
     case Kind::Map:
         return checkMap(schema, value);
+    case Kind::Ref:
+        return checkDefault(*schema.definition, value);
     }
     return fault(IssueCode::WrongType); // Only reached for a kind outside the enum.
 }
@@ -625,14 +663,14 @@ std::optional<SchemaError> readDefault(const Members &members, NodeContext conte
     return std::nullopt;
 }
 
-Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth);
+Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth, const Refs &refs);
 
 // Reads a child node at member `at` of a node that is `depth` levels deep.
+std::variant<std::unique_ptr<ValueSchema>, SchemaError>
 // NOLINTNEXTLINE(misc-no-recursion)
-std::variant<std::unique_ptr<ValueSchema>, SchemaError> readChild(const json::Value &child,
-                                                                  std::size_t at, std::size_t depth)
+readChild(const json::Value &child, std::size_t at, std::size_t depth, const Refs &refs)
 {
-    Parsed parsed = parseNode(child, kChild, depth + 1);
+    Parsed parsed = parseNode(child, kChild, depth + 1, refs);
     if (auto *failure = std::get_if<SchemaError>(&parsed)) {
         return inChild(std::move(*failure), at);
     }
@@ -640,7 +678,8 @@ std::variant<std::unique_ptr<ValueSchema>, SchemaError> readChild(const json::Va
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
-std::optional<SchemaError> readList(const Members &members, std::size_t depth, ValueSchema &schema)
+std::optional<SchemaError> readList(const Members &members, std::size_t depth, const Refs &refs,
+                                    ValueSchema &schema)
 {
     const json::Value *items = members.value(Keyword::Items);
     if (items == nullptr) {
@@ -650,7 +689,7 @@ std::optional<SchemaError> readList(const Members &members, std::size_t depth, V
     if (items->kind() != json::Kind::Object) {
         return error(SchemaErrorCode::WrongKeywordType, at);
     }
-    auto child = readChild(*items, at, depth);
+    auto child = readChild(*items, at, depth, refs);
     if (auto *failure = std::get_if<SchemaError>(&child)) {
         return std::move(*failure);
     }
@@ -668,7 +707,8 @@ std::optional<SchemaError> readList(const Members &members, std::size_t depth, V
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
-std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, ValueSchema &schema)
+std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, const Refs &refs,
+                                     ValueSchema &schema)
 {
     const json::Value *properties = members.value(Keyword::Properties);
     if (properties == nullptr) {
@@ -687,7 +727,7 @@ std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, 
         if (!isPathSegment(all[i].key)) {
             return inChild(error(SchemaErrorCode::BadKeywordValue, i), at);
         }
-        auto child = readChild(all[i].value, i, depth);
+        auto child = readChild(all[i].value, i, depth, refs);
         if (auto *failure = std::get_if<SchemaError>(&child)) {
             return inChild(std::move(*failure), at);
         }
@@ -705,7 +745,8 @@ std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, 
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
-std::optional<SchemaError> readMap(const Members &members, std::size_t depth, ValueSchema &schema)
+std::optional<SchemaError> readMap(const Members &members, std::size_t depth, const Refs &refs,
+                                   ValueSchema &schema)
 {
     const json::Value *entries = members.value(Keyword::AdditionalProperties);
     if (entries == nullptr) {
@@ -715,7 +756,7 @@ std::optional<SchemaError> readMap(const Members &members, std::size_t depth, Va
     if (entries->kind() != json::Kind::Object) {
         return error(SchemaErrorCode::WrongKeywordType, at); // a schema, never a boolean (§5.1)
     }
-    auto child = readChild(*entries, at, depth);
+    auto child = readChild(*entries, at, depth, refs);
     if (auto *failure = std::get_if<SchemaError>(&child)) {
         return std::move(*failure);
     }
@@ -729,24 +770,23 @@ std::optional<SchemaError> readMap(const Members &members, std::size_t depth, Va
 
 // A list, group or map that is `depth` levels deep: below `depth` other lists, groups or maps.
 // NOLINTNEXTLINE(misc-no-recursion)
-Parsed parseComposite(const json::Value &node, NodeContext context, std::size_t depth, bool array)
+Parsed parseComposite(const json::Value &node, NodeContext context, std::size_t depth, bool array,
+                      const Refs &refs)
 {
     Members members(node);
     if (auto failure = findKeywords(node, context, members)) {
         return *failure;
     }
-    if (members.has(Keyword::Ref)) {
-        return error(SchemaErrorCode::NotSupportedYet, members.index(Keyword::Ref));
-    }
     if (members.has(Keyword::AnyType)) {
         return error(SchemaErrorCode::ConflictingKeywords, members.index(Keyword::AnyType));
+    }
+    // Before the kind, so a fourth level is TooDeep however incomplete it is.
+    if (depth >= kMaxNesting) {
+        return error(SchemaErrorCode::TooDeep, members.index(Keyword::Type));
     }
     ValueSchema schema;
     if (auto failure = readKind(members, array, schema)) {
         return *failure;
-    }
-    if (depth >= kMaxNesting) {
-        return error(SchemaErrorCode::TooDeep, members.index(Keyword::Type));
     }
     if (auto failure = checkPlacement(members, schema.kind)) {
         return *failure;
@@ -757,15 +797,16 @@ Parsed parseComposite(const json::Value &node, NodeContext context, std::size_t 
     std::optional<SchemaError> failure;
     switch (schema.kind) {
     case Kind::List:
-        failure = readList(members, depth, schema);
+        failure = readList(members, depth, refs, schema);
         break;
     case Kind::Group:
-        failure = readGroup(members, depth, schema);
+        failure = readGroup(members, depth, refs, schema);
         break;
     case Kind::Map:
-        failure = readMap(members, depth, schema);
+        failure = readMap(members, depth, refs, schema);
         break;
     case Kind::Scalar:
+    case Kind::Ref:
         break;
     }
     if (failure) {
@@ -777,11 +818,95 @@ Parsed parseComposite(const json::Value &node, NodeContext context, std::size_t 
     return schema;
 }
 
-// NOLINTNEXTLINE(misc-no-recursion)
-Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth)
+// §5.6: which keywords may stand next to `$ref`. The root-only keywords of §4 are left to the
+// catalog by findKeywords().
+bool allowedNextToRef(Keyword keyword)
 {
+    switch (keyword) {
+    case Keyword::Ref:
+    case Keyword::Title:
+    case Keyword::Description:
+    case Keyword::Default:
+    case Keyword::Deprecated:
+    case Keyword::ReadOnly:
+    case Keyword::Comment:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The `$defs` entry a `$ref` value names, or null when it is malformed or names none.
+const Definition *referenced(const json::Value &value, const Refs &refs)
+{
+    if (value.kind() != json::Kind::String || !value.string().starts_with(kRefPrefix) ||
+        refs.definitions == nullptr) {
+        return nullptr;
+    }
+    const std::string_view name = value.string().substr(kRefPrefix.size());
+    return isId(name) ? refs.definitions->find(name) : nullptr;
+}
+
+// A node with `$ref` that is `depth` levels deep.
+Parsed parseRef(const json::Value &node, NodeContext context, std::size_t depth, const Refs &refs)
+{
+    // Before any other check, so a `$ref` inside `$defs` is always reported as such.
+    if (refs.inDefinition) {
+        return error(SchemaErrorCode::NestedReference, memberIndex(node, "$ref"));
+    }
+    Members members(node);
+    if (auto failure = findKeywords(node, context, members)) {
+        return *failure;
+    }
+    const std::size_t at = members.index(Keyword::Ref);
+    for (const Keyword shape : {Keyword::Type, Keyword::AnyType}) {
+        if (members.has(shape)) {
+            return error(SchemaErrorCode::ConflictingKeywords, members.index(shape));
+        }
+    }
+    std::size_t misplaced = kNoMember;
+    for (std::size_t k = 0; k < kKeywordCount; ++k) {
+        const auto keyword = static_cast<Keyword>(k);
+        if (members.has(keyword) && !allowedNextToRef(keyword)) {
+            misplaced = std::min(misplaced, members.index(keyword));
+        }
+    }
+    if (misplaced != kNoMember) {
+        return error(SchemaErrorCode::NotForThisType, misplaced);
+    }
+    const json::Value &value = *members.value(Keyword::Ref);
+    if (value.kind() != json::Kind::String) {
+        return error(SchemaErrorCode::WrongKeywordType, at);
+    }
+    const Definition *definition = referenced(value, refs);
+    if (definition == nullptr) {
+        return error(SchemaErrorCode::BadReference, at);
+    }
+    // §5.5: levels are counted after the `$ref` is resolved.
+    if (depth + definition->levels > kMaxNesting) {
+        return error(SchemaErrorCode::TooDeep, at);
+    }
+    ValueSchema schema;
+    schema.kind = Kind::Ref;
+    schema.ref = definition->name;
+    schema.definition = definition->schema;
+    if (auto failure = readAnnotations(members, schema)) {
+        return *failure;
+    }
+    if (auto bad = readDefault(members, context, schema)) {
+        return *bad;
+    }
+    return schema;
+}
+
+// NOLINTNEXTLINE(misc-no-recursion)
+Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth, const Refs &refs)
+{
+    if (node.kind() == json::Kind::Object && node.find("$ref") != nullptr) {
+        return parseRef(node, context, depth, refs);
+    }
     if (const std::optional<std::string_view> type = compositeType(node)) {
-        return parseComposite(node, context, depth, *type == "array");
+        return parseComposite(node, context, depth, *type == "array", refs);
     }
     auto scalar = parseScalarSchema(node, context);
     if (auto *failure = std::get_if<SchemaError>(&scalar)) {
@@ -798,10 +923,64 @@ Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth
 
 } // namespace
 
+// The result is the argument or a definition it shares, so it lives as long as the argument.
+const ValueSchema &resolved(const ValueSchema &schema)
+{
+    // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
+    return schema.kind == Kind::Ref ? *schema.definition : schema;
+}
+
+const Definition *Definitions::find(std::string_view name) const
+{
+    const auto found = std::ranges::lower_bound(byName, name, std::less<>{}, [this](std::size_t i) {
+        return std::string_view(entries[i].name);
+    });
+    if (found == byName.end() || entries[*found].name != name) {
+        return nullptr;
+    }
+    return &entries[*found];
+}
+
+std::variant<Definitions, SchemaError> parseDefinitions(const json::Value &defs)
+{
+    if (defs.kind() != json::Kind::Object) {
+        return error(SchemaErrorCode::NotAnObject);
+    }
+    Definitions definitions;
+    const auto all = defs.members();
+    definitions.entries.reserve(all.size());
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (!isId(all[i].key)) { // §5.6: `$defs` names use the id syntax (§3)
+            return error(SchemaErrorCode::BadKeywordValue, i);
+        }
+        Parsed parsed =
+            parseNode(all[i].value, kChild, 0, Refs{.definitions = nullptr, .inDefinition = true});
+        if (auto *failure = std::get_if<SchemaError>(&parsed)) {
+            return inChild(std::move(*failure), i);
+        }
+        auto schema = std::make_shared<const ValueSchema>(std::move(std::get<ValueSchema>(parsed)));
+        const std::size_t levels = nestingLevels(*schema);
+        definitions.entries.push_back(
+            Definition{.name = all[i].key, .schema = std::move(schema), .levels = levels});
+    }
+    definitions.byName.resize(definitions.entries.size());
+    std::iota(definitions.byName.begin(), definitions.byName.end(), std::size_t{0});
+    std::ranges::sort(definitions.byName, std::less<>{}, [&definitions](std::size_t i) {
+        return std::string_view(definitions.entries[i].name);
+    });
+    return definitions;
+}
+
+std::variant<ValueSchema, SchemaError>
+parseValueSchema(const json::Value &node, NodeContext context, const Definitions &definitions)
+{
+    return parseNode(node, context, 0, Refs{.definitions = &definitions, .inDefinition = false});
+}
+
 std::variant<ValueSchema, SchemaError> parseValueSchema(const json::Value &node,
                                                         NodeContext context)
 {
-    return parseNode(node, context, 0);
+    return parseNode(node, context, 0, Refs{});
 }
 
 } // namespace hyprconfig::core::schema
