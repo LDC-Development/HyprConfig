@@ -43,7 +43,32 @@
       "id": "general",
       "title": "General",
       "sections": [
-        { "id": "shell", "title": "Shell", "options": ["enabled"] }
+        {
+          "id": "shell",
+          "title": "Shell",
+          "options": ["enabled", "general.showOverFullscreen", "general.language", "general.logo"]
+        },
+        {
+          "id": "apps",
+          "title": "Apps",
+          "description": "The commands Caelestia runs to open these apps. HyprConfig shows them but can't change them yet: edit them in Nexus or in Caelestia's own file.",
+          "options": ["general.apps.terminal", "general.apps.audio", "general.apps.playback", "general.apps.explorer"]
+        },
+        {
+          "id": "idle",
+          "title": "Idle",
+          "options": [
+            "general.idle.lockBeforeSleep",
+            "general.idle.inhibitWhenAudio",
+            "general.idle.inhibitWhenCharging",
+            "general.idle.timeouts"
+          ]
+        },
+        {
+          "id": "battery",
+          "title": "Battery",
+          "options": ["general.battery.warnLevels", "general.battery.criticalLevel"]
+        }
       ]
     },
     {
@@ -209,6 +234,41 @@
           ]
         }
       ]
+    },
+    {
+      "id": "paths",
+      "title": "Files and pictures",
+      "description": "Folders Caelestia reads, and the pictures and animations it shows.",
+      "sections": [
+        {
+          "id": "folders",
+          "title": "Folders",
+          "options": ["paths.wallpaperDir", "paths.lyricsDir"]
+        },
+        {
+          "id": "pictures",
+          "title": "Pictures and animations",
+          "options": [
+            "paths.sessionGif",
+            "general.sessionGifSpeed",
+            "paths.mediaGif",
+            "general.mediaGifSpeedAdjustment",
+            "paths.noNotifsPic",
+            "paths.lockNoNotifsPic"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nexus",
+      "title": "Settings window",
+      "description": "Nexus, Caelestia's own settings window.",
+      "sections": [
+        {
+          "id": "nexus",
+          "options": ["nexus.wallpapersPerRow", "nexus.maxNetworksShown", "nexus.networkRescanInterval"]
+        }
+      ]
     }
   ],
   "options": {
@@ -220,6 +280,229 @@
       "x-scopes": ["global", "monitor"],
       "x-keywords": ["hide", "disable", "monitor"],
       "$comment": "rootnodes.hpp. Read per screen in Screens.qml."
+    },
+    "general.showOverFullscreen": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show over fullscreen apps",
+      "description": "Keep the bar and the panels above fullscreen windows instead of behind them.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "generalconfig.hpp. Moves the content window to the overlay layer (ContentWindow.qml)."
+    },
+    "general.language": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "en_US",
+      "x-defaultFromTarget": true,
+      "title": "Language",
+      "description": "Language of Caelestia's texts, as a locale name such as pt_BR. When not set, Caelestia follows the system language. A language Caelestia has no translation for falls back to the system language.",
+      "x-keywords": ["translation", "locale"],
+      "$comment": "generalconfig.hpp. Global only. The stored default is empty, which means the system language (resolveLanguage() in translator.cpp), so the default here is only an example."
+    },
+    "general.logo": {
+      "type": "string",
+      "maxLength": 4096,
+      "default": "",
+      "title": "Logo",
+      "description": "Logo shown in the bar: caelestia for Caelestia's logo, an icon name, or the path of a picture. When empty, the logo of the system is used.",
+      "$comment": "generalconfig.hpp. Global only. See SysInfo.qml. Not format path or icon-name, because it can be either."
+    },
+    "general.apps.terminal": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["foot"],
+      "title": "Terminal",
+      "description": "The program and its arguments.",
+      "x-executes": true,
+      "$comment": "generalconfig.hpp. Global only. Started as a program."
+    },
+    "general.apps.audio": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["pwvucontrol"],
+      "title": "Audio settings",
+      "description": "The program and its arguments.",
+      "x-executes": true,
+      "$comment": "generalconfig.hpp. Global only. Started as a program."
+    },
+    "general.apps.playback": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["mpv"],
+      "title": "Media player",
+      "description": "The program and its arguments.",
+      "x-executes": true,
+      "$comment": "generalconfig.hpp. Global only. Started as a program."
+    },
+    "general.apps.explorer": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["thunar"],
+      "title": "File manager",
+      "description": "The program and its arguments.",
+      "x-executes": true,
+      "$comment": "generalconfig.hpp. Global only. Started as a program."
+    },
+    "general.idle.lockBeforeSleep": {
+      "type": "boolean",
+      "default": true,
+      "title": "Lock before sleep",
+      "description": "Lock the screen right before the computer goes to sleep.",
+      "x-keywords": ["suspend", "lock screen"],
+      "$comment": "generalconfig.hpp. Global only. See IdleMonitors.qml."
+    },
+    "general.idle.inhibitWhenAudio": {
+      "type": "boolean",
+      "default": true,
+      "title": "Not while media plays",
+      "description": "Pause every idle step while a media player is playing.",
+      "$comment": "generalconfig.hpp. Global only."
+    },
+    "general.idle.inhibitWhenCharging": {
+      "type": "boolean",
+      "default": false,
+      "title": "Not while charging",
+      "description": "Pause every idle step while the computer is on a charger.",
+      "$comment": "generalconfig.hpp. Global only."
+    },
+    "general.idle.timeouts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean", "default": true, "title": "On" },
+          "timeout": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "x-step": 10,
+            "x-unit": "s",
+            "default": 300,
+            "title": "After",
+            "description": "Seconds without input before the step runs."
+          },
+          "idleAction": {
+            "x-anyType": ["string", "array-of-string"],
+            "maxLength": 4096,
+            "maxItems": 100,
+            "title": "When idle",
+            "description": "lock, a Hyprland dispatch, or a program with its arguments.",
+            "x-executes": true
+          },
+          "returnAction": {
+            "x-anyType": ["string", "array-of-string"],
+            "maxLength": 4096,
+            "maxItems": 100,
+            "title": "When active again",
+            "description": "unlock, a Hyprland dispatch, or a program with its arguments.",
+            "x-executes": true
+          },
+          "inhibitWhenAudio": { "type": "boolean", "default": false, "title": "Not while media plays" },
+          "inhibitWhenCharging": { "type": "boolean", "default": false, "title": "Not while charging" },
+          "respectInhibitors": {
+            "type": "boolean",
+            "default": true,
+            "title": "Respect apps that block idle",
+            "description": "Wait while an app, such as a video player, asks the system to stay awake."
+          }
+        },
+        "x-order": [
+          "enabled",
+          "timeout",
+          "idleAction",
+          "returnAction",
+          "inhibitWhenAudio",
+          "inhibitWhenCharging",
+          "respectInhibitors"
+        ]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "default": [
+        { "timeout": 180, "idleAction": "lock" },
+        { "timeout": 300, "idleAction": "dpms off", "returnAction": "dpms on" },
+        { "timeout": 600, "idleAction": ["suspendThenHibernate"] }
+      ],
+      "title": "Idle steps",
+      "description": "What happens after some time without input, such as locking the screen or turning it off. The actions are commands, so steps can't be added, removed or reordered here yet.",
+      "x-keywords": ["timeout", "screen off", "suspend", "dpms"],
+      "$comment": "generalconfig.hpp. Global only. A string action goes to Hypr.dispatch() as Lua, a list is started as a program (handleIdleAction() in IdleMonitors.qml), so both are commands. Timeout limits chosen by hand: one second to one day."
+    },
+    "general.battery.warnLevels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "x-step": 1,
+            "x-unit": "percent",
+            "default": 15,
+            "title": "Battery level",
+            "description": "The warning shows when the battery falls to this level."
+          },
+          "title": { "type": "string", "maxLength": 256, "title": "Title" },
+          "message": { "type": "string", "maxLength": 1024, "title": "Message" },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Icon",
+            "description": "Name of a Material Symbols icon."
+          },
+          "critical": {
+            "type": "boolean",
+            "default": false,
+            "title": "Critical",
+            "description": "Show the warning as an error."
+          }
+        },
+        "x-order": ["level", "title", "message", "icon", "critical"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "default": [
+        {
+          "level": 20,
+          "title": "Low battery",
+          "message": "You might want to plug in a charger",
+          "icon": "battery_android_frame_2"
+        },
+        {
+          "level": 10,
+          "title": "Did you see the previous message?",
+          "message": "You should probably plug in a charger <b>now</b>",
+          "icon": "battery_android_frame_1"
+        },
+        {
+          "level": 5,
+          "title": "Critical battery level",
+          "message": "PLUG THE CHARGER RIGHT NOW!!",
+          "icon": "battery_android_alert",
+          "critical": true
+        }
+      ],
+      "title": "Battery warnings",
+      "description": "Warnings shown as the battery runs down.",
+      "x-keywords": ["low battery", "notification"],
+      "$comment": "generalconfig.hpp. Global only. See BatteryMonitor.qml. Caelestia's own item default for level is -1, which never matches; 15 is only what a new item starts with here. Text limits chosen by hand."
+    },
+    "general.battery.criticalLevel": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "x-step": 1,
+      "x-unit": "percent",
+      "default": 3,
+      "title": "Hibernate at",
+      "description": "When the battery falls to this level, Caelestia hibernates the computer after a 5 second warning.",
+      "x-keywords": ["critical", "hibernate"],
+      "$comment": "generalconfig.hpp. Global only. See BatteryMonitor.qml. Limits chosen by hand: above 50 a laptop would hibernate soon after it is unplugged."
     },
     "bar.persistent": {
       "type": "boolean",
@@ -934,6 +1217,125 @@
         ]
       },
       "$comment": "sidebarconfig.hpp. See Interactions.qml. Limits chosen by hand: Nexus has no control for it, and 4000 px covers the tallest screens."
+    },
+    "paths.wallpaperDir": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "~/Pictures/Wallpapers",
+      "x-defaultFromTarget": true,
+      "title": "Wallpaper folder",
+      "description": "Folder Caelestia lists wallpapers from. When not set, it is the Wallpapers folder inside your Pictures folder.",
+      "x-keywords": ["background", "directory"],
+      "$comment": "userpaths.hpp. Global only. The default is worked out at run time from the XDG Pictures folder."
+    },
+    "paths.lyricsDir": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "~/Music/Lyrics/",
+      "x-defaultFromTarget": true,
+      "title": "Lyrics folder",
+      "description": "Folder Caelestia reads song lyrics from. When not set, it is the Lyrics folder inside your Music folder.",
+      "x-keywords": ["directory", "music"],
+      "$comment": "userpaths.hpp. Global only. The default is worked out at run time from the XDG Music folder."
+    },
+    "paths.sessionGif": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "root:/assets/kurukuru.gif",
+      "title": "Session menu animation",
+      "description": "Animated picture in the session menu. root: means a file that comes with Caelestia.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "userpaths.hpp."
+    },
+    "general.sessionGifSpeed": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 3,
+      "x-step": 0.1,
+      "default": 0.7,
+      "title": "Session menu animation speed",
+      "description": "Playback speed of the session menu animation. 1 is normal speed.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "generalconfig.hpp. See session Content.qml. Limits chosen by hand."
+    },
+    "paths.mediaGif": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "root:/assets/bongocat.gif",
+      "title": "Media animation",
+      "description": "Animated picture next to the media player in the dashboard. It moves to the beat of the music.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "userpaths.hpp."
+    },
+    "general.mediaGifSpeedAdjustment": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 1000,
+      "x-step": 10,
+      "default": 300,
+      "title": "Media animation beat divider",
+      "description": "The animation plays at the music's beats per minute divided by this number. Higher values make it slower.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "generalconfig.hpp. speed = bpm / this (dashboard Media.qml), so it must not be 0. Limits chosen by hand."
+    },
+    "paths.noNotifsPic": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "root:/assets/dino.png",
+      "title": "No notifications picture",
+      "description": "Picture in the sidebar when there are no notifications.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "userpaths.hpp."
+    },
+    "paths.lockNoNotifsPic": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "root:/assets/dino.png",
+      "title": "No notifications picture on the lock screen",
+      "description": "Picture on the lock screen when there are no notifications.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "userpaths.hpp."
+    },
+    "nexus.wallpapersPerRow": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12,
+      "x-step": 1,
+      "default": 4,
+      "title": "Wallpapers per row",
+      "description": "How many wallpapers each row of Nexus's wallpaper picker shows.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "nexusconfig.hpp. Limits chosen by hand."
+    },
+    "nexus.maxNetworksShown": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "x-step": 1,
+      "default": 5,
+      "title": "Networks shown",
+      "description": "How many Wi-Fi networks Nexus lists before the rest is hidden behind a button.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "nexusconfig.hpp. See NetworkPage.qml. Limits chosen by hand."
+    },
+    "nexus.networkRescanInterval": {
+      "type": "integer",
+      "minimum": 5000,
+      "maximum": 120000,
+      "x-step": 5000,
+      "x-unit": "ms",
+      "default": 15000,
+      "title": "Wi-Fi rescan interval",
+      "description": "How often Nexus looks for Wi-Fi networks while its network page is open.",
+      "$comment": "nexusconfig.hpp. Global only. Limits from the Nexus slider, which shows seconds (5 to 120 in steps of 5)."
     }
   },
   "storage": {
@@ -1190,6 +1592,87 @@
       "sidebar.minHoverThreshold": {
         "global": { "location": "main", "path": ["sidebar", "minHoverThreshold"] },
         "monitor": { "location": "main_monitor", "path": ["sidebar", "minHoverThreshold"] }
+      },
+      "general.showOverFullscreen": {
+        "global": { "location": "main", "path": ["general", "showOverFullscreen"] },
+        "monitor": { "location": "main_monitor", "path": ["general", "showOverFullscreen"] }
+      },
+      "general.language": {
+        "global": { "location": "main", "path": ["general", "language"] }
+      },
+      "general.logo": {
+        "global": { "location": "main", "path": ["general", "logo"] }
+      },
+      "general.apps.terminal": {
+        "global": { "location": "main", "path": ["general", "apps", "terminal"] }
+      },
+      "general.apps.audio": {
+        "global": { "location": "main", "path": ["general", "apps", "audio"] }
+      },
+      "general.apps.playback": {
+        "global": { "location": "main", "path": ["general", "apps", "playback"] }
+      },
+      "general.apps.explorer": {
+        "global": { "location": "main", "path": ["general", "apps", "explorer"] }
+      },
+      "general.idle.lockBeforeSleep": {
+        "global": { "location": "main", "path": ["general", "idle", "lockBeforeSleep"] }
+      },
+      "general.idle.inhibitWhenAudio": {
+        "global": { "location": "main", "path": ["general", "idle", "inhibitWhenAudio"] }
+      },
+      "general.idle.inhibitWhenCharging": {
+        "global": { "location": "main", "path": ["general", "idle", "inhibitWhenCharging"] }
+      },
+      "general.idle.timeouts": {
+        "global": { "location": "main", "path": ["general", "idle", "timeouts"] }
+      },
+      "general.battery.warnLevels": {
+        "global": { "location": "main", "path": ["general", "battery", "warnLevels"] }
+      },
+      "general.battery.criticalLevel": {
+        "global": { "location": "main", "path": ["general", "battery", "criticalLevel"] }
+      },
+      "paths.wallpaperDir": {
+        "global": { "location": "main", "path": ["paths", "wallpaperDir"] }
+      },
+      "paths.lyricsDir": {
+        "global": { "location": "main", "path": ["paths", "lyricsDir"] }
+      },
+      "paths.sessionGif": {
+        "global": { "location": "main", "path": ["paths", "sessionGif"] },
+        "monitor": { "location": "main_monitor", "path": ["paths", "sessionGif"] }
+      },
+      "general.sessionGifSpeed": {
+        "global": { "location": "main", "path": ["general", "sessionGifSpeed"] },
+        "monitor": { "location": "main_monitor", "path": ["general", "sessionGifSpeed"] }
+      },
+      "paths.mediaGif": {
+        "global": { "location": "main", "path": ["paths", "mediaGif"] },
+        "monitor": { "location": "main_monitor", "path": ["paths", "mediaGif"] }
+      },
+      "general.mediaGifSpeedAdjustment": {
+        "global": { "location": "main", "path": ["general", "mediaGifSpeedAdjustment"] },
+        "monitor": { "location": "main_monitor", "path": ["general", "mediaGifSpeedAdjustment"] }
+      },
+      "paths.noNotifsPic": {
+        "global": { "location": "main", "path": ["paths", "noNotifsPic"] },
+        "monitor": { "location": "main_monitor", "path": ["paths", "noNotifsPic"] }
+      },
+      "paths.lockNoNotifsPic": {
+        "global": { "location": "main", "path": ["paths", "lockNoNotifsPic"] },
+        "monitor": { "location": "main_monitor", "path": ["paths", "lockNoNotifsPic"] }
+      },
+      "nexus.wallpapersPerRow": {
+        "global": { "location": "main", "path": ["nexus", "wallpapersPerRow"] },
+        "monitor": { "location": "main_monitor", "path": ["nexus", "wallpapersPerRow"] }
+      },
+      "nexus.maxNetworksShown": {
+        "global": { "location": "main", "path": ["nexus", "maxNetworksShown"] },
+        "monitor": { "location": "main_monitor", "path": ["nexus", "maxNetworksShown"] }
+      },
+      "nexus.networkRescanInterval": {
+        "global": { "location": "main", "path": ["nexus", "networkRescanInterval"] }
       }
     }
   }
