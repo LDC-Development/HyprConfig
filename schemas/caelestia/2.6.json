@@ -3,12 +3,138 @@
   "target": "caelestia",
   "title": "Caelestia",
   "versions": { "min": "2.6.0", "max": "2.7.0" },
+  "$defs": {
+    "iconRule": {
+      "type": "object",
+      "title": "Icon rule",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "title": "Name",
+          "description": "Matches this exact name. Not used when a regular expression is set."
+        },
+        "regex": {
+          "type": "string",
+          "format": "regex",
+          "maxLength": 1024,
+          "title": "Regular expression",
+          "description": "Matches every name that fits this JavaScript regular expression."
+        },
+        "flags": {
+          "type": "string",
+          "maxLength": 8,
+          "title": "Regular expression flags",
+          "description": "JavaScript flags for the regular expression, for example i to ignore case."
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 64,
+          "title": "Icon",
+          "description": "Name of a Material Symbols icon, for example star. A rule without an icon is skipped."
+        }
+      },
+      "x-order": ["name", "regex", "flags", "icon"],
+      "$comment": "IconRule in common.hpp. Matched by matchIconRule() in Icons.qml."
+    }
+  },
   "groups": [
     {
       "id": "general",
       "title": "General",
       "sections": [
         { "id": "shell", "title": "Shell", "options": ["enabled"] }
+      ]
+    },
+    {
+      "id": "bar",
+      "title": "Bar",
+      "description": "The bar along the left edge of the screen.",
+      "sections": [
+        {
+          "id": "visibility",
+          "title": "Visibility",
+          "options": ["bar.persistent", "bar.showOnHover", "bar.dragThreshold", "bar.excludedScreens"]
+        },
+        {
+          "id": "items",
+          "title": "Items",
+          "options": ["bar.entries"]
+        },
+        {
+          "id": "scrolling",
+          "title": "Scrolling",
+          "options": ["bar.scrollActions.workspaces", "bar.scrollActions.volume", "bar.scrollActions.brightness"]
+        },
+        {
+          "id": "workspaces",
+          "title": "Workspaces",
+          "options": [
+            "bar.workspaces.shown",
+            "bar.workspaces.showUnoccupied",
+            "bar.workspaces.perMonitor",
+            "bar.workspaces.activeIndicator",
+            "bar.workspaces.activeTrail",
+            "bar.workspaces.occupiedBg"
+          ]
+        },
+        {
+          "id": "workspaceLabels",
+          "title": "Workspace labels and icons",
+          "options": [
+            "bar.workspaces.displayType",
+            "bar.workspaces.specialDisplayType",
+            "bar.workspaces.label",
+            "bar.workspaces.occupiedLabel",
+            "bar.workspaces.activeLabel",
+            "bar.workspaces.capitalisation",
+            "bar.workspaces.workspaceIcons",
+            "bar.workspaces.specialWorkspaceIcons"
+          ]
+        },
+        {
+          "id": "workspaceWindows",
+          "title": "Windows on workspaces",
+          "options": [
+            "bar.workspaces.showWindows",
+            "bar.workspaces.showWindowsOnSpecialWorkspaces",
+            "bar.workspaces.maxWindowIcons",
+            "bar.workspaces.windowIcons",
+            "bar.workspaces.ignoredTags"
+          ]
+        },
+        {
+          "id": "activeWindow",
+          "title": "Active window",
+          "options": [
+            "bar.activeWindow.showOnHover",
+            "bar.popouts.activeWindow",
+            "bar.activeWindow.compact",
+            "bar.activeWindow.inverted"
+          ]
+        },
+        {
+          "id": "tray",
+          "title": "Tray",
+          "options": [
+            "bar.popouts.tray",
+            "bar.tray.compact",
+            "bar.tray.background",
+            "bar.tray.recolour",
+            "bar.tray.hiddenIcons",
+            "bar.tray.iconSubs"
+          ]
+        },
+        {
+          "id": "clock",
+          "title": "Clock",
+          "options": ["bar.clock.showDate", "bar.clock.showSeconds", "bar.clock.showIcon", "bar.clock.background"]
+        },
+        {
+          "id": "statusIcons",
+          "title": "Status icons",
+          "options": ["bar.statusIcons", "bar.popouts.statusIcons"]
+        }
       ]
     },
     {
@@ -94,6 +220,476 @@
       "x-scopes": ["global", "monitor"],
       "x-keywords": ["hide", "disable", "monitor"],
       "$comment": "rootnodes.hpp. Read per screen in Screens.qml."
+    },
+    "bar.persistent": {
+      "type": "boolean",
+      "default": true,
+      "title": "Always show the bar",
+      "description": "Turn off to hide the bar until you bring it out with the mouse.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["hide", "autohide", "panel", "taskbar"],
+      "$comment": "barconfig.hpp. See BarWrapper.qml."
+    },
+    "bar.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show on hover",
+      "description": "Show the hidden bar when the mouse reaches its edge of the screen. When off, the bar comes out only when dragged.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "bar.persistent", "equals": false },
+      "$comment": "barconfig.hpp. Nexus shows it only when the bar is not persistent."
+    },
+    "bar.dragThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 20,
+      "title": "Drag distance to show",
+      "description": "How far the mouse must be dragged from the edge to show or hide the bar.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "bar.persistent", "equals": false },
+      "$comment": "barconfig.hpp. Limits from the Nexus slider. See Interactions.qml."
+    },
+    "bar.excludedScreens": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 256, "title": "Monitor" },
+      "maxItems": 100,
+      "default": [],
+      "title": "Monitors without a bar",
+      "description": "Monitors where the bar is not shown. Each entry is a monitor name, such as DP-1, or a regular expression written between ^ and $.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["monitor", "exclude", "hide"],
+      "$comment": "barconfig.hpp. Matched by testRegexList() in Strings.qml: an entry is a regular expression only when it starts with ^ and ends with $, so it can't use format monitor or regex."
+    },
+    "bar.entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": ["logo", "workspaces", "spacer", "activeWindow", "tray", "clock", "statusIcons", "power"],
+            "x-enumLabels": ["Logo", "Workspaces", "Spacer", "Active window", "Tray", "Clock", "Status icons", "Power button"],
+            "default": "spacer",
+            "title": "Item"
+          },
+          "enabled": { "type": "boolean", "default": true, "title": "Shown" }
+        },
+        "x-order": ["id", "enabled"],
+        "required": ["id"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "id",
+      "default": [
+        { "id": "logo", "enabled": true },
+        { "id": "workspaces", "enabled": true },
+        { "id": "spacer", "enabled": true },
+        { "id": "activeWindow", "enabled": true },
+        { "id": "spacer", "enabled": true },
+        { "id": "tray", "enabled": true },
+        { "id": "clock", "enabled": true },
+        { "id": "statusIcons", "enabled": true },
+        { "id": "power", "enabled": true }
+      ],
+      "title": "Bar items",
+      "description": "What the bar shows, from top to bottom. Spacers push the items around them apart.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["layout", "order", "modules"],
+      "$comment": "barconfig.hpp, ListEntry in common.hpp. The ids are the ones Bar.qml knows."
+    },
+    "bar.scrollActions.workspaces": {
+      "type": "boolean",
+      "default": true,
+      "title": "Scroll to switch workspaces",
+      "description": "Scrolling over the workspaces switches between them.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.scrollActions.volume": {
+      "type": "boolean",
+      "default": true,
+      "title": "Scroll to change the volume",
+      "description": "Scrolling over the top half of the bar changes the volume.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.scrollActions.brightness": {
+      "type": "boolean",
+      "default": true,
+      "title": "Scroll to change the brightness",
+      "description": "Scrolling over the bottom half of the bar changes the screen brightness.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.shown": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "x-step": 1,
+      "default": 5,
+      "title": "Workspaces shown",
+      "description": "How many workspaces the bar shows at a time.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. Limits from the Nexus slider."
+    },
+    "bar.workspaces.showUnoccupied": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show empty workspaces",
+      "description": "Also show workspaces that have no windows and are not active.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.perMonitor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Only this monitor's workspaces",
+      "description": "Hide workspaces that are on other monitors.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.activeIndicator": {
+      "type": "boolean",
+      "default": true,
+      "title": "Mark the active workspace",
+      "description": "Draw a marker that moves to the active workspace.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.activeTrail": {
+      "type": "boolean",
+      "default": true,
+      "title": "Marker trail",
+      "description": "The marker stretches as it moves to another workspace.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "bar.workspaces.activeIndicator", "equals": true },
+      "$comment": "barconfig.hpp. See ActiveIndicator.qml."
+    },
+    "bar.workspaces.occupiedBg": {
+      "type": "boolean",
+      "default": false,
+      "title": "Background behind busy workspaces",
+      "description": "Draw a background behind workspaces that have windows.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.displayType": {
+      "type": "string",
+      "enum": ["Shapes", "Text", "Icons"],
+      "x-enumLabels": ["Shapes", "Text", "Icons"],
+      "x-enumDescriptions": [
+        "A shape for each workspace.",
+        "The workspace label, or its number or name.",
+        "The icon from the workspace icon rules, or the text when no rule matches."
+      ],
+      "x-enumCaseInsensitive": true,
+      "default": "Shapes",
+      "title": "Workspace style",
+      "description": "How each workspace is drawn.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp, enum BarWorkspaceDisplay. See Workspace.qml."
+    },
+    "bar.workspaces.specialDisplayType": {
+      "type": "string",
+      "enum": ["Shapes", "Text", "Icons"],
+      "x-enumLabels": ["Shapes", "Text", "Icons"],
+      "x-enumDescriptions": [
+        "A shape for each special workspace.",
+        "The special workspace name.",
+        "The icon from the special workspace icon rules, or the name when no rule matches."
+      ],
+      "x-enumCaseInsensitive": true,
+      "default": "Icons",
+      "title": "Special workspace style",
+      "description": "How special workspaces, such as scratchpads, are drawn.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp, enum BarWorkspaceDisplay. See SpecialWorkspaces.qml."
+    },
+    "bar.workspaces.label": {
+      "type": "string",
+      "maxLength": 32,
+      "default": "  ",
+      "title": "Workspace label",
+      "description": "Text shown for each workspace in the Text and Icons styles. When empty, the workspace number or name is shown.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. The default is a Nerd Font glyph and two spaces. maxLength chosen by hand."
+    },
+    "bar.workspaces.occupiedLabel": {
+      "type": "string",
+      "maxLength": 32,
+      "default": "󰮯",
+      "title": "Label of a busy workspace",
+      "description": "Text shown for a workspace that has windows. When empty, the workspace label is used.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. The default is a Nerd Font glyph. maxLength chosen by hand."
+    },
+    "bar.workspaces.activeLabel": {
+      "type": "string",
+      "maxLength": 32,
+      "default": "󰮯",
+      "title": "Label of the active workspace",
+      "description": "Text shown for the active workspace. When empty, the other labels are used.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. The default is a Nerd Font glyph. maxLength chosen by hand."
+    },
+    "bar.workspaces.capitalisation": {
+      "type": "string",
+      "enum": ["Preserve", "Upper", "Lower"],
+      "x-enumLabels": ["As written", "Uppercase", "Lowercase"],
+      "x-enumCaseInsensitive": true,
+      "default": "Preserve",
+      "title": "Name capitalization",
+      "description": "How workspace names are written when no label is set.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp, enum BarWorkspaceCapitalisation."
+    },
+    "bar.workspaces.workspaceIcons": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/iconRule" },
+      "maxItems": 100,
+      "x-ordered": true,
+      "default": [],
+      "title": "Workspace icon rules",
+      "description": "Icons for workspaces in the Icons style, matched against the workspace name. The first rule that matches is used.",
+      "x-advanced": true,
+      "$comment": "barconfig.hpp. Global only."
+    },
+    "bar.workspaces.specialWorkspaceIcons": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/iconRule" },
+      "maxItems": 100,
+      "x-ordered": true,
+      "default": [
+        { "name": "special", "icon": "star" },
+        { "name": "communication", "icon": "forum" },
+        { "name": "music", "icon": "music_cast" },
+        { "name": "todo", "icon": "checklist" },
+        { "name": "sysmon", "icon": "monitor_heart" }
+      ],
+      "title": "Special workspace icon rules",
+      "description": "Icons for special workspaces in the Icons style, matched against the name without its special: prefix. The first rule that matches is used.",
+      "x-advanced": true,
+      "$comment": "barconfig.hpp. Global only. Names are trimmed by trimWsName() in Hypr.qml."
+    },
+    "bar.workspaces.showWindows": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show window icons",
+      "description": "Show the icons of the open windows on each workspace.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.workspaces.showWindowsOnSpecialWorkspaces": {
+      "type": "boolean",
+      "default": true,
+      "title": "Window icons on special workspaces",
+      "description": "Show the icons of the open windows on special workspaces.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. Separate from showWindows (SpecialWorkspaces.qml)."
+    },
+    "bar.workspaces.maxWindowIcons": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-step": 1,
+      "default": 5,
+      "title": "Window icons per workspace",
+      "description": "The most window icons shown on one workspace. 0 shows none.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. Limits from the Nexus slider."
+    },
+    "bar.workspaces.windowIcons": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/iconRule" },
+      "maxItems": 100,
+      "x-ordered": true,
+      "default": [{ "regex": "steam(_app_(default|[0-9]+))?", "icon": "sports_esports" }],
+      "title": "Window icon rules",
+      "description": "Icons for windows, matched against the window class. They are used on the workspaces and next to the active window title. The first rule that matches is used.",
+      "x-advanced": true,
+      "$comment": "barconfig.hpp. Global only. See getAppCategoryIcon() in Icons.qml."
+    },
+    "bar.workspaces.ignoredTags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 128, "title": "Tag" },
+      "maxItems": 100,
+      "default": ["hide_in_bar", "xwl_popup"],
+      "title": "Hidden window tags",
+      "description": "Windows with one of these Hyprland tags are left out of the workspaces in the bar.",
+      "x-advanced": true,
+      "$comment": "barconfig.hpp. Global only. See isToplevelIgnored() in Hypr.qml."
+    },
+    "bar.activeWindow.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Title only on hover",
+      "description": "Show the title of the active window only while the mouse is over it.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.popouts.activeWindow": {
+      "type": "boolean",
+      "default": true,
+      "title": "Details on hover",
+      "description": "Show a pop-out with details about the active window while the mouse is over its title.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "bar.activeWindow.showOnHover", "equals": true },
+      "$comment": "barconfig.hpp. Bar.qml needs both this and activeWindow.showOnHover."
+    },
+    "bar.activeWindow.compact": {
+      "type": "boolean",
+      "default": false,
+      "title": "Short title",
+      "description": "For a title with parts split by a dash, show only the last part, which is usually the app name. Notes - Editor becomes Editor.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. See ActiveWindow.qml."
+    },
+    "bar.activeWindow.inverted": {
+      "type": "boolean",
+      "default": false,
+      "title": "Read from bottom to top",
+      "description": "Turn the title so it reads from bottom to top instead of from top to bottom.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp. Rotates the title by 270 instead of 90 degrees."
+    },
+    "bar.popouts.tray": {
+      "type": "boolean",
+      "default": true,
+      "title": "Menu on hover",
+      "description": "Show a pop-out with the item's menu while the mouse is over a tray item.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.tray.compact": {
+      "type": "boolean",
+      "default": false,
+      "title": "Collapse the tray",
+      "description": "Keep the tray items behind a button that shows them.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.tray.background": {
+      "type": "boolean",
+      "default": false,
+      "title": "Background behind the tray",
+      "description": "Draw a background behind the tray items.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.tray.recolour": {
+      "type": "boolean",
+      "default": false,
+      "title": "Recolor tray icons",
+      "description": "Tint the tray icons with the color scheme.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.tray.hiddenIcons": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 256, "title": "Item id" },
+      "maxItems": 100,
+      "default": [],
+      "title": "Hidden tray items",
+      "description": "Tray items that are never shown, by their item id.",
+      "$comment": "barconfig.hpp. Global only."
+    },
+    "bar.tray.iconSubs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 256, "title": "Item id" },
+          "icon": { "type": "string", "format": "icon-name", "maxLength": 256, "title": "Icon name" },
+          "image": {
+            "type": "string",
+            "format": "path",
+            "maxLength": 4096,
+            "title": "Image",
+            "description": "When set, used instead of the icon name."
+          }
+        },
+        "x-order": ["id", "icon", "image"],
+        "required": ["id"]
+      },
+      "maxItems": 100,
+      "x-itemKey": "id",
+      "default": [],
+      "title": "Replacement tray icons",
+      "description": "Show another icon for a tray item, chosen by its item id.",
+      "x-advanced": true,
+      "$comment": "barconfig.hpp, BarTrayIconSub. Global only. See getTrayIcon() in Icons.qml."
+    },
+    "bar.clock.showDate": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show the date",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.clock.showSeconds": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show seconds",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.clock.showIcon": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show the clock icon",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.clock.background": {
+      "type": "boolean",
+      "default": false,
+      "title": "Background behind the clock",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
+    },
+    "bar.statusIcons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": ["lockStatus", "audio", "microphone", "kbLayout", "network", "bluetooth", "battery"],
+            "x-enumLabels": ["Caps Lock and Num Lock", "Volume", "Microphone", "Keyboard layout", "Network", "Bluetooth", "Battery"],
+            "title": "Icon"
+          },
+          "enabled": { "type": "boolean", "default": true, "title": "Shown" }
+        },
+        "x-order": ["id", "enabled"],
+        "required": ["id"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "id",
+      "default": [
+        { "id": "lockStatus", "enabled": true },
+        { "id": "audio", "enabled": false },
+        { "id": "microphone", "enabled": false },
+        { "id": "kbLayout", "enabled": false },
+        { "id": "network", "enabled": true },
+        { "id": "bluetooth", "enabled": true },
+        { "id": "battery", "enabled": true }
+      ],
+      "title": "Status icons",
+      "description": "The icons in the status group, from top to bottom.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp, ListEntry in common.hpp. The ids are the ones StatusIcons.qml knows."
+    },
+    "bar.popouts.statusIcons": {
+      "type": "boolean",
+      "default": true,
+      "title": "Details on hover",
+      "description": "Show a pop-out with details while the mouse is over a status icon.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "barconfig.hpp."
     },
     "border.thickness": {
       "type": "integer",
@@ -345,6 +941,172 @@
       "enabled": {
         "global": { "location": "main", "path": ["enabled"] },
         "monitor": { "location": "main_monitor", "path": ["enabled"] }
+      },
+      "bar.persistent": {
+        "global": { "location": "main", "path": ["bar", "persistent"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "persistent"] }
+      },
+      "bar.showOnHover": {
+        "global": { "location": "main", "path": ["bar", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "showOnHover"] }
+      },
+      "bar.dragThreshold": {
+        "global": { "location": "main", "path": ["bar", "dragThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "dragThreshold"] }
+      },
+      "bar.excludedScreens": {
+        "global": { "location": "main", "path": ["bar", "excludedScreens"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "excludedScreens"] }
+      },
+      "bar.entries": {
+        "global": { "location": "main", "path": ["bar", "entries"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "entries"] }
+      },
+      "bar.scrollActions.workspaces": {
+        "global": { "location": "main", "path": ["bar", "scrollActions", "workspaces"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "scrollActions", "workspaces"] }
+      },
+      "bar.scrollActions.volume": {
+        "global": { "location": "main", "path": ["bar", "scrollActions", "volume"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "scrollActions", "volume"] }
+      },
+      "bar.scrollActions.brightness": {
+        "global": { "location": "main", "path": ["bar", "scrollActions", "brightness"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "scrollActions", "brightness"] }
+      },
+      "bar.workspaces.shown": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "shown"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "shown"] }
+      },
+      "bar.workspaces.showUnoccupied": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "showUnoccupied"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "showUnoccupied"] }
+      },
+      "bar.workspaces.perMonitor": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "perMonitor"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "perMonitor"] }
+      },
+      "bar.workspaces.activeIndicator": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "activeIndicator"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "activeIndicator"] }
+      },
+      "bar.workspaces.activeTrail": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "activeTrail"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "activeTrail"] }
+      },
+      "bar.workspaces.occupiedBg": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "occupiedBg"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "occupiedBg"] }
+      },
+      "bar.workspaces.displayType": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "displayType"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "displayType"] }
+      },
+      "bar.workspaces.specialDisplayType": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "specialDisplayType"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "specialDisplayType"] }
+      },
+      "bar.workspaces.label": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "label"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "label"] }
+      },
+      "bar.workspaces.occupiedLabel": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "occupiedLabel"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "occupiedLabel"] }
+      },
+      "bar.workspaces.activeLabel": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "activeLabel"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "activeLabel"] }
+      },
+      "bar.workspaces.capitalisation": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "capitalisation"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "capitalisation"] }
+      },
+      "bar.workspaces.workspaceIcons": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "workspaceIcons"] }
+      },
+      "bar.workspaces.specialWorkspaceIcons": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "specialWorkspaceIcons"] }
+      },
+      "bar.workspaces.showWindows": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "showWindows"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "showWindows"] }
+      },
+      "bar.workspaces.showWindowsOnSpecialWorkspaces": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "showWindowsOnSpecialWorkspaces"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "showWindowsOnSpecialWorkspaces"] }
+      },
+      "bar.workspaces.maxWindowIcons": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "maxWindowIcons"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "workspaces", "maxWindowIcons"] }
+      },
+      "bar.workspaces.windowIcons": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "windowIcons"] }
+      },
+      "bar.workspaces.ignoredTags": {
+        "global": { "location": "main", "path": ["bar", "workspaces", "ignoredTags"] }
+      },
+      "bar.activeWindow.showOnHover": {
+        "global": { "location": "main", "path": ["bar", "activeWindow", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "activeWindow", "showOnHover"] }
+      },
+      "bar.popouts.activeWindow": {
+        "global": { "location": "main", "path": ["bar", "popouts", "activeWindow"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "popouts", "activeWindow"] }
+      },
+      "bar.activeWindow.compact": {
+        "global": { "location": "main", "path": ["bar", "activeWindow", "compact"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "activeWindow", "compact"] }
+      },
+      "bar.activeWindow.inverted": {
+        "global": { "location": "main", "path": ["bar", "activeWindow", "inverted"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "activeWindow", "inverted"] }
+      },
+      "bar.popouts.tray": {
+        "global": { "location": "main", "path": ["bar", "popouts", "tray"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "popouts", "tray"] }
+      },
+      "bar.tray.compact": {
+        "global": { "location": "main", "path": ["bar", "tray", "compact"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "tray", "compact"] }
+      },
+      "bar.tray.background": {
+        "global": { "location": "main", "path": ["bar", "tray", "background"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "tray", "background"] }
+      },
+      "bar.tray.recolour": {
+        "global": { "location": "main", "path": ["bar", "tray", "recolour"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "tray", "recolour"] }
+      },
+      "bar.tray.hiddenIcons": {
+        "global": { "location": "main", "path": ["bar", "tray", "hiddenIcons"] }
+      },
+      "bar.tray.iconSubs": {
+        "global": { "location": "main", "path": ["bar", "tray", "iconSubs"] }
+      },
+      "bar.clock.showDate": {
+        "global": { "location": "main", "path": ["bar", "clock", "showDate"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "clock", "showDate"] }
+      },
+      "bar.clock.showSeconds": {
+        "global": { "location": "main", "path": ["bar", "clock", "showSeconds"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "clock", "showSeconds"] }
+      },
+      "bar.clock.showIcon": {
+        "global": { "location": "main", "path": ["bar", "clock", "showIcon"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "clock", "showIcon"] }
+      },
+      "bar.clock.background": {
+        "global": { "location": "main", "path": ["bar", "clock", "background"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "clock", "background"] }
+      },
+      "bar.statusIcons": {
+        "global": { "location": "main", "path": ["bar", "statusIcons"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "statusIcons"] }
+      },
+      "bar.popouts.statusIcons": {
+        "global": { "location": "main", "path": ["bar", "popouts", "statusIcons"] },
+        "monitor": { "location": "main_monitor", "path": ["bar", "popouts", "statusIcons"] }
       },
       "border.thickness": {
         "global": { "location": "main", "path": ["border", "thickness"] },
