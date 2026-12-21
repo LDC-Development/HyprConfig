@@ -233,6 +233,10 @@
     {"name": "a title of 81 characters", "valid": false, "node": {"type": "string", "title": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}},
     {"name": "a tag next to a $ref", "valid": false, "defs": {"n": {"type": "integer"}}, "node": {"$ref": "#/$defs/n", "title": "<b>"}},
     {"name": "a tag in a $defs entry", "valid": false, "defs": {"n": {"type": "integer", "title": "<b>"}}, "node": {"$ref": "#/$defs/n"}},
-    {"name": "markup and a link in an enum value and a default", "valid": true, "node": {"type": "string", "enum": ["<b>https://x"], "x-enumLabels": ["A"], "default": "<b>https://x"}}
+    {"name": "markup and a link in an enum value and a default", "valid": true, "node": {"type": "string", "enum": ["<b>https://x"], "x-enumLabels": ["A"], "default": "<b>https://x"}},
+    {"name": "a newline in the title of a list", "valid": false, "node": {"type": "array", "items": {"type": "integer"}, "maxItems": 3, "title": "a\nb"}},
+    {"name": "a newline in the title of a group", "valid": false, "node": {"type": "object", "properties": {"a": {"type": "integer"}}, "title": "a\nb"}},
+    {"name": "a newline in the title of a map", "valid": false, "node": {"type": "object", "additionalProperties": {"type": "integer"}, "maxProperties": 3, "title": "a\nb"}},
+    {"name": "a newline in the title next to a $ref", "valid": false, "defs": {"n": {"type": "integer"}}, "node": {"$ref": "#/$defs/n", "title": "a\nb"}}
   ]
 }
