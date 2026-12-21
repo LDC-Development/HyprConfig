@@ -1,0 +1,434 @@
+{
+  "hyprconfigSchema": 1,
+  "target": "caelestia",
+  "title": "Caelestia",
+  "versions": { "min": "2.6.0", "max": "2.7.0" },
+  "groups": [
+    {
+      "id": "general",
+      "title": "General",
+      "sections": [
+        { "id": "shell", "title": "Shell", "options": ["enabled"] }
+      ]
+    },
+    {
+      "id": "border",
+      "title": "Border",
+      "description": "The frame Caelestia draws around the edges of each screen.",
+      "sections": [
+        {
+          "id": "shape",
+          "options": ["border.thickness", "border.rounding", "border.smoothing", "border.screenRounding"]
+        }
+      ]
+    },
+    {
+      "id": "notifs",
+      "title": "Notifications",
+      "description": "Notification pop-ups and the notification list.",
+      "sections": [
+        {
+          "id": "popups",
+          "title": "Pop-ups",
+          "options": [
+            "notifs.fullscreen",
+            "notifs.expire",
+            "notifs.defaultExpireTimeout",
+            "notifs.fullscreenExpireTimeout",
+            "notifs.openExpanded"
+          ]
+        },
+        {
+          "id": "list",
+          "title": "Notification list",
+          "description": "The notifications in the sidebar and on the lock screen.",
+          "options": ["notifs.groupPreviewNum"]
+        },
+        {
+          "id": "mouse",
+          "title": "Mouse and gestures",
+          "options": ["notifs.actionOnClick", "notifs.clearThreshold", "notifs.expandThreshold"]
+        }
+      ]
+    },
+    {
+      "id": "osd",
+      "title": "On-screen display",
+      "description": "The volume and brightness sliders at the edge of the screen.",
+      "sections": [
+        {
+          "id": "osd",
+          "options": [
+            "osd.enabled",
+            "osd.showOnHover",
+            "osd.hideDelay",
+            "osd.enableBrightness",
+            "osd.enableMicrophone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "title": "Sidebar",
+      "description": "The notification panel that opens from the right edge of the screen.",
+      "sections": [
+        {
+          "id": "sidebar",
+          "options": [
+            "sidebar.enabled",
+            "sidebar.showOnHover",
+            "sidebar.dragThreshold",
+            "sidebar.minHoverThreshold"
+          ]
+        }
+      ]
+    }
+  ],
+  "options": {
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show Caelestia",
+      "description": "Turn off to hide everything Caelestia draws: the bar, the border, the panels and the wallpaper. Set for one monitor, it hides Caelestia on that monitor only.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["hide", "disable", "monitor"],
+      "$comment": "rootnodes.hpp. Read per screen in Screens.qml."
+    },
+    "border.thickness": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-step": 1,
+      "x-unit": "px",
+      "default": 10,
+      "title": "Thickness",
+      "description": "Width of the frame. Windows are kept out of this space.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["frame", "edge", "width"],
+      "$comment": "borderconfig.hpp. Limits chosen by hand: Nexus has no control for it. Caelestia still keeps 2 px at the edges for the mouse when this is lower (minThickness)."
+    },
+    "border.rounding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-step": 1,
+      "x-unit": "px",
+      "default": 25,
+      "title": "Corner rounding",
+      "description": "Radius of the rounded inner corners of the frame.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["radius", "corners"],
+      "$comment": "borderconfig.hpp. Limits chosen by hand: Nexus has no control for it."
+    },
+    "border.smoothing": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-step": 1,
+      "x-unit": "px",
+      "default": 20,
+      "title": "Smoothing",
+      "description": "How softly panels merge into the frame where they meet it. Higher values give wider curves.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "borderconfig.hpp. Limits chosen by hand: Nexus has no control for it."
+    },
+    "border.screenRounding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-step": 1,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Screen corner rounding",
+      "description": "Rounds the outer corners of the screen. 0 turns it off.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["radius", "corners"],
+      "$comment": "borderconfig.hpp. Limits chosen by hand: Nexus has no control for it."
+    },
+    "notifs.fullscreen": {
+      "type": "string",
+      "enum": ["On", "Off"],
+      "x-enumLabels": ["Show", "Hide"],
+      "x-enumCaseInsensitive": true,
+      "default": "On",
+      "title": "Pop-ups over fullscreen apps",
+      "description": "Whether new notifications pop up while an app is fullscreen on any monitor. Hidden pop-ups still go to the notification list.",
+      "x-keywords": ["game", "video"],
+      "$comment": "notifsconfig.hpp, enum NotifsFullscreen. Global only."
+    },
+    "notifs.expire": {
+      "type": "boolean",
+      "default": true,
+      "title": "Hide pop-ups automatically",
+      "description": "Hide each pop-up when its time is up. While a fullscreen app is focused, pop-ups are always hidden when their time is up.",
+      "x-keywords": ["timeout", "dismiss"],
+      "$comment": "notifsconfig.hpp. Global only. See NotifData.qml."
+    },
+    "notifs.defaultExpireTimeout": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "x-step": 500,
+      "x-unit": "ms",
+      "default": 5000,
+      "title": "Pop-up time",
+      "description": "How long a pop-up stays when the app that sent it does not choose a time.",
+      "x-keywords": ["timeout", "duration"],
+      "$comment": "notifsconfig.hpp. Global only. Limits from the Nexus slider."
+    },
+    "notifs.fullscreenExpireTimeout": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "x-step": 500,
+      "x-unit": "ms",
+      "default": 2000,
+      "title": "Pop-up time over fullscreen apps",
+      "description": "How long a pop-up stays while a fullscreen app is focused, when the app that sent it does not choose a time.",
+      "x-keywords": ["timeout", "duration", "game", "video"],
+      "$comment": "notifsconfig.hpp. Global only. Limits chosen by hand: the same as the Nexus slider for the normal pop-up time."
+    },
+    "notifs.openExpanded": {
+      "type": "boolean",
+      "default": false,
+      "title": "Open pop-ups expanded",
+      "description": "Show the full text of new pop-ups instead of the short version.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "notifsconfig.hpp."
+    },
+    "notifs.groupPreviewNum": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "x-step": 1,
+      "default": 3,
+      "title": "Notifications shown per group",
+      "description": "How many notifications of a group are shown before the rest is collapsed.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "notifsconfig.hpp. Limits from the Nexus slider."
+    },
+    "notifs.actionOnClick": {
+      "type": "boolean",
+      "default": false,
+      "title": "Click runs the action",
+      "description": "A left click on a pop-up runs its action, when it has exactly one.",
+      "$comment": "notifsconfig.hpp. Global only."
+    },
+    "notifs.clearThreshold": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.3,
+      "title": "Swipe distance to dismiss",
+      "description": "How far a notification must be swiped sideways to dismiss it, as a share of its width. 0.3 means 30 %.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "notifsconfig.hpp. Limits chosen by hand: at 0 a plain click dismisses, and above 1 a swipe hardly ever does."
+    },
+    "notifs.expandThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 20,
+      "title": "Drag distance to expand",
+      "description": "How far a notification must be dragged up or down to expand or collapse it.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "notifsconfig.hpp. Limits chosen by hand: the range Nexus uses for its drag thresholds."
+    },
+    "osd.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show the on-screen display",
+      "description": "Turn off to never show the sliders.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["osd", "volume", "brightness"],
+      "$comment": "osdconfig.hpp."
+    },
+    "osd.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show on hover",
+      "description": "Show the sliders when the mouse reaches their edge of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "osd.enabled", "equals": true },
+      "$comment": "osdconfig.hpp."
+    },
+    "osd.hideDelay": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 5000,
+      "x-step": 100,
+      "x-unit": "ms",
+      "default": 2000,
+      "title": "Hide after",
+      "description": "How long the sliders stay on screen after the last change.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "osd.enabled", "equals": true },
+      "x-keywords": ["timeout", "delay"],
+      "$comment": "osdconfig.hpp. Limits from the Nexus slider."
+    },
+    "osd.enableBrightness": {
+      "type": "boolean",
+      "default": true,
+      "title": "Brightness slider",
+      "description": "Show the screen brightness slider.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "osd.enabled", "equals": true },
+      "$comment": "osdconfig.hpp."
+    },
+    "osd.enableMicrophone": {
+      "type": "boolean",
+      "default": false,
+      "title": "Microphone slider",
+      "description": "Show the microphone volume slider.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "osd.enabled", "equals": true },
+      "$comment": "osdconfig.hpp."
+    },
+    "sidebar.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the sidebar",
+      "description": "Turn off to never open the sidebar.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "sidebarconfig.hpp."
+    },
+    "sidebar.showOnHover": {
+      "type": "boolean",
+      "default": false,
+      "title": "Open on hover",
+      "description": "Open the sidebar when the mouse reaches the top of the right edge of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "sidebar.enabled", "equals": true },
+      "$comment": "sidebarconfig.hpp."
+    },
+    "sidebar.dragThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 80,
+      "title": "Drag distance to open",
+      "description": "How far the mouse must be dragged in from the right edge to open the sidebar.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "sidebar.enabled", "equals": true },
+      "$comment": "sidebarconfig.hpp. Limits from the Nexus slider."
+    },
+    "sidebar.minHoverThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4000,
+      "x-step": 10,
+      "x-unit": "px",
+      "default": 200,
+      "title": "Hover area height",
+      "description": "Height of the area at the top of the right edge that opens the sidebar on hover. The area is never shorter than the notification pop-ups.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "x-when": {
+        "all": [
+          { "option": "sidebar.enabled", "equals": true },
+          { "option": "sidebar.showOnHover", "equals": true }
+        ]
+      },
+      "$comment": "sidebarconfig.hpp. See Interactions.qml. Limits chosen by hand: Nexus has no control for it, and 4000 px covers the tallest screens."
+    }
+  },
+  "storage": {
+    "bindings": {
+      "enabled": {
+        "global": { "location": "main", "path": ["enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["enabled"] }
+      },
+      "border.thickness": {
+        "global": { "location": "main", "path": ["border", "thickness"] },
+        "monitor": { "location": "main_monitor", "path": ["border", "thickness"] }
+      },
+      "border.rounding": {
+        "global": { "location": "main", "path": ["border", "rounding"] },
+        "monitor": { "location": "main_monitor", "path": ["border", "rounding"] }
+      },
+      "border.smoothing": {
+        "global": { "location": "main", "path": ["border", "smoothing"] },
+        "monitor": { "location": "main_monitor", "path": ["border", "smoothing"] }
+      },
+      "border.screenRounding": {
+        "global": { "location": "main", "path": ["border", "screenRounding"] },
+        "monitor": { "location": "main_monitor", "path": ["border", "screenRounding"] }
+      },
+      "notifs.fullscreen": {
+        "global": { "location": "main", "path": ["notifs", "fullscreen"] }
+      },
+      "notifs.expire": {
+        "global": { "location": "main", "path": ["notifs", "expire"] }
+      },
+      "notifs.defaultExpireTimeout": {
+        "global": { "location": "main", "path": ["notifs", "defaultExpireTimeout"] }
+      },
+      "notifs.fullscreenExpireTimeout": {
+        "global": { "location": "main", "path": ["notifs", "fullscreenExpireTimeout"] }
+      },
+      "notifs.openExpanded": {
+        "global": { "location": "main", "path": ["notifs", "openExpanded"] },
+        "monitor": { "location": "main_monitor", "path": ["notifs", "openExpanded"] }
+      },
+      "notifs.groupPreviewNum": {
+        "global": { "location": "main", "path": ["notifs", "groupPreviewNum"] },
+        "monitor": { "location": "main_monitor", "path": ["notifs", "groupPreviewNum"] }
+      },
+      "notifs.actionOnClick": {
+        "global": { "location": "main", "path": ["notifs", "actionOnClick"] }
+      },
+      "notifs.clearThreshold": {
+        "global": { "location": "main", "path": ["notifs", "clearThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["notifs", "clearThreshold"] }
+      },
+      "notifs.expandThreshold": {
+        "global": { "location": "main", "path": ["notifs", "expandThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["notifs", "expandThreshold"] }
+      },
+      "osd.enabled": {
+        "global": { "location": "main", "path": ["osd", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["osd", "enabled"] }
+      },
+      "osd.showOnHover": {
+        "global": { "location": "main", "path": ["osd", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["osd", "showOnHover"] }
+      },
+      "osd.hideDelay": {
+        "global": { "location": "main", "path": ["osd", "hideDelay"] },
+        "monitor": { "location": "main_monitor", "path": ["osd", "hideDelay"] }
+      },
+      "osd.enableBrightness": {
+        "global": { "location": "main", "path": ["osd", "enableBrightness"] },
+        "monitor": { "location": "main_monitor", "path": ["osd", "enableBrightness"] }
+      },
+      "osd.enableMicrophone": {
+        "global": { "location": "main", "path": ["osd", "enableMicrophone"] },
+        "monitor": { "location": "main_monitor", "path": ["osd", "enableMicrophone"] }
+      },
+      "sidebar.enabled": {
+        "global": { "location": "main", "path": ["sidebar", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["sidebar", "enabled"] }
+      },
+      "sidebar.showOnHover": {
+        "global": { "location": "main", "path": ["sidebar", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["sidebar", "showOnHover"] }
+      },
+      "sidebar.dragThreshold": {
+        "global": { "location": "main", "path": ["sidebar", "dragThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["sidebar", "dragThreshold"] }
+      },
+      "sidebar.minHoverThreshold": {
+        "global": { "location": "main", "path": ["sidebar", "minHoverThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["sidebar", "minHoverThreshold"] }
+      }
+    }
+  }
+}
