@@ -1,0 +1,1501 @@
+{
+  "hyprconfigSchema": 1,
+  "target": "hyprland",
+  "title": "Hyprland",
+  "versions": {
+    "min": "0.56.2",
+    "max": "0.57.0"
+  },
+  "$defs": {
+    "gaps": {
+      "$comment": "Hyprland sets no limits. Negative gaps would put windows over each other.",
+      "type": "object",
+      "properties": {
+        "top": {"type": "integer", "minimum": 0, "title": "Top", "default": 0, "x-unit": "px"},
+        "right": {"type": "integer", "minimum": 0, "title": "Right", "default": 0, "x-unit": "px"},
+        "bottom": {
+          "type": "integer",
+          "minimum": 0,
+          "title": "Bottom",
+          "default": 0,
+          "x-unit": "px"
+        },
+        "left": {"type": "integer", "minimum": 0, "title": "Left", "default": 0, "x-unit": "px"}
+      },
+      "x-order": ["top", "right", "bottom", "left"],
+      "required": ["top", "right", "bottom", "left"]
+    },
+    "gradient": {
+      "$comment": "The border shader of Hyprland holds at most 10 colors.",
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "array",
+          "items": {"type": "string", "format": "color", "default": "#FFFFFFFF"},
+          "minItems": 1,
+          "maxItems": 10,
+          "title": "Colors",
+          "x-ordered": true
+        },
+        "angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360,
+          "default": 0,
+          "title": "Angle",
+          "description": "Direction of the gradient. Only matters with more than one color.",
+          "x-unit": "degrees"
+        }
+      },
+      "x-order": ["colors", "angle"],
+      "required": ["colors"]
+    }
+  },
+  "groups": [
+    {
+      "id": "windows",
+      "title": "Windows",
+      "description": "Gaps, borders, tiling and how windows are resized.",
+      "sections": [
+        {
+          "id": "gaps",
+          "title": "Gaps",
+          "options": ["general.gaps_in", "general.gaps_out", "general.gaps_workspaces"]
+        },
+        {
+          "id": "border",
+          "title": "Border",
+          "options": [
+            "general.border_size",
+            "general.col.active_border",
+            "general.col.inactive_border",
+            "general.col.nogroup_border_active",
+            "general.col.nogroup_border"
+          ]
+        },
+        {
+          "id": "layout",
+          "title": "Tiling",
+          "options": [
+            "general.layout",
+            "general.no_focus_fallback",
+            "general.modal_parent_blocking"
+          ]
+        },
+        {
+          "id": "resize",
+          "title": "Resizing",
+          "options": [
+            "general.resize_on_border",
+            "general.extend_border_grab_area",
+            "general.hover_icon_on_border",
+            "general.resize_corner"
+          ]
+        },
+        {
+          "id": "snap",
+          "title": "Snapping",
+          "options": [
+            "general.snap.enabled",
+            "general.snap.window_gap",
+            "general.snap.monitor_gap",
+            "general.snap.border_overlap",
+            "general.snap.respect_gaps"
+          ]
+        },
+        {"id": "tearing", "title": "Tearing", "options": ["general.allow_tearing"]}
+      ]
+    },
+    {
+      "id": "decoration",
+      "title": "Appearance",
+      "description": "Corners, transparency, shadows, blur and dimming.",
+      "sections": [
+        {
+          "id": "corners",
+          "title": "Corners",
+          "options": ["decoration.rounding", "decoration.rounding_power"]
+        },
+        {
+          "id": "opacity",
+          "title": "Transparency",
+          "options": [
+            "decoration.active_opacity",
+            "decoration.inactive_opacity",
+            "decoration.fullscreen_opacity"
+          ]
+        },
+        {
+          "id": "blur",
+          "title": "Blur",
+          "options": [
+            "decoration.blur.enabled",
+            "decoration.blur.size",
+            "decoration.blur.passes",
+            "decoration.blur.new_optimizations",
+            "decoration.blur.xray",
+            "decoration.blur.ignore_opacity",
+            "decoration.blur.noise",
+            "decoration.blur.contrast",
+            "decoration.blur.brightness",
+            "decoration.blur.vibrancy",
+            "decoration.blur.vibrancy_darkness",
+            "decoration.blur.special",
+            "decoration.blur.popups",
+            "decoration.blur.popups_ignorealpha",
+            "decoration.blur.input_methods",
+            "decoration.blur.input_methods_ignorealpha"
+          ]
+        },
+        {
+          "id": "shadow",
+          "title": "Shadow",
+          "options": [
+            "decoration.shadow.enabled",
+            "decoration.shadow.range",
+            "decoration.shadow.render_power",
+            "decoration.shadow.sharp",
+            "decoration.shadow.color",
+            "decoration.shadow.color_inactive",
+            "decoration.shadow.offset",
+            "decoration.shadow.scale"
+          ]
+        },
+        {
+          "id": "glow",
+          "title": "Glow",
+          "options": [
+            "decoration.glow.enabled",
+            "decoration.glow.range",
+            "decoration.glow.render_power",
+            "decoration.glow.color",
+            "decoration.glow.color_inactive"
+          ]
+        },
+        {
+          "id": "dim",
+          "title": "Dimming",
+          "options": [
+            "decoration.dim_inactive",
+            "decoration.dim_strength",
+            "decoration.dim_modal",
+            "decoration.dim_special",
+            "decoration.dim_around"
+          ]
+        },
+        {
+          "id": "motion",
+          "title": "Motion blur",
+          "options": ["decoration.motion_blur.enabled", "decoration.motion_blur.samples"]
+        },
+        {"id": "border", "title": "Border", "options": ["decoration.border_part_of_window"]}
+      ]
+    },
+    {
+      "id": "animations",
+      "title": "Animations",
+      "description": "Movement of windows and workspaces.",
+      "sections": [
+        {
+          "id": "general",
+          "title": "General",
+          "options": ["animations.enabled", "animations.workspace_wraparound"]
+        }
+      ]
+    },
+    {
+      "id": "input",
+      "title": "Input",
+      "description": "Keyboard, mouse, touchpad and focus.",
+      "sections": [
+        {
+          "id": "keyboard",
+          "title": "Keyboard",
+          "options": [
+            "input.kb_layout",
+            "input.kb_variant",
+            "input.kb_options",
+            "input.kb_model",
+            "input.kb_rules",
+            "input.numlock_by_default",
+            "input.repeat_rate",
+            "input.repeat_delay",
+            "input.resolve_binds_by_sym"
+          ]
+        },
+        {
+          "id": "mouse",
+          "title": "Mouse",
+          "options": [
+            "input.sensitivity",
+            "input.accel_profile",
+            "input.force_no_accel",
+            "input.left_handed",
+            "input.natural_scroll",
+            "input.scroll_factor",
+            "input.scroll_method",
+            "input.scroll_button",
+            "input.scroll_button_lock",
+            "input.rotation",
+            "input.emulate_discrete_scroll"
+          ]
+        },
+        {
+          "id": "touchpad",
+          "title": "Touchpad",
+          "options": [
+            "input.touchpad.natural_scroll",
+            "input.touchpad.tap_to_click",
+            "input.touchpad.disable_while_typing",
+            "input.touchpad.scroll_factor",
+            "input.touchpad.clickfinger_behavior",
+            "input.touchpad.tap_button_map",
+            "input.touchpad.middle_button_emulation",
+            "input.touchpad.tap_and_drag",
+            "input.touchpad.drag_lock",
+            "input.touchpad.drag_3fg",
+            "input.touchpad.flip_x",
+            "input.touchpad.flip_y"
+          ]
+        },
+        {
+          "id": "focus",
+          "title": "Focus",
+          "options": [
+            "input.follow_mouse",
+            "input.follow_mouse_threshold",
+            "input.follow_mouse_shrink",
+            "input.mouse_refocus",
+            "input.focus_on_close",
+            "input.float_switch_override_focus",
+            "input.special_fallthrough",
+            "input.off_window_axis_events"
+          ]
+        }
+      ]
+    }
+  ],
+  "options": {
+    "general.gaps_in": {
+      "$ref": "#/$defs/gaps",
+      "default": {"top": 5, "right": 5, "bottom": 5, "left": 5},
+      "title": "Gaps between windows",
+      "description": "Space around each tiled window, on the sides that touch another window.",
+      "x-keywords": ["spacing", "margin"]
+    },
+    "general.gaps_out": {
+      "$ref": "#/$defs/gaps",
+      "default": {"top": 20, "right": 20, "bottom": 20, "left": 20},
+      "title": "Gaps at the screen edges",
+      "description": "Space between the windows and the edges of the monitor.",
+      "x-keywords": ["spacing", "margin"]
+    },
+    "general.gaps_workspaces": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Gaps between workspaces",
+      "description": "Seen while one workspace slides into another. Added to the gaps at the screen edges.",
+      "x-advanced": true
+    },
+    "general.border_size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 1,
+      "title": "Border width",
+      "description": "Width of the border around windows. 0 removes it."
+    },
+    "general.col.active_border": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#FFFFFFFF"], "angle": 0},
+      "title": "Active window border",
+      "description": "Color of the border of the window in use. More than one color makes a gradient.",
+      "x-keywords": ["color", "focus"]
+    },
+    "general.col.inactive_border": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#444444FF"], "angle": 0},
+      "title": "Other window borders",
+      "description": "Color of the border of every other window.",
+      "x-keywords": ["color"]
+    },
+    "general.col.nogroup_border_active": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#FF00FFFF"], "angle": 0},
+      "title": "Active border, window kept out of groups",
+      "description": "Color of the border of the window in use when it cannot be added to a group.",
+      "x-advanced": true
+    },
+    "general.col.nogroup_border": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#FFAAFFFF"], "angle": 0},
+      "title": "Other borders, windows kept out of groups",
+      "description": "Color of the border of other windows that cannot be added to a group.",
+      "x-advanced": true
+    },
+    "general.layout": {
+      "type": "string",
+      "enum": ["dwindle", "master", "scrolling", "monocle"],
+      "x-enumLabels": ["Dwindle", "Master", "Scrolling", "Monocle"],
+      "x-enumDescriptions": [
+        "Each new window splits the space of another one.",
+        "One main window, with the others in a stack beside it.",
+        "Windows in columns on a strip wider than the screen.",
+        "One window at a time, as large as the screen allows."
+      ],
+      "default": "dwindle",
+      "title": "Layout",
+      "description": "How tiled windows share the screen.",
+      "x-keywords": ["tiling"],
+      "$comment": "Hyprland also takes the name of a layout written in Lua. HyprConfig cannot know those names."
+    },
+    "general.no_focus_fallback": {
+      "type": "boolean",
+      "default": false,
+      "title": "Stay when there is no window in that direction",
+      "description": "When moving the focus finds no window in the direction asked for, keep it where it is.",
+      "x-advanced": true
+    },
+    "general.modal_parent_blocking": {
+      "type": "boolean",
+      "default": true,
+      "title": "Block windows behind a dialog",
+      "description": "A window that opened a modal dialog does not react until the dialog is closed.",
+      "x-advanced": true
+    },
+    "general.resize_on_border": {
+      "type": "boolean",
+      "default": false,
+      "title": "Resize by dragging the border",
+      "description": "Drag a window's border or the gap next to it to resize the window.",
+      "x-keywords": ["mouse", "drag"]
+    },
+    "general.extend_border_grab_area": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 15,
+      "title": "Extra grab area",
+      "description": "How far from the border a drag still counts.",
+      "x-when": {"option": "general.resize_on_border", "equals": true}
+    },
+    "general.hover_icon_on_border": {
+      "type": "boolean",
+      "default": true,
+      "title": "Resize pointer over borders",
+      "description": "Change the pointer when it is over a border that can be dragged.",
+      "x-when": {"option": "general.resize_on_border", "equals": true}
+    },
+    "general.resize_corner": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3, 4],
+      "x-enumLabels": [
+        "Closest to the pointer",
+        "Top left",
+        "Top right",
+        "Bottom right",
+        "Bottom left"
+      ],
+      "default": 0,
+      "title": "Corner used to resize floating windows",
+      "description": "The corner that moves, wherever the pointer is.",
+      "x-advanced": true
+    },
+    "general.snap.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Snap floating windows",
+      "description": "Floating windows stick to other windows and to the monitor edges when they come close.",
+      "x-keywords": ["floating", "magnet"]
+    },
+    "general.snap.window_gap": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 10,
+      "title": "Distance to other windows",
+      "description": "How close a window has to be to another one to snap to it.",
+      "x-when": {"option": "general.snap.enabled", "equals": true}
+    },
+    "general.snap.monitor_gap": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 10,
+      "title": "Distance to the monitor edges",
+      "description": "How close a window has to be to an edge to snap to it.",
+      "x-when": {"option": "general.snap.enabled", "equals": true}
+    },
+    "general.snap.border_overlap": {
+      "type": "boolean",
+      "default": false,
+      "title": "Share one border",
+      "description": "Snapped windows have only one border's width between them.",
+      "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "general.snap.respect_gaps": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep the gaps",
+      "description": "Snapped windows keep the gap set between windows.",
+      "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "general.allow_tearing": {
+      "type": "boolean",
+      "default": false,
+      "title": "Allow tearing",
+      "description": "Lets windows chosen by a window rule show frames at once, with less delay and visible tearing. Does nothing without such a rule.",
+      "x-advanced": true,
+      "x-keywords": ["games", "latency", "vsync"]
+    },
+    "decoration.rounding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Corner radius",
+      "description": "How round the corners of windows are. 0 makes them square.",
+      "x-keywords": ["rounded"]
+    },
+    "decoration.rounding_power": {
+      "type": "number",
+      "minimum": 2,
+      "maximum": 10,
+      "x-step": 0.1,
+      "default": 2,
+      "title": "Corner curve",
+      "description": "2 is part of a circle. Higher numbers make the corner closer to a square with soft edges.",
+      "x-advanced": true,
+      "x-keywords": ["squircle"]
+    },
+    "decoration.active_opacity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Active window opacity",
+      "description": "1 is solid and 0 is invisible.",
+      "x-keywords": ["transparency"]
+    },
+    "decoration.inactive_opacity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Other windows opacity",
+      "description": "1 is solid and 0 is invisible.",
+      "x-keywords": ["transparency"]
+    },
+    "decoration.fullscreen_opacity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Fullscreen window opacity",
+      "description": "1 is solid and 0 is invisible.",
+      "x-advanced": true,
+      "x-keywords": ["transparency"]
+    },
+    "decoration.blur.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Blur behind windows",
+      "description": "Blurs what is behind windows that are not solid.",
+      "x-keywords": ["glass", "transparency"]
+    },
+    "decoration.blur.size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 8,
+      "title": "Blur size",
+      "description": "How far the blur spreads.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+    },
+    "decoration.blur.passes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1,
+      "title": "Blur passes",
+      "description": "More passes look smoother and use more of the graphics card.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+    },
+    "decoration.blur.new_optimizations": {
+      "type": "boolean",
+      "default": true,
+      "title": "Faster blur",
+      "description": "Reuses the blurred background between frames. Best left on.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.xray": {
+      "type": "boolean",
+      "default": false,
+      "title": "See through to the wallpaper",
+      "description": "Floating windows blur the wallpaper and leave out the tiled windows behind them. Needs the faster blur.",
+      "x-when": {
+        "all": [
+          {"option": "decoration.blur.enabled", "equals": true},
+          {"option": "decoration.blur.new_optimizations", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "decoration.blur.ignore_opacity": {
+      "type": "boolean",
+      "default": true,
+      "title": "Ignore window opacity",
+      "description": "The blur keeps its full strength on windows made transparent by Hyprland.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.noise": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.01,
+      "default": 0.0117,
+      "title": "Noise",
+      "description": "Fine grain added to the blur, which hides color bands.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.contrast": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "x-step": 0.05,
+      "default": 0.8916,
+      "title": "Contrast",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.brightness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Brightness",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.vibrancy": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.1696,
+      "title": "Vibrancy",
+      "description": "Makes the blurred colors stronger.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true,
+      "x-keywords": ["saturation"]
+    },
+    "decoration.blur.vibrancy_darkness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0,
+      "title": "Vibrancy in dark areas",
+      "description": "How much the vibrancy changes dark colors.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.special": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur behind the special workspace",
+      "description": "Uses a lot of the graphics card.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true,
+      "x-keywords": ["scratchpad"]
+    },
+    "decoration.blur.popups": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur behind menus",
+      "description": "Also blurs behind popups, such as right-click menus.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+    },
+    "decoration.blur.popups_ignorealpha": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.2,
+      "title": "Least opacity for menus",
+      "description": "Parts of a popup less opaque than this are not blurred.",
+      "x-when": {
+        "all": [
+          {"option": "decoration.blur.enabled", "equals": true},
+          {"option": "decoration.blur.popups", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "decoration.blur.input_methods": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur behind input methods",
+      "description": "Also blurs behind the windows of input methods, such as fcitx5.",
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.input_methods_ignorealpha": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.2,
+      "title": "Least opacity for input methods",
+      "description": "Parts of the window less opaque than this are not blurred.",
+      "x-when": {
+        "all": [
+          {"option": "decoration.blur.enabled", "equals": true},
+          {"option": "decoration.blur.input_methods", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "decoration.shadow.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Shadows",
+      "description": "Draws a shadow under windows."
+    },
+    "decoration.shadow.range": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 4,
+      "title": "Shadow size",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true}
+    },
+    "decoration.shadow.render_power": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 3,
+      "title": "Shadow falloff",
+      "description": "How fast it fades out. A higher number fades faster.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.shadow.sharp": {
+      "type": "boolean",
+      "default": false,
+      "title": "Sharp shadow",
+      "description": "The shadow has a hard edge and does not fade out.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.shadow.color": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#1A1A1AEE"], "angle": 0},
+      "title": "Shadow color",
+      "description": "The alpha of the color sets how strong the shadow is.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true}
+    },
+    "decoration.shadow.color_inactive": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#1A1A1AEE"], "angle": 0},
+      "title": "Shadow color of other windows",
+      "description": "Same as the shadow color until it is set.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-advanced": true,
+      "x-defaultFromTarget": true
+    },
+    "decoration.shadow.offset": {
+      "type": "array",
+      "items": {"type": "number", "minimum": -250, "maximum": 250, "x-unit": "px", "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [0, 0],
+      "title": "Shadow offset",
+      "description": "How far the shadow is moved: first to the right, then down.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.shadow.scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Shadow scale",
+      "description": "Size of the shadow compared to its window.",
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.glow.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Inner glow",
+      "description": "Draws a glow along the inside edges of windows."
+    },
+    "decoration.glow.range": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "x-unit": "px",
+      "default": 10,
+      "title": "Glow size",
+      "x-when": {"option": "decoration.glow.enabled", "equals": true}
+    },
+    "decoration.glow.render_power": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 3,
+      "title": "Glow falloff",
+      "description": "How fast it fades out. A higher number fades faster.",
+      "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.glow.color": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#33CCFFEE"], "angle": 0},
+      "title": "Glow color",
+      "description": "The alpha of the color sets how strong the glow is.",
+      "x-when": {"option": "decoration.glow.enabled", "equals": true}
+    },
+    "decoration.glow.color_inactive": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#33CCFFEE"], "angle": 0},
+      "title": "Glow color of other windows",
+      "description": "Same as the glow color until it is set.",
+      "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-advanced": true,
+      "x-defaultFromTarget": true
+    },
+    "decoration.dim_inactive": {
+      "type": "boolean",
+      "default": false,
+      "title": "Dim other windows",
+      "description": "Darkens every window but the one in use."
+    },
+    "decoration.dim_strength": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.5,
+      "title": "Dimming strength",
+      "description": "0 changes nothing and 1 is black.",
+      "x-when": {"option": "decoration.dim_inactive", "equals": true}
+    },
+    "decoration.dim_modal": {
+      "type": "boolean",
+      "default": true,
+      "title": "Dim windows behind a dialog",
+      "description": "Darkens a window while a modal dialog it opened is on screen."
+    },
+    "decoration.dim_special": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.2,
+      "title": "Dimming behind the special workspace",
+      "description": "How much the rest of the screen darkens while a special workspace is open.",
+      "x-keywords": ["scratchpad"]
+    },
+    "decoration.dim_around": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.4,
+      "title": "Dimming from window rules",
+      "description": "How much the dim around rule darkens the rest of the screen.",
+      "x-advanced": true
+    },
+    "decoration.motion_blur.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Motion blur",
+      "description": "Blurs windows while they move or change size.",
+      "x-advanced": true
+    },
+    "decoration.motion_blur.samples": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "default": 7,
+      "title": "Motion blur samples",
+      "description": "More samples look smoother and use more of the graphics card.",
+      "x-when": {"option": "decoration.motion_blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.border_part_of_window": {
+      "type": "boolean",
+      "default": true,
+      "title": "Border belongs to the window",
+      "description": "Counts the border as a part of the window.",
+      "x-advanced": true
+    },
+    "animations.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Animations",
+      "description": "Animates windows and workspaces as they open, move and close."
+    },
+    "animations.workspace_wraparound": {
+      "type": "boolean",
+      "default": false,
+      "title": "Wrap around workspaces",
+      "description": "Going from the last workspace to the first slides as if they were side by side.",
+      "x-when": {"option": "animations.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "input.kb_layout": {
+      "type": "string",
+      "default": "us",
+      "title": "Layout",
+      "description": "XKB layout code, such as us or br. Separate several with commas.",
+      "x-keywords": ["language", "xkb"]
+    },
+    "input.kb_variant": {
+      "type": "string",
+      "default": "",
+      "title": "Variant",
+      "description": "XKB variant of the layout, such as intl or dvorak. With several layouts, one for each, separated by commas.",
+      "x-keywords": ["xkb"]
+    },
+    "input.kb_options": {
+      "type": "string",
+      "default": "",
+      "title": "Options",
+      "description": "XKB options separated by commas, such as grp:alt_shift_toggle to switch layouts.",
+      "x-keywords": ["xkb", "caps lock", "compose"]
+    },
+    "input.kb_model": {
+      "type": "string",
+      "default": "",
+      "title": "Model",
+      "description": "An XKB name, as in the lists of the xkeyboard-config package.",
+      "x-advanced": true,
+      "x-keywords": ["xkb"]
+    },
+    "input.kb_rules": {
+      "type": "string",
+      "default": "",
+      "title": "Rules",
+      "description": "An XKB name, as in the lists of the xkeyboard-config package.",
+      "x-advanced": true,
+      "x-keywords": ["xkb"]
+    },
+    "input.numlock_by_default": {
+      "type": "boolean",
+      "default": false,
+      "title": "Num Lock on at start"
+    },
+    "input.repeat_rate": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "default": 25,
+      "title": "Repeat speed",
+      "description": "How many times per second a key repeats while it is held down."
+    },
+    "input.repeat_delay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000,
+      "x-unit": "ms",
+      "default": 600,
+      "title": "Repeat delay",
+      "description": "How long a key has to be held down before it repeats."
+    },
+    "input.resolve_binds_by_sym": {
+      "type": "boolean",
+      "default": false,
+      "title": "Shortcuts follow the current layout",
+      "description": "With several layouts, a shortcut set by its letter works with the layout in use. When off, shortcuts always act as in the first layout.",
+      "x-advanced": true,
+      "x-keywords": ["keybinds"]
+    },
+    "input.sensitivity": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0,
+      "title": "Pointer speed",
+      "description": "0 leaves the speed of the device unchanged.",
+      "x-keywords": ["sensitivity"]
+    },
+    "input.accel_profile": {
+      "type": "string",
+      "enum": ["adaptive", "flat"],
+      "x-enumLabels": ["Adaptive", "Flat"],
+      "x-enumDescriptions": [
+        "Faster movements go further.",
+        "The pointer moves as far as the hand, at any speed."
+      ],
+      "default": "adaptive",
+      "title": "Pointer acceleration",
+      "description": "Until it is set, each device uses its own default.",
+      "x-defaultFromTarget": true,
+      "$comment": "Hyprland also takes custom, which only works together with scroll_points or a curve and is not offered yet."
+    },
+    "input.force_no_accel": {
+      "type": "boolean",
+      "default": false,
+      "title": "Raw pointer movement",
+      "description": "Skips most pointer settings. Not recommended: the pointer can get out of step with what programs see.",
+      "x-advanced": true
+    },
+    "input.left_handed": {
+      "type": "boolean",
+      "default": false,
+      "title": "Left-handed",
+      "description": "Swaps the left and right buttons."
+    },
+    "input.natural_scroll": {
+      "type": "boolean",
+      "default": false,
+      "title": "Natural scrolling",
+      "description": "Scrolling moves the content, as on a phone, and not the scroll bar.",
+      "x-keywords": ["invert", "reverse"]
+    },
+    "input.scroll_factor": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Scrolling speed",
+      "description": "Multiplies how far each step of the wheel scrolls."
+    },
+    "input.scroll_method": {
+      "type": "string",
+      "enum": ["2fg", "edge", "on_button_down", "no_scroll"],
+      "x-enumLabels": [
+        "Two fingers",
+        "Edge of the touchpad",
+        "While a button is held down",
+        "No scrolling"
+      ],
+      "default": "2fg",
+      "title": "Scrolling method",
+      "description": "Until it is set, each device uses its own default.",
+      "x-defaultFromTarget": true,
+      "x-advanced": true
+    },
+    "input.scroll_button": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 300,
+      "default": 0,
+      "title": "Scrolling button",
+      "description": "Number of the button that scrolls while it is held down. 0 uses the default of the device.",
+      "x-advanced": true
+    },
+    "input.scroll_button_lock": {
+      "type": "boolean",
+      "default": false,
+      "title": "Scrolling button lock",
+      "description": "Press the scrolling button once to start and once more to stop.",
+      "x-advanced": true
+    },
+    "input.rotation": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 359,
+      "x-unit": "degrees",
+      "default": 0,
+      "title": "Rotation",
+      "description": "Turns the movement of the device clockwise.",
+      "x-advanced": true
+    },
+    "input.emulate_discrete_scroll": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Off", "Only unusual events", "Every wheel event"],
+      "default": 1,
+      "title": "Wheel steps from smooth scrolling",
+      "description": "For mice that send many small scroll movements.",
+      "x-advanced": true
+    },
+    "input.touchpad.natural_scroll": {
+      "type": "boolean",
+      "default": false,
+      "title": "Natural scrolling",
+      "description": "Scrolling moves the content, as on a phone, and not the scroll bar.",
+      "x-keywords": ["invert", "reverse"]
+    },
+    "input.touchpad.tap_to_click": {
+      "type": "boolean",
+      "default": true,
+      "title": "Tap to click",
+      "description": "Tapping with one, two or three fingers is a left, right or middle click."
+    },
+    "input.touchpad.disable_while_typing": {
+      "type": "boolean",
+      "default": true,
+      "title": "Off while typing",
+      "description": "Ignores the touchpad while keys are pressed.",
+      "x-keywords": ["palm"]
+    },
+    "input.touchpad.scroll_factor": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Scrolling speed",
+      "description": "Multiplies how far a movement scrolls."
+    },
+    "input.touchpad.clickfinger_behavior": {
+      "type": "boolean",
+      "default": false,
+      "title": "Click by number of fingers",
+      "description": "Pressing with one, two or three fingers is a left, right or middle click, wherever the fingers are."
+    },
+    "input.touchpad.tap_button_map": {
+      "type": "string",
+      "enum": ["lrm", "lmr"],
+      "x-enumLabels": ["Right, then middle", "Middle, then right"],
+      "default": "lrm",
+      "title": "Buttons for two and three finger taps",
+      "x-when": {"option": "input.touchpad.tap_to_click", "equals": true},
+      "x-advanced": true
+    },
+    "input.touchpad.middle_button_emulation": {
+      "type": "boolean",
+      "default": false,
+      "title": "Middle click with both buttons",
+      "description": "Pressing left and right together is a middle click.",
+      "x-advanced": true
+    },
+    "input.touchpad.tap_and_drag": {
+      "type": "boolean",
+      "default": true,
+      "title": "Tap and drag",
+      "description": "Tap, then touch again and move to drag.",
+      "x-when": {"option": "input.touchpad.tap_to_click", "equals": true}
+    },
+    "input.touchpad.drag_lock": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Off", "For a short time", "Until the next tap"],
+      "default": 0,
+      "title": "Keep dragging when the finger lifts",
+      "x-when": {
+        "all": [
+          {"option": "input.touchpad.tap_to_click", "equals": true},
+          {"option": "input.touchpad.tap_and_drag", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "input.touchpad.drag_3fg": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Off", "Three fingers", "Four fingers"],
+      "default": 0,
+      "title": "Drag with several fingers",
+      "x-advanced": true
+    },
+    "input.touchpad.flip_x": {
+      "type": "boolean",
+      "default": false,
+      "title": "Mirror left and right",
+      "x-advanced": true
+    },
+    "input.touchpad.flip_y": {
+      "type": "boolean",
+      "default": false,
+      "title": "Mirror up and down",
+      "x-advanced": true
+    },
+    "input.follow_mouse": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "x-enumLabels": ["Never", "Always", "Pointer only", "Separate"],
+      "x-enumDescriptions": [
+        "Moving the pointer does not change the focus.",
+        "The window under the pointer gets the focus.",
+        "The window under the pointer gets the mouse. The keyboard changes on a click.",
+        "The window under the pointer gets the mouse. A click does not change the keyboard."
+      ],
+      "default": 1,
+      "title": "Focus follows the mouse",
+      "description": "What moving the pointer does to the focus."
+    },
+    "input.follow_mouse_threshold": {
+      "type": "number",
+      "minimum": 0,
+      "x-unit": "px",
+      "x-step": 1,
+      "default": 0,
+      "title": "Distance before the focus changes",
+      "description": "How far the pointer has to move for the window under it to get the focus.",
+      "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-advanced": true,
+      "$comment": "Hyprland sets no limits. A negative distance means nothing."
+    },
+    "input.follow_mouse_shrink": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 300,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Dead zone between windows",
+      "description": "Makes the area of other windows smaller, so the focus does not change right at their edges.",
+      "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-advanced": true
+    },
+    "input.mouse_refocus": {
+      "type": "boolean",
+      "default": true,
+      "title": "Focus again without crossing an edge",
+      "description": "When off, the focus only changes when the pointer crosses the edge of a window.",
+      "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-advanced": true
+    },
+    "input.focus_on_close": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["The next window", "The window under the pointer", "The last window used"],
+      "default": 0,
+      "title": "Focus after closing a window"
+    },
+    "input.float_switch_override_focus": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Between tiled and floating", "Also between floating windows"],
+      "default": 1,
+      "title": "Focus when a window starts or stops floating",
+      "description": "Gives the focus to the window under the pointer.",
+      "x-advanced": true
+    },
+    "input.special_fallthrough": {
+      "type": "boolean",
+      "default": false,
+      "title": "Focus through the special workspace",
+      "description": "Windows behind a special workspace that has only floating windows can get the focus.",
+      "x-advanced": true,
+      "x-keywords": ["scratchpad"]
+    },
+    "input.off_window_axis_events": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "x-enumLabels": [
+        "Ignore it",
+        "Send it as it is",
+        "Send it as if at the edge",
+        "Move the pointer to the edge"
+      ],
+      "default": 1,
+      "title": "Scrolling beside a window",
+      "description": "What happens to scrolling over the gaps or the border of the window in use.",
+      "x-advanced": true
+    }
+  },
+  "storage": {
+    "bindings": {
+      "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
+      "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
+      "general.gaps_workspaces": {
+        "global": {"location": "config", "path": ["general", "gaps_workspaces"]}
+      },
+      "general.border_size": {"global": {"location": "config", "path": ["general", "border_size"]}},
+      "general.col.active_border": {
+        "global": {"location": "config", "path": ["general", "col", "active_border"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "general.col.inactive_border": {
+        "global": {"location": "config", "path": ["general", "col", "inactive_border"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "general.col.nogroup_border_active": {
+        "global": {"location": "config", "path": ["general", "col", "nogroup_border_active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "general.col.nogroup_border": {
+        "global": {"location": "config", "path": ["general", "col", "nogroup_border"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "general.layout": {"global": {"location": "config", "path": ["general", "layout"]}},
+      "general.no_focus_fallback": {
+        "global": {"location": "config", "path": ["general", "no_focus_fallback"]}
+      },
+      "general.modal_parent_blocking": {
+        "global": {"location": "config", "path": ["general", "modal_parent_blocking"]}
+      },
+      "general.resize_on_border": {
+        "global": {"location": "config", "path": ["general", "resize_on_border"]}
+      },
+      "general.extend_border_grab_area": {
+        "global": {"location": "config", "path": ["general", "extend_border_grab_area"]}
+      },
+      "general.hover_icon_on_border": {
+        "global": {"location": "config", "path": ["general", "hover_icon_on_border"]}
+      },
+      "general.resize_corner": {
+        "global": {"location": "config", "path": ["general", "resize_corner"]}
+      },
+      "general.snap.enabled": {
+        "global": {"location": "config", "path": ["general", "snap", "enabled"]}
+      },
+      "general.snap.window_gap": {
+        "global": {"location": "config", "path": ["general", "snap", "window_gap"]}
+      },
+      "general.snap.monitor_gap": {
+        "global": {"location": "config", "path": ["general", "snap", "monitor_gap"]}
+      },
+      "general.snap.border_overlap": {
+        "global": {"location": "config", "path": ["general", "snap", "border_overlap"]}
+      },
+      "general.snap.respect_gaps": {
+        "global": {"location": "config", "path": ["general", "snap", "respect_gaps"]}
+      },
+      "general.allow_tearing": {
+        "global": {"location": "config", "path": ["general", "allow_tearing"]}
+      },
+      "decoration.rounding": {"global": {"location": "config", "path": ["decoration", "rounding"]}},
+      "decoration.rounding_power": {
+        "global": {"location": "config", "path": ["decoration", "rounding_power"]}
+      },
+      "decoration.active_opacity": {
+        "global": {"location": "config", "path": ["decoration", "active_opacity"]}
+      },
+      "decoration.inactive_opacity": {
+        "global": {"location": "config", "path": ["decoration", "inactive_opacity"]}
+      },
+      "decoration.fullscreen_opacity": {
+        "global": {"location": "config", "path": ["decoration", "fullscreen_opacity"]}
+      },
+      "decoration.blur.enabled": {
+        "global": {"location": "config", "path": ["decoration", "blur", "enabled"]}
+      },
+      "decoration.blur.size": {
+        "global": {"location": "config", "path": ["decoration", "blur", "size"]}
+      },
+      "decoration.blur.passes": {
+        "global": {"location": "config", "path": ["decoration", "blur", "passes"]}
+      },
+      "decoration.blur.new_optimizations": {
+        "global": {"location": "config", "path": ["decoration", "blur", "new_optimizations"]}
+      },
+      "decoration.blur.xray": {
+        "global": {"location": "config", "path": ["decoration", "blur", "xray"]}
+      },
+      "decoration.blur.ignore_opacity": {
+        "global": {"location": "config", "path": ["decoration", "blur", "ignore_opacity"]}
+      },
+      "decoration.blur.noise": {
+        "global": {"location": "config", "path": ["decoration", "blur", "noise"]}
+      },
+      "decoration.blur.contrast": {
+        "global": {"location": "config", "path": ["decoration", "blur", "contrast"]}
+      },
+      "decoration.blur.brightness": {
+        "global": {"location": "config", "path": ["decoration", "blur", "brightness"]}
+      },
+      "decoration.blur.vibrancy": {
+        "global": {"location": "config", "path": ["decoration", "blur", "vibrancy"]}
+      },
+      "decoration.blur.vibrancy_darkness": {
+        "global": {"location": "config", "path": ["decoration", "blur", "vibrancy_darkness"]}
+      },
+      "decoration.blur.special": {
+        "global": {"location": "config", "path": ["decoration", "blur", "special"]}
+      },
+      "decoration.blur.popups": {
+        "global": {"location": "config", "path": ["decoration", "blur", "popups"]}
+      },
+      "decoration.blur.popups_ignorealpha": {
+        "global": {"location": "config", "path": ["decoration", "blur", "popups_ignorealpha"]}
+      },
+      "decoration.blur.input_methods": {
+        "global": {"location": "config", "path": ["decoration", "blur", "input_methods"]}
+      },
+      "decoration.blur.input_methods_ignorealpha": {
+        "global": {
+          "location": "config",
+          "path": ["decoration", "blur", "input_methods_ignorealpha"]
+        }
+      },
+      "decoration.shadow.enabled": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "enabled"]}
+      },
+      "decoration.shadow.range": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "range"]}
+      },
+      "decoration.shadow.render_power": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "render_power"]}
+      },
+      "decoration.shadow.sharp": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "sharp"]}
+      },
+      "decoration.shadow.color": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "color"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "decoration.shadow.color_inactive": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "color_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "decoration.shadow.offset": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "offset"]}
+      },
+      "decoration.shadow.scale": {
+        "global": {"location": "config", "path": ["decoration", "shadow", "scale"]}
+      },
+      "decoration.glow.enabled": {
+        "global": {"location": "config", "path": ["decoration", "glow", "enabled"]}
+      },
+      "decoration.glow.range": {
+        "global": {"location": "config", "path": ["decoration", "glow", "range"]}
+      },
+      "decoration.glow.render_power": {
+        "global": {"location": "config", "path": ["decoration", "glow", "render_power"]}
+      },
+      "decoration.glow.color": {
+        "global": {"location": "config", "path": ["decoration", "glow", "color"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "decoration.glow.color_inactive": {
+        "global": {"location": "config", "path": ["decoration", "glow", "color_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "decoration.dim_inactive": {
+        "global": {"location": "config", "path": ["decoration", "dim_inactive"]}
+      },
+      "decoration.dim_strength": {
+        "global": {"location": "config", "path": ["decoration", "dim_strength"]}
+      },
+      "decoration.dim_modal": {
+        "global": {"location": "config", "path": ["decoration", "dim_modal"]}
+      },
+      "decoration.dim_special": {
+        "global": {"location": "config", "path": ["decoration", "dim_special"]}
+      },
+      "decoration.dim_around": {
+        "global": {"location": "config", "path": ["decoration", "dim_around"]}
+      },
+      "decoration.motion_blur.enabled": {
+        "global": {"location": "config", "path": ["decoration", "motion_blur", "enabled"]}
+      },
+      "decoration.motion_blur.samples": {
+        "global": {"location": "config", "path": ["decoration", "motion_blur", "samples"]}
+      },
+      "decoration.border_part_of_window": {
+        "global": {"location": "config", "path": ["decoration", "border_part_of_window"]}
+      },
+      "animations.enabled": {"global": {"location": "config", "path": ["animations", "enabled"]}},
+      "animations.workspace_wraparound": {
+        "global": {"location": "config", "path": ["animations", "workspace_wraparound"]}
+      },
+      "input.kb_layout": {"global": {"location": "config", "path": ["input", "kb_layout"]}},
+      "input.kb_variant": {"global": {"location": "config", "path": ["input", "kb_variant"]}},
+      "input.kb_options": {"global": {"location": "config", "path": ["input", "kb_options"]}},
+      "input.kb_model": {"global": {"location": "config", "path": ["input", "kb_model"]}},
+      "input.kb_rules": {"global": {"location": "config", "path": ["input", "kb_rules"]}},
+      "input.numlock_by_default": {
+        "global": {"location": "config", "path": ["input", "numlock_by_default"]}
+      },
+      "input.repeat_rate": {"global": {"location": "config", "path": ["input", "repeat_rate"]}},
+      "input.repeat_delay": {"global": {"location": "config", "path": ["input", "repeat_delay"]}},
+      "input.resolve_binds_by_sym": {
+        "global": {"location": "config", "path": ["input", "resolve_binds_by_sym"]}
+      },
+      "input.sensitivity": {"global": {"location": "config", "path": ["input", "sensitivity"]}},
+      "input.accel_profile": {"global": {"location": "config", "path": ["input", "accel_profile"]}},
+      "input.force_no_accel": {
+        "global": {"location": "config", "path": ["input", "force_no_accel"]}
+      },
+      "input.left_handed": {"global": {"location": "config", "path": ["input", "left_handed"]}},
+      "input.natural_scroll": {
+        "global": {"location": "config", "path": ["input", "natural_scroll"]}
+      },
+      "input.scroll_factor": {"global": {"location": "config", "path": ["input", "scroll_factor"]}},
+      "input.scroll_method": {"global": {"location": "config", "path": ["input", "scroll_method"]}},
+      "input.scroll_button": {"global": {"location": "config", "path": ["input", "scroll_button"]}},
+      "input.scroll_button_lock": {
+        "global": {"location": "config", "path": ["input", "scroll_button_lock"]}
+      },
+      "input.rotation": {"global": {"location": "config", "path": ["input", "rotation"]}},
+      "input.emulate_discrete_scroll": {
+        "global": {"location": "config", "path": ["input", "emulate_discrete_scroll"]}
+      },
+      "input.touchpad.natural_scroll": {
+        "global": {"location": "config", "path": ["input", "touchpad", "natural_scroll"]}
+      },
+      "input.touchpad.tap_to_click": {
+        "global": {"location": "config", "path": ["input", "touchpad", "tap_to_click"]}
+      },
+      "input.touchpad.disable_while_typing": {
+        "global": {"location": "config", "path": ["input", "touchpad", "disable_while_typing"]}
+      },
+      "input.touchpad.scroll_factor": {
+        "global": {"location": "config", "path": ["input", "touchpad", "scroll_factor"]}
+      },
+      "input.touchpad.clickfinger_behavior": {
+        "global": {"location": "config", "path": ["input", "touchpad", "clickfinger_behavior"]}
+      },
+      "input.touchpad.tap_button_map": {
+        "global": {"location": "config", "path": ["input", "touchpad", "tap_button_map"]}
+      },
+      "input.touchpad.middle_button_emulation": {
+        "global": {"location": "config", "path": ["input", "touchpad", "middle_button_emulation"]}
+      },
+      "input.touchpad.tap_and_drag": {
+        "global": {"location": "config", "path": ["input", "touchpad", "tap_and_drag"]}
+      },
+      "input.touchpad.drag_lock": {
+        "global": {"location": "config", "path": ["input", "touchpad", "drag_lock"]}
+      },
+      "input.touchpad.drag_3fg": {
+        "global": {"location": "config", "path": ["input", "touchpad", "drag_3fg"]}
+      },
+      "input.touchpad.flip_x": {
+        "global": {"location": "config", "path": ["input", "touchpad", "flip_x"]}
+      },
+      "input.touchpad.flip_y": {
+        "global": {"location": "config", "path": ["input", "touchpad", "flip_y"]}
+      },
+      "input.follow_mouse": {"global": {"location": "config", "path": ["input", "follow_mouse"]}},
+      "input.follow_mouse_threshold": {
+        "global": {"location": "config", "path": ["input", "follow_mouse_threshold"]}
+      },
+      "input.follow_mouse_shrink": {
+        "global": {"location": "config", "path": ["input", "follow_mouse_shrink"]}
+      },
+      "input.mouse_refocus": {"global": {"location": "config", "path": ["input", "mouse_refocus"]}},
+      "input.focus_on_close": {
+        "global": {"location": "config", "path": ["input", "focus_on_close"]}
+      },
+      "input.float_switch_override_focus": {
+        "global": {"location": "config", "path": ["input", "float_switch_override_focus"]}
+      },
+      "input.special_fallthrough": {
+        "global": {"location": "config", "path": ["input", "special_fallthrough"]}
+      },
+      "input.off_window_axis_events": {
+        "global": {"location": "config", "path": ["input", "off_window_axis_events"]}
+      }
+    }
+  }
+}

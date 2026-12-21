@@ -82,9 +82,11 @@ add_test(NAME valuecheck COMMAND tst_valuecheck)
 
 qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
 target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
-# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md).
+# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
+# schemas the app ships.
 target_compile_definitions(tst_schemaconformance PRIVATE
     HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    HYPRCONFIG_SCHEMAS_DIR="${PROJECT_SOURCE_DIR}/schemas"
 )
 hyprconfig_set_compile_options(tst_schemaconformance)
 
