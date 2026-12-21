@@ -254,6 +254,48 @@
       ]
     },
     {
+      "id": "launcher",
+      "title": "Launcher",
+      "description": "The app launcher that opens from the bottom edge of the screen.",
+      "sections": [
+        {
+          "id": "opening",
+          "title": "Opening",
+          "options": ["launcher.enabled", "launcher.showOnHover", "launcher.dragThreshold"]
+        },
+        {
+          "id": "results",
+          "title": "Results",
+          "options": [
+            "launcher.maxShown",
+            "launcher.maxWallpapers",
+            "launcher.vimKeybinds",
+            "launcher.favouriteApps",
+            "launcher.hiddenApps"
+          ]
+        },
+        {
+          "id": "search",
+          "title": "Search",
+          "options": [
+            "launcher.actionPrefix",
+            "launcher.specialPrefix",
+            "launcher.useFuzzy.apps",
+            "launcher.useFuzzy.actions",
+            "launcher.useFuzzy.schemes",
+            "launcher.useFuzzy.variants",
+            "launcher.useFuzzy.wallpapers"
+          ]
+        },
+        {
+          "id": "actions",
+          "title": "Actions",
+          "description": "Commands you can run from the launcher by typing the action prefix.",
+          "options": ["launcher.enableDangerousActions", "launcher.actions"]
+        }
+      ]
+    },
+    {
       "id": "notifs",
       "title": "Notifications",
       "description": "Notification pop-ups and the notification list.",
@@ -311,6 +353,33 @@
             "sidebar.showOnHover",
             "sidebar.dragThreshold",
             "sidebar.minHoverThreshold"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "title": "Session menu",
+      "description": "The menu to log out, shut down, hibernate or restart, which opens from the right edge of the screen.",
+      "sections": [
+        {
+          "id": "opening",
+          "title": "Opening",
+          "options": ["session.enabled", "session.dragThreshold", "session.vimKeybinds"]
+        },
+        {
+          "id": "buttons",
+          "title": "Buttons",
+          "description": "The icon and the command of each button. HyprConfig shows the commands but can't change them yet.",
+          "options": [
+            "session.icons.logout",
+            "session.commands.logout",
+            "session.icons.shutdown",
+            "session.commands.shutdown",
+            "session.icons.hibernate",
+            "session.commands.hibernate",
+            "session.icons.reboot",
+            "session.commands.reboot"
           ]
         }
       ]
@@ -1641,6 +1710,205 @@
       "x-advanced": true,
       "$comment": "dashboardconfig.hpp. Global only. Limits from the Nexus slider, which shows seconds (0.5 to 10 in steps of 0.5)."
     },
+    "launcher.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the launcher",
+      "description": "Turn off to never open the launcher.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "launcherconfig.hpp."
+    },
+    "launcher.showOnHover": {
+      "type": "boolean",
+      "default": false,
+      "title": "Open on hover",
+      "description": "Open the launcher when the mouse reaches the bottom edge of the screen. When off, it opens when dragged up.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "launcher.enabled", "equals": true },
+      "$comment": "launcherconfig.hpp."
+    },
+    "launcher.dragThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 50,
+      "title": "Drag distance to open",
+      "description": "How far the mouse must be dragged up from the bottom edge to open the launcher.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "launcher.enabled", "equals": true },
+          { "option": "launcher.showOnHover", "equals": false }
+        ]
+      },
+      "$comment": "launcherconfig.hpp. Limits from the Nexus slider. Only read when showOnHover is off (Interactions.qml)."
+    },
+    "launcher.maxShown": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "x-step": 1,
+      "default": 7,
+      "title": "Results shown",
+      "description": "How many results the launcher shows at a time.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "launcherconfig.hpp. Limits from the Nexus slider."
+    },
+    "launcher.maxWallpapers": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30,
+      "x-step": 1,
+      "default": 9,
+      "title": "Wallpapers shown",
+      "description": "How many wallpapers the wallpaper action shows at a time.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "launcherconfig.hpp. Limits from the Nexus slider."
+    },
+    "launcher.vimKeybinds": {
+      "type": "boolean",
+      "default": false,
+      "title": "Vim keys",
+      "description": "Move through the results with Ctrl and H, J, K, L.",
+      "x-keywords": ["keyboard", "navigation"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.favouriteApps": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 256, "title": "App" },
+      "maxItems": 100,
+      "default": [],
+      "title": "Favorite apps",
+      "description": "Apps marked as favorites. Each entry is an app id, such as firefox, or a regular expression written between ^ and $.",
+      "$comment": "launcherconfig.hpp. Global only. Matched with testRegexList() like bar.excludedScreens."
+    },
+    "launcher.hiddenApps": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 256, "title": "App" },
+      "maxItems": 100,
+      "default": [],
+      "title": "Hidden apps",
+      "description": "Apps the launcher never shows. Each entry is an app id or a regular expression written between ^ and $.",
+      "$comment": "launcherconfig.hpp. Global only. Matched with testRegexList()."
+    },
+    "launcher.actionPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "default": ">",
+      "title": "Action prefix",
+      "description": "Text that starts an action search, for example >calc.",
+      "$comment": "launcherconfig.hpp. Global only. Length limits chosen by hand: an empty prefix would turn every search into an action search."
+    },
+    "launcher.specialPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "default": "@",
+      "title": "Search field prefix",
+      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description.",
+      "x-advanced": true,
+      "$comment": "launcherconfig.hpp. Global only. See search() in launcher services Apps.qml. Length limits chosen by hand."
+    },
+    "launcher.useFuzzy.apps": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fuzzy search for apps",
+      "description": "Find apps even when the typed letters are not next to each other in the name.",
+      "x-keywords": ["fuzzy"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.useFuzzy.actions": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fuzzy search for actions",
+      "x-keywords": ["fuzzy"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.useFuzzy.schemes": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fuzzy search for color schemes",
+      "x-keywords": ["fuzzy"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.useFuzzy.variants": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fuzzy search for scheme variants",
+      "x-keywords": ["fuzzy"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.useFuzzy.wallpapers": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fuzzy search for wallpapers",
+      "x-keywords": ["fuzzy"],
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.enableDangerousActions": {
+      "type": "boolean",
+      "default": false,
+      "title": "Allow dangerous actions",
+      "description": "Show the actions marked as dangerous, such as shut down, restart and log out.",
+      "$comment": "launcherconfig.hpp. Global only."
+    },
+    "launcher.actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean", "default": true, "title": "Shown" },
+          "name": { "type": "string", "maxLength": 256, "title": "Name" },
+          "icon": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Icon",
+            "description": "Name of a Material Symbols icon."
+          },
+          "description": { "type": "string", "maxLength": 1024, "title": "Description" },
+          "command": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 4096 },
+            "maxItems": 100,
+            "title": "Command",
+            "description": "A program with its arguments, or one of Caelestia's own: autocomplete, setMode.",
+            "x-executes": true
+          },
+          "dangerous": {
+            "type": "boolean",
+            "default": false,
+            "title": "Dangerous",
+            "description": "Hidden unless dangerous actions are allowed."
+          }
+        },
+        "x-order": ["enabled", "name", "icon", "description", "command", "dangerous"],
+        "required": ["name"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "name",
+      "default": [
+        { "name": "Calculator", "icon": "calculate", "description": "Do simple maths equations (powered by Qalc)", "command": ["autocomplete", "calc"] },
+        { "name": "Scheme", "icon": "palette", "description": "Change the current colour scheme", "command": ["autocomplete", "scheme"] },
+        { "name": "Wallpaper", "icon": "image", "description": "Change the current wallpaper", "command": ["autocomplete", "wallpaper"] },
+        { "name": "Variant", "icon": "colors", "description": "Change the current scheme variant", "command": ["autocomplete", "variant"] },
+        { "name": "Random", "icon": "casino", "description": "Switch to a random wallpaper", "command": ["caelestia", "wallpaper", "-r"] },
+        { "name": "Light", "icon": "light_mode", "description": "Change the scheme to light mode", "command": ["setMode", "light"] },
+        { "name": "Dark", "icon": "dark_mode", "description": "Change the scheme to dark mode", "command": ["setMode", "dark"] },
+        { "name": "Shutdown", "icon": "power_settings_new", "description": "Shutdown the system", "command": ["poweroff"], "dangerous": true },
+        { "name": "Reboot", "icon": "cached", "description": "Reboot the system", "command": ["reboot"], "dangerous": true },
+        { "name": "Logout", "icon": "exit_to_app", "description": "Log out of the current session", "command": ["logout"], "dangerous": true },
+        { "name": "Lock", "icon": "lock", "description": "Lock the current session", "command": ["loginctl", "lock-session"] },
+        { "name": "Sleep", "icon": "bedtime", "description": "Suspend then hibernate", "command": ["suspendThenHibernate"] },
+        { "name": "Settings", "icon": "settings", "description": "Configure the shell", "command": ["caelestia", "shell", "nexus", "open"] }
+      ],
+      "title": "Actions",
+      "description": "The actions the launcher offers. Their commands can't be changed here yet, so actions can't be added, removed or reordered here either.",
+      "$comment": "launcherconfig.hpp, LauncherAction. Global only. Caelestia writes every item in full, so name is always present after a save from Nexus."
+    },
     "notifs.fullscreen": {
       "type": "string",
       "enum": ["On", "Off"],
@@ -1833,6 +2101,113 @@
         ]
       },
       "$comment": "sidebarconfig.hpp. See Interactions.qml. Limits chosen by hand: Nexus has no control for it, and 4000 px covers the tallest screens."
+    },
+    "session.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the session menu",
+      "description": "Turn off to never open the session menu.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["power", "shutdown", "logout"],
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.dragThreshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-step": 5,
+      "x-unit": "px",
+      "default": 30,
+      "title": "Drag distance to open",
+      "description": "How far the mouse must be dragged in from the right edge to open the session menu.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "session.enabled", "equals": true },
+      "$comment": "sessionconfig.hpp. Limits chosen by hand: the range Nexus uses for its drag thresholds."
+    },
+    "session.vimKeybinds": {
+      "type": "boolean",
+      "default": false,
+      "title": "Vim keys",
+      "description": "Move between the buttons with Ctrl and H, J, K, L.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "session.enabled", "equals": true },
+      "$comment": "sessionconfig.hpp. See session Content.qml."
+    },
+    "session.icons.logout": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "logout",
+      "title": "Log out icon",
+      "description": "Name of a Material Symbols icon.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.commands.logout": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["logout"],
+      "title": "Log out command",
+      "x-scopes": ["global", "monitor"],
+      "x-executes": true,
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.icons.shutdown": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "power_settings_new",
+      "title": "Shut down icon",
+      "description": "Name of a Material Symbols icon.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.commands.shutdown": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["poweroff"],
+      "title": "Shut down command",
+      "x-scopes": ["global", "monitor"],
+      "x-executes": true,
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.icons.hibernate": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "downloading",
+      "title": "Hibernate icon",
+      "description": "Name of a Material Symbols icon.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.commands.hibernate": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["hibernate"],
+      "title": "Hibernate command",
+      "x-scopes": ["global", "monitor"],
+      "x-executes": true,
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.icons.reboot": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "cached",
+      "title": "Restart icon",
+      "description": "Name of a Material Symbols icon.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "sessionconfig.hpp."
+    },
+    "session.commands.reboot": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 4096 },
+      "maxItems": 100,
+      "default": ["reboot"],
+      "title": "Restart command",
+      "x-scopes": ["global", "monitor"],
+      "x-executes": true,
+      "$comment": "sessionconfig.hpp."
     },
     "paths.wallpaperDir": {
       "type": "string",
@@ -2427,6 +2802,106 @@
       },
       "dashboard.resourceUpdateInterval": {
         "global": { "location": "main", "path": ["dashboard", "resourceUpdateInterval"] }
+      },
+      "launcher.enabled": {
+        "global": { "location": "main", "path": ["launcher", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["launcher", "enabled"] }
+      },
+      "launcher.showOnHover": {
+        "global": { "location": "main", "path": ["launcher", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["launcher", "showOnHover"] }
+      },
+      "launcher.dragThreshold": {
+        "global": { "location": "main", "path": ["launcher", "dragThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["launcher", "dragThreshold"] }
+      },
+      "launcher.maxShown": {
+        "global": { "location": "main", "path": ["launcher", "maxShown"] },
+        "monitor": { "location": "main_monitor", "path": ["launcher", "maxShown"] }
+      },
+      "launcher.maxWallpapers": {
+        "global": { "location": "main", "path": ["launcher", "maxWallpapers"] },
+        "monitor": { "location": "main_monitor", "path": ["launcher", "maxWallpapers"] }
+      },
+      "launcher.vimKeybinds": {
+        "global": { "location": "main", "path": ["launcher", "vimKeybinds"] }
+      },
+      "launcher.favouriteApps": {
+        "global": { "location": "main", "path": ["launcher", "favouriteApps"] }
+      },
+      "launcher.hiddenApps": {
+        "global": { "location": "main", "path": ["launcher", "hiddenApps"] }
+      },
+      "launcher.actionPrefix": {
+        "global": { "location": "main", "path": ["launcher", "actionPrefix"] }
+      },
+      "launcher.specialPrefix": {
+        "global": { "location": "main", "path": ["launcher", "specialPrefix"] }
+      },
+      "launcher.useFuzzy.apps": {
+        "global": { "location": "main", "path": ["launcher", "useFuzzy", "apps"] }
+      },
+      "launcher.useFuzzy.actions": {
+        "global": { "location": "main", "path": ["launcher", "useFuzzy", "actions"] }
+      },
+      "launcher.useFuzzy.schemes": {
+        "global": { "location": "main", "path": ["launcher", "useFuzzy", "schemes"] }
+      },
+      "launcher.useFuzzy.variants": {
+        "global": { "location": "main", "path": ["launcher", "useFuzzy", "variants"] }
+      },
+      "launcher.useFuzzy.wallpapers": {
+        "global": { "location": "main", "path": ["launcher", "useFuzzy", "wallpapers"] }
+      },
+      "launcher.enableDangerousActions": {
+        "global": { "location": "main", "path": ["launcher", "enableDangerousActions"] }
+      },
+      "launcher.actions": {
+        "global": { "location": "main", "path": ["launcher", "actions"] }
+      },
+      "session.enabled": {
+        "global": { "location": "main", "path": ["session", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "enabled"] }
+      },
+      "session.dragThreshold": {
+        "global": { "location": "main", "path": ["session", "dragThreshold"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "dragThreshold"] }
+      },
+      "session.vimKeybinds": {
+        "global": { "location": "main", "path": ["session", "vimKeybinds"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "vimKeybinds"] }
+      },
+      "session.icons.logout": {
+        "global": { "location": "main", "path": ["session", "icons", "logout"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "icons", "logout"] }
+      },
+      "session.commands.logout": {
+        "global": { "location": "main", "path": ["session", "commands", "logout"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "commands", "logout"] }
+      },
+      "session.icons.shutdown": {
+        "global": { "location": "main", "path": ["session", "icons", "shutdown"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "icons", "shutdown"] }
+      },
+      "session.commands.shutdown": {
+        "global": { "location": "main", "path": ["session", "commands", "shutdown"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "commands", "shutdown"] }
+      },
+      "session.icons.hibernate": {
+        "global": { "location": "main", "path": ["session", "icons", "hibernate"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "icons", "hibernate"] }
+      },
+      "session.commands.hibernate": {
+        "global": { "location": "main", "path": ["session", "commands", "hibernate"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "commands", "hibernate"] }
+      },
+      "session.icons.reboot": {
+        "global": { "location": "main", "path": ["session", "icons", "reboot"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "icons", "reboot"] }
+      },
+      "session.commands.reboot": {
+        "global": { "location": "main", "path": ["session", "commands", "reboot"] },
+        "monitor": { "location": "main_monitor", "path": ["session", "commands", "reboot"] }
       }
     }
   }
