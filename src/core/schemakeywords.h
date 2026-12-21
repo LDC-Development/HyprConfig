@@ -2,6 +2,7 @@
 
 #include "core/json.h"
 #include "core/scalarschema.h"
+#include "core/schematext.h"
 
 #include <array>
 #include <cstddef>
@@ -154,14 +155,19 @@ class Members
 [[nodiscard]] SchemaError error(SchemaErrorCode code, std::size_t member = kNoMember,
                                 std::optional<IssueCode> valueIssue = std::nullopt);
 
+// The error of a child node as its parent reports it: the child is member `step` of the parent, or
+// item `step` when the parent is an array.
+[[nodiscard]] SchemaError inChild(SchemaError failure, std::size_t step);
+
 [[nodiscard]] bool isNumber(const json::Value &value);
 
 // Read a keyword's value into `out` when the node has the keyword; `out` is left as it is when it
 // does not. A value of the wrong JSON type is WrongKeywordType.
 [[nodiscard]] std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword,
                                                      bool &out);
-[[nodiscard]] std::optional<SchemaError> readString(const Members &members, Keyword keyword,
-                                                    std::string &out);
+// A text (§10): a string that breaks the text rules is BadText.
+[[nodiscard]] std::optional<SchemaError> readText(const Members &members, Keyword keyword,
+                                                  TextKind kind, std::string &out);
 // A non-negative whole number (a length or a count). As in JSON Schema, 3.0 counts as 3.
 [[nodiscard]] std::optional<SchemaError> readCount(const Members &members, Keyword keyword,
                                                    std::optional<std::size_t> &out);

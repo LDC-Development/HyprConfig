@@ -15,7 +15,8 @@ in one of them, or a gap in the contract.
 locations in `../locations.json`. When two things in a file clash, such as two paths, `where` is the
 one that comes later in the file.
 
-`nodes.json` holds only what the value node reader decides. Rules about texts (§10) and about the
-root-only keywords (§4) need a whole file, so their cases are in `documents.json`.
+`nodes.json` holds only what the value node reader decides, the rules for the node's own texts (§10)
+included. Rules about the other texts and about the root-only keywords (§4) need a whole file, so
+their cases are in `documents.json`.
 
 When the contract changes, or a bug shows that the two disagree, add the case here first.

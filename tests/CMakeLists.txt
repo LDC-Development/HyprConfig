@@ -44,6 +44,12 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_schematext tst_schematext.cpp)
+target_link_libraries(tst_schematext PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schematext)
+
+add_test(NAME schematext COMMAND tst_schematext)
+
 qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
 target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_scalarcheck)

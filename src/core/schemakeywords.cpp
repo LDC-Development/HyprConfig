@@ -15,6 +15,12 @@ SchemaError error(SchemaErrorCode code, std::size_t member, std::optional<IssueC
     return failure;
 }
 
+SchemaError inChild(SchemaError failure, std::size_t step)
+{
+    failure.path.insert(failure.path.begin(), step);
+    return failure;
+}
+
 bool isNumber(const json::Value &value)
 {
     return value.kind() == json::Kind::Integer || value.kind() == json::Kind::Number;
@@ -31,11 +37,15 @@ std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword, 
     return std::nullopt;
 }
 
-std::optional<SchemaError> readString(const Members &members, Keyword keyword, std::string &out)
+std::optional<SchemaError> readText(const Members &members, Keyword keyword, TextKind kind,
+                                    std::string &out)
 {
     if (const json::Value *value = members.value(keyword)) {
         if (value->kind() != json::Kind::String) {
             return error(SchemaErrorCode::WrongKeywordType, members.index(keyword));
+        }
+        if (checkText(value->string(), kind)) {
+            return error(SchemaErrorCode::BadText, members.index(keyword));
         }
         out = std::string(value->string());
     }

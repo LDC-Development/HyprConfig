@@ -16,12 +16,13 @@ namespace {
 
 using detail::error;
 using detail::findKeywords;
+using detail::inChild;
 using detail::Keyword;
 using detail::kKeywordCount;
 using detail::Members;
 using detail::readBoolean;
 using detail::readCount;
-using detail::readString;
+using detail::readText;
 
 using Kind = ValueSchema::Kind;
 using Parsed = std::variant<ValueSchema, SchemaError>;
@@ -37,13 +38,6 @@ struct Refs
 };
 
 constexpr std::string_view kRefPrefix = "#/$defs/";
-
-// The error of a child node as its parent reports it: the child is member `step` of the parent.
-SchemaError inChild(SchemaError failure, std::size_t step)
-{
-    failure.path.insert(failure.path.begin(), step);
-    return failure;
-}
 
 std::size_t memberIndex(const json::Value &node, std::string_view key)
 {
@@ -145,12 +139,14 @@ std::optional<SchemaError> readKind(const Members &members, bool array, ValueSch
 
 std::optional<SchemaError> readAnnotations(const Members &members, ValueSchema &schema)
 {
+    if (auto failure = readText(members, Keyword::Title, TextKind::Title, schema.title)) {
+        return failure;
+    }
     for (const auto &[keyword, out] : {
-             std::pair{Keyword::Title, &schema.title},
              std::pair{Keyword::Description, &schema.description},
              std::pair{Keyword::Comment, &schema.comment},
          }) {
-        if (auto failure = readString(members, keyword, *out)) {
+        if (auto failure = readText(members, keyword, TextKind::Description, *out)) {
             return failure;
         }
     }

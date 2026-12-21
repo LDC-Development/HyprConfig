@@ -1,5 +1,7 @@
 #include "core/schemasyntax.h"
 
+#include "core/characters.h"
+
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -8,20 +10,9 @@ namespace hyprconfig::core::schema {
 
 namespace {
 
-constexpr bool isLower(char c)
-{
-    return c >= 'a' && c <= 'z';
-}
-
-constexpr bool isLetter(char c)
-{
-    return isLower(c) || (c >= 'A' && c <= 'Z');
-}
-
-constexpr bool isDigit(char c)
-{
-    return c >= '0' && c <= '9';
-}
+using detail::isDigit;
+using detail::isLetter;
+using detail::isLower;
 
 // Whether every character after the first one passes `allowed`.
 template <typename Predicate> constexpr bool restAll(std::string_view text, Predicate allowed)

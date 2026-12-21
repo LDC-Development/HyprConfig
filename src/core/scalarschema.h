@@ -19,10 +19,9 @@
 // the node invalid, and with it the whole file. Nothing is skipped or guessed.
 //
 // Lists, groups and maps are read by parseValueSchema() (core/valueschema.h), which calls this
-// parser for every scalar node. Not here: `$ref` (next PR), the keywords of §4 that only an
-// option's root may have (read by the catalog), and the plain-text rules of §10 for titles,
-// descriptions, labels and `$comment` (checked with the other texts by the catalog). This parser
-// keeps those texts as they are, `$comment` included, so the catalog can check them.
+// parser for every scalar node. Titles, descriptions, labels and `$comment` are checked against the
+// text rules of §10 here (core/schematext.h). Not here: `$ref` (core/valueschema.h), and the
+// keywords of §4 that only an option's root may have (read by the catalog).
 namespace hyprconfig::core::schema {
 
 enum class ScalarType : std::uint8_t
@@ -118,6 +117,8 @@ enum class SchemaErrorCode : std::uint8_t
     TooDeep,             // lists, groups and maps nested more than kMaxNesting levels (§5.5)
     BadReference,        // a `$ref` that is not `#/$defs/<id>`, or names no `$defs` entry
     NestedReference,     // a `$ref` inside a `$defs` entry (§5.6: no chains)
+    BadText,             // a title, description, label or `$comment` that breaks the text rules
+                         // of §10 (core/schematext.h)
     NotSupportedYet,     // `$ref`, or `type` array or object, given to parseScalarSchema()
                          // instead of parseValueSchema()
 };
@@ -134,9 +135,10 @@ struct SchemaError
     // BadDefault without it means the default sets, somewhere in it, a field that the group there
     // does not list.
     std::optional<IssueCode> valueIssue = std::nullopt;
-    // Where the node that holds `member` is, from the node given to the parser: one member index
-    // per step, each into the members() of the object reached so far. Empty when the error is in
-    // the given node itself. For example {items_index} for an error in a list's `items`, and
+    // Where the node that holds `member` is, from the node given to the parser: one index per step,
+    // into the members() of the object, or the items() of the array, reached so far (in an array,
+    // `member` is an item too: a bad label in `x-enumLabels`). Empty when the error is in the given
+    // node itself. For example {items_index} for an error in a list's `items`, and
     // {properties_index, property_index} for one in a group's field.
     std::vector<std::size_t> path;
 };
