@@ -321,6 +321,11 @@ Failure readComparedValues(const json::Value &node, std::size_t at, ScalarType t
         if (values.empty()) {
             return error(SchemaErrorCode::BadKeywordValue, at);
         }
+        // More values than the `enum` has: one is not in it, or is repeated. Said before comparing
+        // each one with the whole `enum`, so a long list costs nothing.
+        if (!allowed.empty() && values.size() > allowed.size()) {
+            return error(SchemaErrorCode::BadConditionValue, at);
+        }
     }
     for (const json::Value &value : values) {
         if (!hasType(value, type) || (!allowed.empty() && !isEnumMember(allowed, value, false))) {
@@ -336,6 +341,7 @@ Failure readComparedValues(const json::Value &node, std::size_t at, ScalarType t
 
 using ParsedCondition = std::variant<Condition, SchemaError>;
 
+// A condition without `all` or `any`. Its fields are already checked.
 ParsedCondition parseLeaf(const json::Value &node, const Catalog &catalog)
 {
     using Entry = std::pair<std::string_view, Condition::Kind>;
@@ -344,21 +350,15 @@ ParsedCondition parseLeaf(const json::Value &node, const Catalog &catalog)
         {"notEquals", Condition::Kind::NotEquals},
         {"in", Condition::Kind::In},
     });
-    static constexpr auto fields = std::to_array<FieldRule>({
-        {.name = "option", .kind = json::Kind::String, .required = true},
-        {.name = "equals"},
-        {.name = "notEquals"},
-        {.name = "in"},
-    });
-    if (auto failure = checkObject(node, fields)) {
-        return std::move(*failure);
-    }
     // `option` and exactly one operator.
-    if (node.members().size() != 2) {
-        return error(node.members().size() < 2 ? SchemaErrorCode::MissingKeyword
-                                               : SchemaErrorCode::ConflictingKeywords);
+    const json::Value *id = node.find("option");
+    if (id == nullptr || node.members().size() < 2) {
+        return error(SchemaErrorCode::MissingKeyword);
     }
-    const std::optional<std::size_t> index = optionIndex(catalog, node.find("option")->string());
+    if (node.members().size() > 2) {
+        return error(SchemaErrorCode::ConflictingKeywords);
+    }
+    const std::optional<std::size_t> index = optionIndex(catalog, id->string());
     if (!index) {
         return error(SchemaErrorCode::UnknownOption);
     }
@@ -372,8 +372,8 @@ ParsedCondition parseLeaf(const json::Value &node, const Catalog &catalog)
     const std::size_t at = node.members()[0].key == "option" ? 1 : 0;
     const auto kind =
         detail::lookUp<decltype(operators), Condition::Kind>(operators, node.members()[at].key);
-    if (!kind) {
-        return error(SchemaErrorCode::UnknownKeyword, at); // checkObject() has refused it already
+    if (!kind) { // cannot happen: parseCondition() has refused any other field
+        return error(SchemaErrorCode::UnknownKeyword, at);
     }
     Condition condition;
     condition.kind = *kind;
@@ -387,8 +387,16 @@ ParsedCondition parseLeaf(const json::Value &node, const Catalog &catalog)
 // NOLINTNEXTLINE(misc-no-recursion): at most kMaxConditionLevels deep.
 ParsedCondition parseCondition(const json::Value &node, const Catalog &catalog, std::size_t level)
 {
-    if (node.kind() != json::Kind::Object) {
-        return error(SchemaErrorCode::NotAnObject);
+    static constexpr auto fields = std::to_array<FieldRule>({
+        {.name = "option", .kind = json::Kind::String},
+        {.name = "equals"},
+        {.name = "notEquals"},
+        {.name = "in"},
+        {.name = "all", .kind = json::Kind::Array},
+        {.name = "any", .kind = json::Kind::Array},
+    });
+    if (auto failure = checkObject(node, fields)) {
+        return std::move(*failure);
     }
     if (level > kMaxConditionLevels) {
         return error(SchemaErrorCode::TooDeep);
@@ -401,11 +409,7 @@ ParsedCondition parseCondition(const json::Value &node, const Catalog &catalog, 
     if (node.members().size() != 1) {
         return error(SchemaErrorCode::ConflictingKeywords);
     }
-    const json::Value &list = all != nullptr ? *all : *any;
-    if (list.kind() != json::Kind::Array) {
-        return error(SchemaErrorCode::WrongKeywordType, 0);
-    }
-    const auto items = list.items();
+    const auto items = (all != nullptr ? all : any)->items();
     if (items.empty()) {
         return error(SchemaErrorCode::BadKeywordValue, 0);
     }

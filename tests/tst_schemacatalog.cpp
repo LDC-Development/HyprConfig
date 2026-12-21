@@ -346,6 +346,11 @@ void TestSchemaCatalog::badConditions()
                            NotAnObject, kNoMember, {3, 0, 1}));
     QVERIFY(isKeywordError(R"("x-when": {"option": "b", "equals": true})", ConditionCycle));
 
+    // Both are wrong; a list longer than the enum is refused before its values are compared.
+    QVERIFY(isKeywordError(R"("x-when": {"option": "e", "in": ["x", "x"]})", Repeated, 1, {3}));
+    QVERIFY(isKeywordError(R"("x-when": {"option": "e", "in": ["x", "y", "x"]})", BadConditionValue,
+                           1, {3}));
+
     // An option that only depends on a cycle comes after the cycle in the file, so the cycle is
     // reported.
     const std::string cycle =
