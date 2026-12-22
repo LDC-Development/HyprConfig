@@ -1,0 +1,32 @@
+{
+  "$comment": "JSON texts (contract section 2). See README.md.",
+  "cases": [
+    { "name": "an object", "valid": true, "text": "{\"a\": [1, 1.5, true, null, \"x\"]}" },
+    { "name": "a surrogate pair", "valid": true, "text": "\"\\ud83d\\ude00\"" },
+    { "name": "32 levels", "valid": true, "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]" },
+    { "name": "brackets inside a string are not levels", "valid": true, "text": "\"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\"" },
+    { "name": "33 levels", "valid": false, "text": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]" },
+    { "name": "a duplicate key", "valid": false, "text": "{\"a\": 1, \"a\": 1}" },
+    { "name": "a duplicate key written with an escape", "valid": false, "text": "{\"a\": 1, \"\\u0061\": 2}" },
+    { "name": "a duplicate key in a nested object", "valid": false, "text": "[{\"b\": {\"a\": 1, \"a\": 2}}]" },
+    { "name": "a byte order mark", "valid": false, "text": "\ufeff{}" },
+    { "name": "a lone high surrogate", "valid": false, "text": "\"\\ud800\"" },
+    { "name": "a lone low surrogate in a key", "valid": false, "text": "{\"\\udc00\": 1}" },
+    { "name": "an escaped null character", "valid": false, "text": "\"\\u0000\"" },
+    { "name": "a raw control character in a string", "valid": false, "text": "\"\u0001\"" },
+    { "name": "a trailing comma", "valid": false, "text": "[1,]" },
+    { "name": "a comment", "valid": false, "text": "{} // no" },
+    { "name": "two values", "valid": false, "text": "{} {}" },
+    { "name": "nothing", "valid": false, "text": "" },
+    { "name": "NaN", "valid": false, "text": "NaN" },
+    { "name": "infinity", "valid": false, "text": "-Infinity" },
+    { "name": "a number too large for a double", "valid": false, "text": "1e400" },
+    { "name": "a long integer too large for a double", "valid": false, "text": "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+    { "name": "a number that would become zero", "valid": false, "text": "1e-400" },
+    { "name": "zero written with an exponent", "valid": true, "text": "0e-400" },
+    { "name": "an integer above 64 bits", "valid": true, "text": "18446744073709551616" },
+    { "name": "a leading zero", "valid": false, "text": "01" },
+    { "name": "a no-break space between values", "valid": false, "text": "[1,\u00a02]" },
+    { "name": "single quotes", "valid": false, "text": "'a'" }
+  ]
+}

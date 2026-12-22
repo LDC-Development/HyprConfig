@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=HyprConfig
+GenericName=Desktop Settings
+Comment=Configure Hyprland and its desktop shell
+Exec=hyprconfig
+Icon=preferences-desktop
+Terminal=false
+Categories=Qt;Settings;DesktopSettings;
+Keywords=hyprland;caelestia;wayland;compositor;
+StartupNotify=true
