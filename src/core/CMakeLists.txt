@@ -40,3 +40,6 @@ qt_add_library(hyprconfig_core STATIC
 target_include_directories(hyprconfig_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(hyprconfig_core PUBLIC Qt6::Core)
 hyprconfig_set_compile_options(hyprconfig_core)
+
+# What QML sees of the core, in a library of its own.
+add_subdirectory(bridge)
