@@ -13,12 +13,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 // Internal to the schema readers (scalarschema.cpp, valueschema.cpp, schemacatalog.cpp and the
-// readers of `storage`): the closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5,
-// §5.7, §5.8) and small helpers that read a keyword's value or check the fields of an object. Not
-// part of the core's interface. The node readers share this one list, so a keyword is known to all
-// node kinds or to none.
+// readers of `storage` and of translations): the closed list of keywords
+// (docs/contracts/schema-format.md §5.1, §5.5, §5.7, §5.8) and small helpers that read a keyword's
+// value or check the fields of an object. Not part of the core's interface. The node readers share
+// this one list, so a keyword is known to all node kinds or to none.
 namespace hyprconfig::core::schema::detail {
 
 // Every keyword a value schema node may have, of any kind, so that a keyword on the wrong kind is
@@ -187,6 +188,9 @@ struct FieldRule
 [[nodiscard]] std::optional<SchemaError> readName(const json::Value &object, std::string_view name,
                                                   bool (*valid)(std::string_view),
                                                   std::string &out);
+// Reads `words`, the member `at` of its object, as search words (§8): a list of texts.
+[[nodiscard]] std::optional<SchemaError> readSearchWords(const json::Value &words, std::size_t at,
+                                                         std::vector<std::string> &out);
 [[nodiscard]] std::optional<SchemaError>
 readVersion(const json::Value &object, std::string_view name, std::optional<Version> &out);
 

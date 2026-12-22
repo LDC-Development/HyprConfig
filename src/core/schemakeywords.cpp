@@ -88,6 +88,28 @@ std::optional<SchemaError> readName(const json::Value &object, std::string_view 
     return std::nullopt;
 }
 
+std::optional<SchemaError> readSearchWords(const json::Value &words, std::size_t at,
+                                           std::vector<std::string> &out)
+{
+    if (words.kind() != json::Kind::Array) {
+        return error(SchemaErrorCode::WrongKeywordType, at);
+    }
+    const auto items = words.items();
+    if (items.size() > kMaxSearchWords) {
+        return error(SchemaErrorCode::BadKeywordValue, at);
+    }
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].kind() != json::Kind::String) {
+            return inChild(error(SchemaErrorCode::WrongKeywordType, i), at);
+        }
+        if (checkText(items[i].string(), TextKind::SearchWord)) {
+            return inChild(error(SchemaErrorCode::BadText, i), at);
+        }
+        out.emplace_back(items[i].string());
+    }
+    return std::nullopt;
+}
+
 std::optional<SchemaError> readVersion(const json::Value &object, std::string_view name,
                                        std::optional<Version> &out)
 {

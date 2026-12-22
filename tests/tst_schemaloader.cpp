@@ -1,4 +1,4 @@
-// Tests for loading the schema files of a target (core/schemaloader.h).
+// Tests for loading the schema files and translations of a target (core/schemaloader.h).
 //
 // What each rule of the format accepts and refuses is in the cases shared with
 // tools/check_schemas.py (run by tst_schemaconformance, through parseSchemaFile()). Here: how an
@@ -9,6 +9,7 @@
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
+#include "core/schematranslation.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -104,6 +105,12 @@ class SchemaRoot
         }
     }
 
+    void writeTranslation(const QByteArray &locale, const QByteArray &text) const
+    {
+        QDir(path(QString())).mkpath(QStringLiteral("i18n"));
+        write(u"i18n/" + QString::fromLatin1(locale) + u".json", text);
+    }
+
     [[nodiscard]] std::filesystem::path root() const
     {
         return QFile::encodeName(m_dir.path()).toStdString();
@@ -131,6 +138,29 @@ QByteArray summary(const Loaded &loaded)
                         QByteArray::number(min.patch));
     }
     return versions.join(' ');
+}
+
+QByteArray translationText(const QByteArray &locale)
+{
+    return R"({"hyprconfigTranslation":1,"locale":")" + locale +
+           R"(","strings":{"on:title":"Ligado","on:keywords":["luz"]}})";
+}
+
+// A translation with `count` keys, each with one search word.
+QByteArray manyWordsText(int count)
+{
+    QByteArrayList keys;
+    for (int i = 0; i < count; ++i) {
+        keys.append(QByteArray(R"("ID:keywords":["x"])").replace("ID", QByteArray::number(i)));
+    }
+    return R"({"hyprconfigTranslation":1,"locale":"de","strings":{)" + keys.join(',') + "}}";
+}
+
+// The locale of what was loaded, or what went wrong.
+std::string localeOf(const std::variant<Translation, LoadError> &loaded)
+{
+    const auto *failure = std::get_if<LoadError>(&loaded);
+    return failure != nullptr ? "error in " + failure->file : std::get<Translation>(loaded).locale;
 }
 
 class TestSchemaLoader : public QObject
@@ -442,6 +472,91 @@ class TestSchemaLoader : public QObject
         QVERIFY(QFile::link(root.path(QStringLiteral("installed")),
                             root.path(QStringLiteral("1.0.json"))));
         QCOMPARE(summary(root.load()), "1.0.0");
+    }
+
+    void aTranslation()
+    {
+        const SchemaRoot root;
+        root.writeTranslation("pt_BR", translationText("pt_BR"));
+        const auto loaded = loadTranslation(root.root(), kTarget, "pt_BR");
+        const auto *translation = std::get_if<Translation>(&loaded);
+        QVERIFY(translation != nullptr);
+        QCOMPARE(translation->locale, "pt_BR");
+        QCOMPARE(translation->text("on", "title", "On"), "Ligado");
+    }
+
+    // English, without an error: no file, and names that must never become part of a path.
+    void noTranslation()
+    {
+        const SchemaRoot root;
+        QCOMPARE(localeOf(loadTranslation(root.root(), kTarget, "de")), "");
+        root.writeTranslation("de", "not a translation");
+        QCOMPARE(localeOf(loadTranslation(root.root(), kTarget, "de")), "error in i18n/de.json");
+        for (const std::string_view locale :
+             {"", ".", "../i18n/de", "de.json", "de/", "DE", "fr"}) {
+            QCOMPARE(localeOf(loadTranslation(root.root(), kTarget, locale)), "");
+        }
+        for (const std::string_view target : {"", "..", "./test_shell", "other_shell"}) {
+            QCOMPARE(localeOf(loadTranslation(root.root(), target, "de")), "");
+        }
+    }
+
+    // One broken text refuses the whole file, and the error says where.
+    void aBrokenTranslation()
+    {
+        const SchemaRoot root;
+        root.writeTranslation("de", translationText("de").replace("Ligado", "<b>"));
+        const auto loaded = loadTranslation(root.root(), kTarget, "de");
+        const auto *failure = std::get_if<LoadError>(&loaded);
+        QVERIFY(failure != nullptr);
+        QCOMPARE(failure->file, "i18n/de.json");
+        const auto *error = std::get_if<DocumentError>(&failure->error);
+        QVERIFY(error != nullptr);
+        QCOMPARE(error->code, SchemaErrorCode::BadText);
+        QCOMPARE(error->where, "/strings/on:title");
+
+        // The language is that of the name.
+        root.writeTranslation("de", translationText("pt_BR"));
+        const auto other = loadTranslation(root.root(), kTarget, "de");
+        const auto *wrong = std::get_if<LoadError>(&other);
+        QVERIFY(wrong != nullptr);
+        const auto *locale = std::get_if<DocumentError>(&wrong->error);
+        QVERIFY(locale != nullptr);
+        QCOMPARE(locale->code, SchemaErrorCode::WrongLocale);
+    }
+
+    void aTranslationThatCannotBeRead()
+    {
+        const SchemaRoot root;
+        // One byte more than a translation may have, which a schema may still have.
+        QByteArray text = translationText("de");
+        text.append(QByteArray(
+            static_cast<qsizetype>(json::translationFileLimits.maxBytes) + 1 - text.size(), ' '));
+        root.writeTranslation("de", text);
+        const auto tooLarge = loadTranslation(root.root(), kTarget, "de");
+        const auto *failure = std::get_if<LoadError>(&tooLarge);
+        QVERIFY(failure != nullptr);
+        QVERIFY(readError(*failure) == json::ReadErrorCode::TooLarge);
+        text.chop(1);
+        root.writeTranslation("de", text);
+        QCOMPARE(localeOf(loadTranslation(root.root(), kTarget, "de")), "de");
+
+        QVERIFY(QDir(root.path(QString())).mkpath(QStringLiteral("i18n/fr.json")));
+        const auto folder = loadTranslation(root.root(), kTarget, "fr");
+        const auto *notAFile = std::get_if<LoadError>(&folder);
+        QVERIFY(notAFile != nullptr);
+        QVERIFY(readError(*notAFile) == json::ReadErrorCode::NotRegularFile);
+    }
+
+    // Many keys of the longest kind still take no time worth noting.
+    void manyWords()
+    {
+        const QByteArray text = manyWordsText(40000);
+        const auto read = parseTranslationFile(
+            std::string_view(text.constData(), static_cast<std::size_t>(text.size())), "de");
+        const auto *translation = std::get_if<Translation>(&read);
+        QVERIFY(translation != nullptr);
+        QCOMPARE(translation->searchWords.size(), std::size_t{40000});
     }
 };
 

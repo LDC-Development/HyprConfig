@@ -13,9 +13,14 @@ constexpr bool isLower(char c)
     return c >= 'a' && c <= 'z';
 }
 
+constexpr bool isUpper(char c)
+{
+    return c >= 'A' && c <= 'Z';
+}
+
 constexpr bool isLetter(char c)
 {
-    return isLower(c) || (c >= 'A' && c <= 'Z');
+    return isLower(c) || isUpper(c);
 }
 
 constexpr bool isDigit(char c)

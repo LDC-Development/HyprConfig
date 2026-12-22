@@ -117,6 +117,20 @@ class ConformanceTest(unittest.TestCase):
                 if not case["valid"]:
                     self.assertIn(case["where"], [p.where for p in problems])
 
+    def test_translations(self):
+        meta = new_checker().meta
+        cases = read(CONFORMANCE / "translations.json")
+        for case in cases["cases"]:
+            with self.subTest(case["name"]):
+                document = change(cases["base"], case)
+                problems = meta.check(document, "translation")
+                if not problems:
+                    problems = [p for p in check.check_translation(document, "pt_BR", set())
+                                if not p.warning]
+                self.assertEqual(not problems, case["valid"], problems)
+                if not case["valid"]:
+                    self.assertIn(case["where"], [p.where for p in problems])
+
 
 class ExampleTest(unittest.TestCase):
     def test_the_example_is_valid(self):

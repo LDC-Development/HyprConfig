@@ -22,6 +22,7 @@ using detail::FieldRule;
 using detail::inChild;
 using detail::memberIndex;
 using detail::readName;
+using detail::readSearchWords;
 using detail::readText;
 using detail::readVersion;
 
@@ -98,32 +99,6 @@ Failure readApply(const json::Value &node, ApplyMode &out)
     return std::nullopt;
 }
 
-Failure readSearchWords(const json::Value &node, std::vector<std::string> &out)
-{
-    const json::Value *words = node.find("x-keywords");
-    if (words == nullptr) {
-        return std::nullopt;
-    }
-    const std::size_t at = memberIndex(node, "x-keywords");
-    if (words->kind() != json::Kind::Array) {
-        return error(SchemaErrorCode::WrongKeywordType, at);
-    }
-    const auto items = words->items();
-    if (items.size() > kMaxSearchWords) {
-        return error(SchemaErrorCode::BadKeywordValue, at);
-    }
-    for (std::size_t i = 0; i < items.size(); ++i) {
-        if (items[i].kind() != json::Kind::String) {
-            return inChild(error(SchemaErrorCode::WrongKeywordType, i), at);
-        }
-        if (checkText(items[i].string(), TextKind::SearchWord)) {
-            return inChild(error(SchemaErrorCode::BadText, i), at);
-        }
-        out.emplace_back(items[i].string());
-    }
-    return std::nullopt;
-}
-
 // §11.2: both lie inside the file's range, and `x-since` is before `x-until`.
 Failure readAvailability(const json::Value &node, const VersionRange &versions, Option &option)
 {
@@ -155,8 +130,11 @@ Failure readRootKeywords(const json::Value &node, const VersionRange &versions, 
     if (auto failure = readApply(node, option.apply)) {
         return failure;
     }
-    if (auto failure = readSearchWords(node, option.searchWords)) {
-        return failure;
+    if (const json::Value *words = node.find("x-keywords")) {
+        if (auto failure =
+                readSearchWords(*words, memberIndex(node, "x-keywords"), option.searchWords)) {
+            return failure;
+        }
     }
     for (const auto &[name, out] : {
              std::pair{"x-advanced", &option.advanced},

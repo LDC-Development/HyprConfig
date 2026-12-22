@@ -181,4 +181,40 @@ loadSchemas(const std::filesystem::path &root, std::string_view target, const Lo
     return files;
 }
 
+std::variant<Translation, FileError> parseTranslationFile(std::string_view bytes,
+                                                          std::string_view locale)
+{
+    const auto parsed = json::parse(bytes, json::translationFileLimits);
+    if (const auto *failure = std::get_if<json::ParseError>(&parsed)) {
+        return FileError(*failure);
+    }
+    const auto &document = std::get<json::Value>(parsed);
+    auto translation = parseTranslation(document, locale);
+    if (const auto *failure = std::get_if<SchemaError>(&translation)) {
+        return FileError(describe(document, *failure));
+    }
+    return std::move(std::get<Translation>(translation));
+}
+
+std::variant<Translation, LoadError>
+loadTranslation(const std::filesystem::path &root, std::string_view target, std::string_view locale)
+{
+    if (!isId(target) || !isLocale(locale)) {
+        return Translation{};
+    }
+    std::string file = "i18n/" + std::string(locale) + ".json";
+    const auto bytes = json::readFile(root / target / file, json::translationFileLimits.maxBytes);
+    if (const auto *failure = std::get_if<json::ReadError>(&bytes)) {
+        if (failure->code == json::ReadErrorCode::NotFound) {
+            return Translation{};
+        }
+        return LoadError{.file = std::move(file), .error = *failure};
+    }
+    auto read = parseTranslationFile(std::get<std::string>(bytes), locale);
+    if (auto *failure = std::get_if<FileError>(&read)) {
+        return LoadError{.file = std::move(file), .error = std::move(*failure)};
+    }
+    return std::move(std::get<Translation>(read));
+}
+
 } // namespace hyprconfig::core::schema

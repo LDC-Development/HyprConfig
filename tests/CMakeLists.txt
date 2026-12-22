@@ -122,6 +122,12 @@ hyprconfig_set_compile_options(tst_schemaloader)
 
 add_test(NAME schemaloader COMMAND tst_schemaloader)
 
+qt_add_executable(tst_schematranslation tst_schematranslation.cpp)
+target_link_libraries(tst_schematranslation PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schematranslation)
+
+add_test(NAME schematranslation COMMAND tst_schematranslation)
+
 qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
 target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
 # The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
