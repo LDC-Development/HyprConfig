@@ -45,6 +45,38 @@ hyprconfig_set_compile_options(tst_json)
 
 add_test(NAME json COMMAND tst_json)
 
+qt_add_executable(tst_versionparse tst_versionparse.cpp)
+target_link_libraries(tst_versionparse PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_versionparse)
+
+add_test(NAME versionparse COMMAND tst_versionparse)
+
+# Fake version programs (docs/testing.md, "hyprctl and the running Hyprland"). One source,
+# built once per program it stands in for, each knowing only the arguments the core uses.
+add_executable(fake_hyprctl fakes/fake_version_program.cpp)
+target_compile_definitions(fake_hyprctl PRIVATE
+    FAKE_NAME="fake_hyprctl"
+    "FAKE_ARGS=\"-j\", \"version\""
+)
+hyprconfig_set_compile_options(fake_hyprctl)
+
+add_executable(fake_caelestia_version fakes/fake_version_program.cpp)
+target_compile_definitions(fake_caelestia_version PRIVATE
+    FAKE_NAME="fake_caelestia_version"
+    "FAKE_ARGS=\"-t\""
+)
+hyprconfig_set_compile_options(fake_caelestia_version)
+
+qt_add_executable(tst_versiondetect tst_versiondetect.cpp)
+target_link_libraries(tst_versiondetect PRIVATE hyprconfig_core Qt6::Test)
+add_dependencies(tst_versiondetect fake_hyprctl fake_caelestia_version)
+hyprconfig_set_compile_options(tst_versiondetect)
+
+add_test(NAME versiondetect COMMAND tst_versiondetect)
+set_tests_properties(versiondetect PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>;HYPRCONFIG_TEST_CAELESTIA_VERSION=$<TARGET_FILE:fake_caelestia_version>"
+)
+
 qt_add_executable(tst_schemasyntax tst_schemasyntax.cpp)
 target_link_libraries(tst_schemasyntax PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_schemasyntax)
