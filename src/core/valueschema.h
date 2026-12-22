@@ -27,8 +27,8 @@
 // root, the keywords of §4); a definition never holds a `$ref`; levels of nesting are counted after
 // the `$ref` is resolved.
 //
-// Not here yet: the rule that property names are also Lua names when an option has a `lua` binding
-// (§5.5, read with the bindings); the keywords of §4 (catalog).
+// Not here: the rule that property names are also Lua names when an option has a `lua` binding
+// (§5.5, core/schemabindings.h); the keywords of §4 (core/schemacatalog.h).
 namespace hyprconfig::core::schema {
 
 // §5.5: lists, groups and maps nest at most this many levels. An `x-anyType` that lists

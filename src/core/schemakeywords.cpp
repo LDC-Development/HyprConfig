@@ -37,6 +37,29 @@ bool isNumber(const json::Value &value)
     return value.kind() == json::Kind::Integer || value.kind() == json::Kind::Number;
 }
 
+std::optional<SchemaError> checkObject(const json::Value &node, std::span<const FieldRule> rules)
+{
+    if (node.kind() != json::Kind::Object) {
+        return error(SchemaErrorCode::NotAnObject);
+    }
+    const auto all = node.members();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const auto rule = std::ranges::find(rules, std::string_view(all[i].key), &FieldRule::name);
+        if (rule == rules.end()) {
+            return error(SchemaErrorCode::UnknownKeyword, i);
+        }
+        if (rule->kind && all[i].value.kind() != *rule->kind) {
+            return error(SchemaErrorCode::WrongKeywordType, i);
+        }
+    }
+    for (const FieldRule &rule : rules) {
+        if (rule.required && node.find(rule.name) == nullptr) {
+            return error(SchemaErrorCode::MissingKeyword);
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword, bool &out)
 {
     if (const json::Value *value = members.value(keyword)) {

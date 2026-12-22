@@ -9,7 +9,7 @@ in one of them, or a gap in the contract.
 | `json.json` | `text`: a JSON document as text | the core (`tst_schemaconformance`), the checker |
 | `nodes.json` | `node`: a value node (§5), `root` when it is the root of an option, `defs` for the file's `$defs` | the core, the checker |
 | `values.json` | `node` and `defs` as above, a `value`, and the `issues` it has, in order: `path` inside the value and `code` (ui-bridge §6.7 and §9.4) | the core, the checker |
-| `documents.json` | `set` and `remove`: changes to the file's `base` document, by JSON pointer; `where`: the place the error is about | the checker; the core, but for the rules about `storage` and the folder name, which come with the rest of its loader (#11) |
+| `documents.json` | `set` and `remove`: changes to the file's `base` document, by JSON pointer; `where`: the place the error is about | the checker; the core, but for the rules about each migration and the folder name, which come with the rest of its loader (#11) |
 
 `valid` says what both must answer. In `documents.json` the target is `example_shell`, with the
 locations in `../locations.json`. When two things in a file clash, such as two paths, `where` is the

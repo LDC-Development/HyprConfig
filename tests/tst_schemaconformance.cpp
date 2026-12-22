@@ -1,11 +1,10 @@
 #include "core/issue.h"
 #include "core/json.h"
+#include "core/schemabindings.h"
 #include "core/schemacatalog.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -36,10 +35,11 @@ namespace {
 // The case files hold nodes that nest up to the contract's own limit, a few levels down.
 constexpr json::Limits kCaseFileLimits{.maxBytes = std::size_t{1024} * 1024, .maxDepth = 64};
 
-json::Value readCases(const char *name)
+// A file of tests/data/schemas/, or null when it cannot be read.
+json::Value readData(const std::filesystem::path &name)
 {
     const std::filesystem::path path =
-        std::filesystem::path(HYPRCONFIG_TEST_DATA_DIR) / "schemas" / "conformance" / name;
+        std::filesystem::path(HYPRCONFIG_TEST_DATA_DIR) / "schemas" / name;
     const auto file = json::readFile(path, kCaseFileLimits.maxBytes);
     const auto *bytes = std::get_if<std::string>(&file);
     if (bytes == nullptr) {
@@ -48,6 +48,11 @@ json::Value readCases(const char *name)
     auto result = json::parse(*bytes, kCaseFileLimits);
     auto *value = std::get_if<json::Value>(&result);
     return value != nullptr ? std::move(*value) : json::Value{};
+}
+
+json::Value readCases(const char *name)
+{
+    return readData(std::filesystem::path("conformance") / name);
 }
 
 std::string_view textOf(const json::Value &object, std::string_view key)
@@ -245,16 +250,56 @@ std::string pointerTo(const json::Value &document, const schema::SchemaError &fa
     return pointer;
 }
 
-// The rules of documents.json that parseCatalog() leaves to the rest of the loader: those about
-// `storage`, and the name of the folder.
+schema::FileFormat formatOf(std::string_view name)
+{
+    if (name == "lua") {
+        return schema::FileFormat::Lua;
+    }
+    return name == "toml" ? schema::FileFormat::Toml : schema::FileFormat::Json;
+}
+
+// The locations of `example_shell` in locations.json, the same list the checker uses.
+std::optional<schema::Locations> readLocations()
+{
+    const json::Value file = readData("locations.json");
+    const json::Value *targets = file.find("targets");
+    const json::Value *target = targets != nullptr ? targets->find("example_shell") : nullptr;
+    if (target == nullptr) {
+        return std::nullopt;
+    }
+    std::vector<schema::Location> locations;
+    for (const auto &[id, fields] : target->members()) {
+        const bool monitor = textOf(fields, "scope") == "monitor";
+        locations.push_back({
+            .id = id,
+            .format = formatOf(textOf(fields, "format")),
+            .scope = monitor ? schema::Scope::Monitor : schema::Scope::Global,
+            .pathRoot = std::string(textOf(fields, "pathRoot")),
+        });
+    }
+    return schema::makeLocations(std::move(locations));
+}
+
+// What the core says about a whole document, or nothing when it accepts it.
+std::optional<schema::SchemaError> documentError(const json::Value &document,
+                                                 const schema::Locations &locations)
+{
+    const auto catalog = schema::parseCatalog(document);
+    if (const auto *failure = std::get_if<schema::SchemaError>(&catalog)) {
+        return *failure;
+    }
+    const auto bindings =
+        schema::parseBindings(document, std::get<schema::Catalog>(catalog), locations);
+    const auto *failure = std::get_if<schema::SchemaError>(&bindings);
+    return failure != nullptr ? std::optional(*failure) : std::nullopt;
+}
+
+// The rules of documents.json that the core does not have yet: those about each migration, and the
+// name of the folder.
 bool isLeftToTheLoader(const json::Value &testCase)
 {
-    constexpr auto names = std::to_array<std::string_view>({
-        "an option without a binding",
-        "a target that is not the folder",
-    });
-    return textOf(testCase, "where").starts_with("/storage/") ||
-           std::ranges::find(names, textOf(testCase, "name")) != names.end();
+    return textOf(testCase, "where").starts_with("/storage/migrations/") ||
+           textOf(testCase, "name") == "a target that is not the folder";
 }
 
 class TestSchemaConformance : public QObject
@@ -343,19 +388,20 @@ class TestSchemaConformance : public QObject
         const auto parsed = json::parse(text, json::schemaFileLimits);
         const auto *changed = std::get_if<json::Value>(&parsed);
         QVERIFY(changed != nullptr);
-        const auto catalog = schema::parseCatalog(*changed);
-        const auto *failure = std::get_if<schema::SchemaError>(&catalog);
-        if (flagOf(testCase, "valid") || isLeftToTheLoader(testCase)) {
-            QCOMPARE(failure != nullptr ? pointerTo(*changed, *failure) : "none", "none");
-        } else {
-            QVERIFY(failure != nullptr);
-            std::string where(textOf(testCase, "where"));
-            if (failure->code == schema::SchemaErrorCode::BadDefault) {
-                // The core reports the default as a whole, not the part of it at fault.
-                where.resize(where.find("/default") + std::string_view("/default").size());
-            }
-            QCOMPARE(pointerTo(*changed, *failure), where);
+        const std::optional<schema::Locations> locations = readLocations();
+        if (!locations) {
+            QFAIL("locations.json is missing or not valid");
         }
+        const std::optional<schema::SchemaError> failure = documentError(*changed, *locations);
+        std::string expected = "none";
+        if (!flagOf(testCase, "valid") && !isLeftToTheLoader(testCase)) {
+            expected = textOf(testCase, "where");
+            if (failure && failure->code == schema::SchemaErrorCode::BadDefault) {
+                // The core reports the default as a whole, not the part of it at fault.
+                expected.resize(expected.find("/default") + std::string_view("/default").size());
+            }
+        }
+        QCOMPARE(failure ? pointerTo(*changed, *failure) : "none", expected);
     }
 };
 
