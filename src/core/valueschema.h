@@ -27,9 +27,8 @@
 // root, the keywords of §4); a definition never holds a `$ref`; levels of nesting are counted after
 // the `$ref` is resolved.
 //
-// Not here yet: the rule that property names are also Lua names when
-// an option has a `lua` binding (§5.5, read with the bindings); the keywords of §4 and the text
-// rules of §10 (catalog).
+// Not here: the rule that property names are also Lua names when an option has a `lua` binding
+// (§5.5, core/schemabindings.h); the keywords of §4 (core/schemacatalog.h).
 namespace hyprconfig::core::schema {
 
 // §5.5: lists, groups and maps nest at most this many levels. An `x-anyType` that lists
@@ -89,6 +88,10 @@ struct ValueSchema
     std::vector<Field> fields;
     std::vector<std::size_t> fieldsByName;
     std::size_t requiredFields = 0; // how many fields are required
+
+    // The field of a group called `name`, or null. Always null for any other kind; for a `$ref`,
+    // ask resolved(node). O(log n).
+    [[nodiscard]] const Field *findField(std::string_view name) const;
 
     // Kind::Map.
     std::unique_ptr<ValueSchema> entries; // `additionalProperties`; never null for a map

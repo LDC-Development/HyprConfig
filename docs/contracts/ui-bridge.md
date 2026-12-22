@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/nullzeiger507/HyprConfig/pull/30). |
+| **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |

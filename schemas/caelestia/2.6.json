@@ -72,6 +72,179 @@
       ]
     },
     {
+      "id": "appearance",
+      "title": "Appearance",
+      "description": "Sizes, fonts, transparency and animations of the whole shell.",
+      "sections": [
+        {
+          "id": "sizes",
+          "title": "Sizes and animations",
+          "options": [
+            "appearance.rounding.scale",
+            "appearance.spacing.scale",
+            "appearance.padding.scale",
+            "appearance.font.scale",
+            "appearance.anim.durations.scale",
+            "appearance.deformScale"
+          ]
+        },
+        {
+          "id": "transparency",
+          "title": "Transparency",
+          "options": [
+            "appearance.transparency.enabled",
+            "appearance.transparency.base",
+            "appearance.transparency.layers"
+          ]
+        },
+        {
+          "id": "fonts",
+          "title": "Fonts",
+          "options": [
+            "appearance.font.headline.family",
+            "appearance.font.title.family",
+            "appearance.font.body.family",
+            "appearance.font.label.family",
+            "appearance.font.mono.family",
+            "appearance.font.icon.family",
+            "appearance.font.clock",
+            "appearance.font.workspaces"
+          ]
+        },
+        {
+          "id": "headline",
+          "title": "Headlines",
+          "options": [
+            "appearance.font.headline.large.size",
+            "appearance.font.headline.large.weight",
+            "appearance.font.headline.large.italic",
+            "appearance.font.headline.large.family",
+            "appearance.font.headline.large.vaxes",
+            "appearance.font.headline.medium.size",
+            "appearance.font.headline.medium.weight",
+            "appearance.font.headline.medium.italic",
+            "appearance.font.headline.medium.family",
+            "appearance.font.headline.medium.vaxes",
+            "appearance.font.headline.small.size",
+            "appearance.font.headline.small.weight",
+            "appearance.font.headline.small.italic",
+            "appearance.font.headline.small.family",
+            "appearance.font.headline.small.vaxes"
+          ]
+        },
+        {
+          "id": "title",
+          "title": "Titles",
+          "options": [
+            "appearance.font.title.large.size",
+            "appearance.font.title.large.weight",
+            "appearance.font.title.large.italic",
+            "appearance.font.title.large.family",
+            "appearance.font.title.large.vaxes",
+            "appearance.font.title.medium.size",
+            "appearance.font.title.medium.weight",
+            "appearance.font.title.medium.italic",
+            "appearance.font.title.medium.family",
+            "appearance.font.title.medium.vaxes",
+            "appearance.font.title.small.size",
+            "appearance.font.title.small.weight",
+            "appearance.font.title.small.italic",
+            "appearance.font.title.small.family",
+            "appearance.font.title.small.vaxes"
+          ]
+        },
+        {
+          "id": "body",
+          "title": "Body text",
+          "options": [
+            "appearance.font.body.large.size",
+            "appearance.font.body.large.weight",
+            "appearance.font.body.large.italic",
+            "appearance.font.body.large.family",
+            "appearance.font.body.large.vaxes",
+            "appearance.font.body.medium.size",
+            "appearance.font.body.medium.weight",
+            "appearance.font.body.medium.italic",
+            "appearance.font.body.medium.family",
+            "appearance.font.body.medium.vaxes",
+            "appearance.font.body.small.size",
+            "appearance.font.body.small.weight",
+            "appearance.font.body.small.italic",
+            "appearance.font.body.small.family",
+            "appearance.font.body.small.vaxes"
+          ]
+        },
+        {
+          "id": "label",
+          "title": "Labels",
+          "options": [
+            "appearance.font.label.large.size",
+            "appearance.font.label.large.weight",
+            "appearance.font.label.large.italic",
+            "appearance.font.label.large.family",
+            "appearance.font.label.large.vaxes",
+            "appearance.font.label.medium.size",
+            "appearance.font.label.medium.weight",
+            "appearance.font.label.medium.italic",
+            "appearance.font.label.medium.family",
+            "appearance.font.label.medium.vaxes",
+            "appearance.font.label.small.size",
+            "appearance.font.label.small.weight",
+            "appearance.font.label.small.italic",
+            "appearance.font.label.small.family",
+            "appearance.font.label.small.vaxes"
+          ]
+        },
+        {
+          "id": "mono",
+          "title": "Monospace text",
+          "options": [
+            "appearance.font.mono.large.size",
+            "appearance.font.mono.large.weight",
+            "appearance.font.mono.large.italic",
+            "appearance.font.mono.large.family",
+            "appearance.font.mono.large.vaxes",
+            "appearance.font.mono.medium.size",
+            "appearance.font.mono.medium.weight",
+            "appearance.font.mono.medium.italic",
+            "appearance.font.mono.medium.family",
+            "appearance.font.mono.medium.vaxes",
+            "appearance.font.mono.small.size",
+            "appearance.font.mono.small.weight",
+            "appearance.font.mono.small.italic",
+            "appearance.font.mono.small.family",
+            "appearance.font.mono.small.vaxes"
+          ]
+        },
+        {
+          "id": "icon",
+          "title": "Icons",
+          "options": [
+            "appearance.font.icon.extraLarge.size",
+            "appearance.font.icon.extraLarge.weight",
+            "appearance.font.icon.extraLarge.italic",
+            "appearance.font.icon.extraLarge.family",
+            "appearance.font.icon.extraLarge.vaxes",
+            "appearance.font.icon.large.size",
+            "appearance.font.icon.large.weight",
+            "appearance.font.icon.large.italic",
+            "appearance.font.icon.large.family",
+            "appearance.font.icon.large.vaxes",
+            "appearance.font.icon.medium.size",
+            "appearance.font.icon.medium.weight",
+            "appearance.font.icon.medium.italic",
+            "appearance.font.icon.medium.family",
+            "appearance.font.icon.medium.vaxes",
+            "appearance.font.icon.small.size",
+            "appearance.font.icon.small.weight",
+            "appearance.font.icon.small.italic",
+            "appearance.font.icon.small.family",
+            "appearance.font.icon.small.vaxes"
+          ]
+        }
+      ]
+    },
+    {
       "id": "bar",
       "title": "Bar",
       "description": "The bar along the left edge of the screen.",
@@ -460,6 +633,59 @@
       ]
     },
     {
+      "id": "utilities",
+      "title": "Utilities panel",
+      "description": "The panel in the bottom right corner with quick toggles, keep awake and the screen recorder, and the toasts above it.",
+      "sections": [
+        {
+          "id": "panel",
+          "title": "Panel",
+          "options": ["utilities.enabled", "utilities.showOnHover"]
+        },
+        {
+          "id": "cards",
+          "title": "Cards",
+          "options": [
+            "utilities.cards.quickToggles",
+            "utilities.quickToggles",
+            "utilities.cards.keepAwake",
+            "utilities.cards.recorder"
+          ]
+        },
+        {
+          "id": "toasts",
+          "title": "Toasts",
+          "description": "Short messages about changes, such as a new audio device or Caps Lock.",
+          "options": [
+            "utilities.maxToasts",
+            "utilities.toasts.fullscreen",
+            "utilities.toasts.configLoaded",
+            "utilities.toasts.chargingChanged",
+            "utilities.toasts.gameModeChanged",
+            "utilities.toasts.dndChanged",
+            "utilities.toasts.audioOutputChanged",
+            "utilities.toasts.audioInputChanged",
+            "utilities.toasts.capsLockChanged",
+            "utilities.toasts.numLockChanged",
+            "utilities.toasts.kbLayoutChanged",
+            "utilities.toasts.kbLimit",
+            "utilities.toasts.vpnChanged",
+            "utilities.toasts.nowPlaying"
+          ]
+        },
+        {
+          "id": "vpn",
+          "title": "VPN",
+          "options": ["utilities.vpn.provider", "utilities.vpn.enabled", "utilities.vpn.selectedProvider"]
+        },
+        {
+          "id": "gameMode",
+          "title": "Game mode",
+          "options": ["utilities.gameMode.options"]
+        }
+      ]
+    },
+    {
       "id": "paths",
       "title": "Files and pictures",
       "description": "Folders Caelestia reads, and the pictures and animations it shows.",
@@ -727,6 +953,1192 @@
       "description": "When the battery falls to this level, Caelestia hibernates the computer after a 5 second warning.",
       "x-keywords": ["critical", "hibernate"],
       "$comment": "generalconfig.hpp. Global only. See BatteryMonitor.qml. Limits chosen by hand: above 50 a laptop would hibernate soon after it is unplugged."
+    },
+    "appearance.rounding.scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Corner rounding",
+      "description": "Scales the rounding of every corner. 0 gives square corners.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["radius", "corners"],
+      "$comment": "appearanceconfig.hpp. Multiplies the rounding tokens. Limits chosen by hand."
+    },
+    "appearance.spacing.scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Spacing",
+      "description": "Scales the space between items.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["gaps"],
+      "$comment": "appearanceconfig.hpp. Multiplies the spacing tokens. Limits chosen by hand."
+    },
+    "appearance.padding.scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Padding",
+      "description": "Scales the space inside panels and buttons.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["margins"],
+      "$comment": "appearanceconfig.hpp. Multiplies the padding tokens. Limits chosen by hand."
+    },
+    "appearance.font.scale": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Text size",
+      "description": "Scales every text and icon size.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "zoom"],
+      "$comment": "appearanceconfig.hpp. Multiplies every font size (font.cpp). Limits chosen by hand: sizes below 1 pt are raised to 1."
+    },
+    "appearance.anim.durations.scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Animation duration",
+      "description": "Scales how long animations take. Lower is faster; 0 turns them off.",
+      "x-keywords": ["speed", "animations"],
+      "$comment": "appearanceconfig.hpp. Global only. Multiplies the animation duration tokens. Limits chosen by hand."
+    },
+    "appearance.deformScale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Panel stretch",
+      "description": "How much panels stretch while they open and close. 0 turns it off.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "x-keywords": ["deform", "animation"],
+      "$comment": "appearanceconfig.hpp. Multiplies deformAmount in ContentWindow.qml. Limits chosen by hand."
+    },
+    "appearance.transparency.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Transparent panels",
+      "description": "Make the bar and the panels see-through, with the windows behind them blurred.",
+      "x-keywords": ["blur", "opacity"],
+      "$comment": "appearanceconfig.hpp. Global only. See layer() in Colours.qml."
+    },
+    "appearance.transparency.base": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.85,
+      "title": "Panel opacity",
+      "description": "Opacity of the bar and the panels. 1 is solid.",
+      "$comment": "appearanceconfig.hpp. Global only. Caelestia clamps it to 0 to 1 (Colours.qml).",
+      "x-when": { "option": "appearance.transparency.enabled", "equals": true }
+    },
+    "appearance.transparency.layers": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.4,
+      "title": "Inner opacity",
+      "description": "Opacity of what is drawn on the panels, such as cards and buttons. 1 is solid.",
+      "$comment": "appearanceconfig.hpp. Global only. Caelestia clamps it to 0 to 1 (Colours.qml).",
+      "x-when": { "option": "appearance.transparency.enabled", "equals": true }
+    },
+    "appearance.font.headline.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "GoogleSansFlex",
+      "title": "Headlines font",
+      "description": "Large titles, such as the clock in the dashboard.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.title.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "GoogleSansFlex",
+      "title": "Titles font",
+      "description": "Titles of panels, cards and sections.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.body.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "GoogleSansFlex",
+      "title": "Body text font",
+      "description": "Most of the text.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.label.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "GoogleSansFlex",
+      "title": "Labels font",
+      "description": "Short text on buttons and small labels.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.mono.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "CaskaydiaCove NF",
+      "title": "Monospace text font",
+      "description": "Text where every letter has the same width.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.icon.family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "Material Symbols Rounded",
+      "title": "Icons font",
+      "description": "The icon font, Material Symbols by default.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.clock": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "Rubik",
+      "title": "Clock font",
+      "description": "Font of the desktop clock.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.workspaces": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "Rubik",
+      "title": "Workspace font",
+      "description": "Font of the workspace names and labels in the bar.",
+      "x-scopes": ["global", "monitor"],
+      "x-keywords": ["font", "typeface"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.headline.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 32,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.headline.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.headline.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.headline.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the headlines font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.headline.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.headline.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 28,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.headline.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.headline.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.headline.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the headlines font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.headline.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.headline.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 24,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.headline.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.headline.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.headline.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the headlines font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.headline.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.title.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 22,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.title.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.title.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.title.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the titles font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.title.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.title.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 16,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.title.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.title.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.title.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the titles font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.title.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.title.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 14,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.title.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.title.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.title.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the titles font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.title.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.body.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 16,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.body.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.body.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.body.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the body text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.body.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.body.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 14,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.body.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.body.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.body.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the body text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.body.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.body.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 12,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.body.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.body.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.body.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the body text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.body.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.label.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 14,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.label.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.label.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.label.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the labels font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.label.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.label.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 12,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.label.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 500,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.label.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.label.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the labels font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.label.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.label.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 11,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.label.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.label.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.label.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the labels font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.label.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.mono.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 16,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.mono.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.mono.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.mono.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the monospace text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.mono.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": {},
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.mono.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 14,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.mono.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.mono.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.mono.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the monospace text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.mono.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": {},
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.mono.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 12,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.mono.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.mono.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.mono.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the monospace text font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.mono.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": {},
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.icon.extraLarge.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 36,
+      "title": "Extra large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.icon.extraLarge.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Extra large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.icon.extraLarge.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Extra large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.icon.extraLarge.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Extra large font",
+      "description": "When empty, the icons font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.icon.extraLarge.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Extra large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.icon.large.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 24,
+      "title": "Large size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.icon.large.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Large weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.icon.large.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Large in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.icon.large.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Large font",
+      "description": "When empty, the icons font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.icon.large.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Large font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.icon.medium.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 18,
+      "title": "Medium size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.icon.medium.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Medium weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.icon.medium.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Medium in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.icon.medium.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Medium font",
+      "description": "When empty, the icons font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.icon.medium.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Medium font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
+    },
+    "appearance.font.icon.small.size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "x-step": 1,
+      "x-unit": "pt",
+      "default": 15,
+      "title": "Small size",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A point size (fontbuilder.cpp). Limits chosen by hand."
+    },
+    "appearance.font.icon.small.weight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "x-step": 50,
+      "default": 400,
+      "title": "Small weight",
+      "description": "400 is regular and 700 is bold.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp. A QFont weight, 1 to 1000."
+    },
+    "appearance.font.icon.small.italic": {
+      "type": "boolean",
+      "default": false,
+      "title": "Small in italics",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "appearanceconfig.hpp."
+    },
+    "appearance.font.icon.small.family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "",
+      "title": "Small font",
+      "description": "When empty, the icons font is used.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Empty inherits the style's family."
+    },
+    "appearance.font.icon.small.vaxes": {
+      "type": "object",
+      "propertyNames": { "minLength": 4, "maxLength": 4 },
+      "additionalProperties": { "type": "number", "title": "Value" },
+      "maxProperties": 32,
+      "default": { "ROND": 25 },
+      "title": "Small font axes",
+      "description": "Values for the axes of a variable font, by their four-letter tag. ROND 25 makes letters a bit rounder.",
+      "x-scopes": ["global", "monitor"],
+      "x-advanced": true,
+      "$comment": "appearanceconfig.hpp. Passed to QFont::setVariableAxis(). maxProperties chosen by hand."
     },
     "bar.persistent": {
       "type": "boolean",
@@ -1883,7 +3295,7 @@
       "maxLength": 8,
       "default": "@",
       "title": "Search field prefix",
-      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description.",
+      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description, e for the command, w for the window class, g for the generic name, k for keywords. t lists only apps that run in a terminal.",
       "x-advanced": true,
       "$comment": "launcherconfig.hpp. Global only. See search() in launcher services Apps.qml. Length limits chosen by hand."
     },
@@ -2333,7 +3745,7 @@
       "type": "boolean",
       "default": false,
       "title": "Session buttons on the lock screen",
-      "description": "Show buttons to shut down or restart when the mouse is over the system stats on the lock screen.",
+      "description": "Show buttons to log out, shut down, hibernate and restart when the mouse is over the system stats on the lock screen.",
       "x-when": { "option": "lock.enabled", "equals": true },
       "$comment": "lockconfig.hpp. Global only. See lock Resources.qml."
     },
@@ -2575,6 +3987,281 @@
       "description": "Which kind of graphics card the system stats read.",
       "x-advanced": true,
       "$comment": "serviceconfig.hpp, enum GpuType. Global only."
+    },
+    "utilities.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the utilities panel",
+      "description": "Turn off to never open the utilities panel. Toasts still show.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Open on hover",
+      "description": "Open the panel when the mouse reaches the bottom right corner of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "$comment": "utilitiesconfig.hpp. See Interactions.qml."
+    },
+    "utilities.cards.quickToggles": {
+      "type": "boolean",
+      "default": true,
+      "title": "Quick toggles",
+      "description": "Buttons for Wi-Fi, Bluetooth, do not disturb and more.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.quickToggles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": ["wifi", "bluetooth", "mic", "settings", "gameMode", "wallpaperPlaying", "dnd", "vpn"],
+            "x-enumLabels": [
+              "Wi-Fi",
+              "Bluetooth",
+              "Microphone",
+              "Settings",
+              "Game mode",
+              "Play video wallpaper",
+              "Do not disturb",
+              "VPN"
+            ],
+            "title": "Toggle"
+          },
+          "enabled": { "type": "boolean", "default": true, "title": "Shown" }
+        },
+        "x-order": ["id", "enabled"],
+        "required": ["id"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "id",
+      "default": [
+        { "id": "wifi", "enabled": true },
+        { "id": "bluetooth", "enabled": true },
+        { "id": "mic", "enabled": true },
+        { "id": "settings", "enabled": true },
+        { "id": "gameMode", "enabled": true },
+        { "id": "wallpaperPlaying", "enabled": true },
+        { "id": "dnd", "enabled": true },
+        { "id": "vpn", "enabled": false }
+      ],
+      "title": "Toggles",
+      "description": "Which quick toggles are shown, in order.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "utilities.enabled", "equals": true },
+          { "option": "utilities.cards.quickToggles", "equals": true }
+        ]
+      },
+      "$comment": "utilitiesconfig.hpp, ListEntry in common.hpp. The ids are the ones Toggles.qml knows."
+    },
+    "utilities.cards.keepAwake": {
+      "type": "boolean",
+      "default": true,
+      "title": "Keep awake",
+      "description": "A card that stops the computer from going idle.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "x-keywords": ["idle", "inhibit", "caffeine"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.cards.recorder": {
+      "type": "boolean",
+      "default": true,
+      "title": "Screen recorder",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "x-keywords": ["record", "video"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.maxToasts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "x-step": 1,
+      "default": 4,
+      "title": "Toasts shown at once",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "utilitiesconfig.hpp. Limits from the Nexus slider."
+    },
+    "utilities.toasts.fullscreen": {
+      "type": "string",
+      "enum": ["off", "important", "all"],
+      "x-enumLabels": ["None", "Only warnings and errors", "All"],
+      "default": "off",
+      "title": "Toasts over fullscreen apps",
+      "description": "Which toasts show while an app is fullscreen.",
+      "$comment": "utilitiesconfig.hpp. Global only. A plain string in Caelestia, compared exactly in shouldShowToast() (Toasts.qml)."
+    },
+    "utilities.toasts.configLoaded": {
+      "type": "boolean",
+      "default": true,
+      "title": "Configuration loaded",
+      "description": "After Caelestia reads its configuration file, which also happens after every save from HyprConfig.",
+      "$comment": "utilitiesconfig.hpp. Global only. See rootnodes.cpp."
+    },
+    "utilities.toasts.chargingChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Charger plugged in or out",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.gameModeChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Game mode turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.dndChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Do not disturb turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.audioOutputChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Audio output changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.audioInputChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Audio input changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.capsLockChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Caps Lock turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.numLockChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Num Lock turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.kbLayoutChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Keyboard layout changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.kbLimit": {
+      "type": "boolean",
+      "default": true,
+      "title": "Too many keyboard layouts",
+      "description": "When more than 4 keyboard layouts are set up, which is the most that works at once.",
+      "$comment": "utilitiesconfig.hpp. Global only. See KbLayoutModel.qml."
+    },
+    "utilities.toasts.vpnChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "VPN connected or disconnected",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.nowPlaying": {
+      "type": "boolean",
+      "default": false,
+      "title": "New song playing",
+      "$comment": "utilitiesconfig.hpp. Global only. See Players.qml."
+    },
+    "utilities.vpn.provider": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "displayName": { "type": "string", "maxLength": 256, "title": "Shown as" },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "VPN program",
+            "description": "wireguard, warp, netbird or tailscale. Caelestia runs any other name as a program.",
+            "x-executes": true
+          },
+          "interface": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Network interface",
+            "description": "For example wg0. When empty, the program's usual interface is used. Caelestia puts it inside shell commands.",
+            "x-executes": true
+          },
+          "connectCmd": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 4096 },
+            "maxItems": 100,
+            "title": "Connect command",
+            "x-executes": true
+          },
+          "disconnectCmd": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 4096 },
+            "maxItems": 100,
+            "title": "Disconnect command",
+            "x-executes": true
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Id",
+            "description": "Set by Caelestia.",
+            "readOnly": true
+          }
+        },
+        "x-order": ["displayName", "name", "interface", "connectCmd", "disconnectCmd", "id"]
+      },
+      "maxItems": 100,
+      "default": [],
+      "title": "VPN connections",
+      "description": "The VPNs the VPN toggle can use. Caelestia runs their program, interface and commands, so only the name shown can be changed here, and connections can't be added or removed: use Nexus.",
+      "x-keywords": ["wireguard", "tailscale", "netbird", "warp"],
+      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. name and interface are commands too: VPN.qml starts an unknown name as a program (name up, name down), and pastes interface unescaped into two sh -c strings and passes it to pkexec wg-quick. The VPN service gives every entry an id when it starts (ensureProviderIds()), so id is read-only."
+    },
+    "utilities.vpn.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "VPN on",
+      "description": "Caelestia sets this itself whenever a VPN connects or disconnects, so it is shown here but can't be changed.",
+      "readOnly": true,
+      "$comment": "utilitiesconfig.hpp. Global only. Written by the VPN service (Caelestia module design, section 9.6)."
+    },
+    "utilities.vpn.selectedProvider": {
+      "type": "string",
+      "maxLength": 256,
+      "default": "",
+      "title": "Selected VPN",
+      "description": "The id of the VPN the toggle uses. Caelestia keeps it up to date itself, so it is shown here but can't be changed.",
+      "readOnly": true,
+      "$comment": "utilitiesconfig.hpp. Global only. Written by the VPN service (ensureSelection() in VPN.qml)."
+    },
+    "utilities.gameMode.options": {
+      "type": "object",
+      "propertyNames": { "format": "hyprland-option" },
+      "additionalProperties": { "x-anyType": ["integer", "number", "boolean"], "title": "Value" },
+      "maxProperties": 100,
+      "default": {
+        "animations:enabled": 0,
+        "decoration:shadow:enabled": 0,
+        "decoration:blur:enabled": 0,
+        "general:gaps_in": 0,
+        "general:gaps_out": 0,
+        "general:border_size": 1,
+        "decoration:rounding": 0,
+        "general:allow_tearing": 1
+      },
+      "title": "Hyprland options in game mode",
+      "description": "The Hyprland options game mode changes, and the values it sets. Values can only be numbers or true and false, because Caelestia passes them to Hyprland as they are.",
+      "x-keywords": ["gaming", "performance", "animations"],
+      "$comment": "utilitiesconfig.hpp. Global only. Caelestia pastes keys and values into a Lua request without escaping (applyOptions() in hyprextras.cpp), so keys use format hyprland-option and string values are left out (contract section 13, rule 4)."
     },
     "paths.wallpaperDir": {
       "type": "string",
@@ -3351,6 +5038,529 @@
       },
       "services.gpuType": {
         "global": { "location": "main", "path": ["services", "gpuType"] }
+      },
+      "utilities.enabled": {
+        "global": { "location": "main", "path": ["utilities", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "enabled"] }
+      },
+      "utilities.showOnHover": {
+        "global": { "location": "main", "path": ["utilities", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "showOnHover"] }
+      },
+      "utilities.cards.quickToggles": {
+        "global": { "location": "main", "path": ["utilities", "cards", "quickToggles"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "quickToggles"] }
+      },
+      "utilities.quickToggles": {
+        "global": { "location": "main", "path": ["utilities", "quickToggles"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "quickToggles"] }
+      },
+      "utilities.cards.keepAwake": {
+        "global": { "location": "main", "path": ["utilities", "cards", "keepAwake"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "keepAwake"] }
+      },
+      "utilities.cards.recorder": {
+        "global": { "location": "main", "path": ["utilities", "cards", "recorder"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "recorder"] }
+      },
+      "utilities.maxToasts": {
+        "global": { "location": "main", "path": ["utilities", "maxToasts"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "maxToasts"] }
+      },
+      "utilities.toasts.fullscreen": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "fullscreen"] }
+      },
+      "utilities.toasts.configLoaded": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "configLoaded"] }
+      },
+      "utilities.toasts.chargingChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "chargingChanged"] }
+      },
+      "utilities.toasts.gameModeChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "gameModeChanged"] }
+      },
+      "utilities.toasts.dndChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "dndChanged"] }
+      },
+      "utilities.toasts.audioOutputChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "audioOutputChanged"] }
+      },
+      "utilities.toasts.audioInputChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "audioInputChanged"] }
+      },
+      "utilities.toasts.capsLockChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "capsLockChanged"] }
+      },
+      "utilities.toasts.numLockChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "numLockChanged"] }
+      },
+      "utilities.toasts.kbLayoutChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "kbLayoutChanged"] }
+      },
+      "utilities.toasts.kbLimit": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "kbLimit"] }
+      },
+      "utilities.toasts.vpnChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "vpnChanged"] }
+      },
+      "utilities.toasts.nowPlaying": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "nowPlaying"] }
+      },
+      "utilities.vpn.provider": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "provider"] }
+      },
+      "utilities.vpn.enabled": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "enabled"] }
+      },
+      "utilities.vpn.selectedProvider": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "selectedProvider"] }
+      },
+      "utilities.gameMode.options": {
+        "global": { "location": "main", "path": ["utilities", "gameMode", "options"] }
+      },
+      "appearance.rounding.scale": {
+        "global": { "location": "main", "path": ["appearance", "rounding", "scale"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "rounding", "scale"] }
+      },
+      "appearance.spacing.scale": {
+        "global": { "location": "main", "path": ["appearance", "spacing", "scale"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "spacing", "scale"] }
+      },
+      "appearance.padding.scale": {
+        "global": { "location": "main", "path": ["appearance", "padding", "scale"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "padding", "scale"] }
+      },
+      "appearance.font.scale": {
+        "global": { "location": "main", "path": ["appearance", "font", "scale"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "scale"] }
+      },
+      "appearance.anim.durations.scale": {
+        "global": { "location": "main", "path": ["appearance", "anim", "durations", "scale"] }
+      },
+      "appearance.deformScale": {
+        "global": { "location": "main", "path": ["appearance", "deformScale"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "deformScale"] }
+      },
+      "appearance.transparency.enabled": {
+        "global": { "location": "main", "path": ["appearance", "transparency", "enabled"] }
+      },
+      "appearance.transparency.base": {
+        "global": { "location": "main", "path": ["appearance", "transparency", "base"] }
+      },
+      "appearance.transparency.layers": {
+        "global": { "location": "main", "path": ["appearance", "transparency", "layers"] }
+      },
+      "appearance.font.headline.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "family"] }
+      },
+      "appearance.font.title.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "family"] }
+      },
+      "appearance.font.body.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "family"] }
+      },
+      "appearance.font.label.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "family"] }
+      },
+      "appearance.font.mono.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "family"] }
+      },
+      "appearance.font.icon.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "family"] }
+      },
+      "appearance.font.clock": {
+        "global": { "location": "main", "path": ["appearance", "font", "clock"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "clock"] }
+      },
+      "appearance.font.workspaces": {
+        "global": { "location": "main", "path": ["appearance", "font", "workspaces"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "workspaces"] }
+      },
+      "appearance.font.headline.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "large", "size"] }
+      },
+      "appearance.font.headline.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "large", "weight"] }
+      },
+      "appearance.font.headline.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "large", "italic"] }
+      },
+      "appearance.font.headline.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "large", "family"] }
+      },
+      "appearance.font.headline.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "large", "vaxes"] }
+      },
+      "appearance.font.headline.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "medium", "size"] }
+      },
+      "appearance.font.headline.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "medium", "weight"] }
+      },
+      "appearance.font.headline.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "medium", "italic"] }
+      },
+      "appearance.font.headline.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "medium", "family"] }
+      },
+      "appearance.font.headline.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "medium", "vaxes"] }
+      },
+      "appearance.font.headline.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "small", "size"] }
+      },
+      "appearance.font.headline.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "small", "weight"] }
+      },
+      "appearance.font.headline.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "small", "italic"] }
+      },
+      "appearance.font.headline.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "small", "family"] }
+      },
+      "appearance.font.headline.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "headline", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "headline", "small", "vaxes"] }
+      },
+      "appearance.font.title.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "large", "size"] }
+      },
+      "appearance.font.title.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "large", "weight"] }
+      },
+      "appearance.font.title.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "large", "italic"] }
+      },
+      "appearance.font.title.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "large", "family"] }
+      },
+      "appearance.font.title.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "large", "vaxes"] }
+      },
+      "appearance.font.title.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "medium", "size"] }
+      },
+      "appearance.font.title.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "medium", "weight"] }
+      },
+      "appearance.font.title.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "medium", "italic"] }
+      },
+      "appearance.font.title.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "medium", "family"] }
+      },
+      "appearance.font.title.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "medium", "vaxes"] }
+      },
+      "appearance.font.title.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "small", "size"] }
+      },
+      "appearance.font.title.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "small", "weight"] }
+      },
+      "appearance.font.title.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "small", "italic"] }
+      },
+      "appearance.font.title.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "small", "family"] }
+      },
+      "appearance.font.title.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "title", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "title", "small", "vaxes"] }
+      },
+      "appearance.font.body.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "large", "size"] }
+      },
+      "appearance.font.body.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "large", "weight"] }
+      },
+      "appearance.font.body.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "large", "italic"] }
+      },
+      "appearance.font.body.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "large", "family"] }
+      },
+      "appearance.font.body.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "large", "vaxes"] }
+      },
+      "appearance.font.body.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "medium", "size"] }
+      },
+      "appearance.font.body.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "medium", "weight"] }
+      },
+      "appearance.font.body.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "medium", "italic"] }
+      },
+      "appearance.font.body.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "medium", "family"] }
+      },
+      "appearance.font.body.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "medium", "vaxes"] }
+      },
+      "appearance.font.body.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "small", "size"] }
+      },
+      "appearance.font.body.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "small", "weight"] }
+      },
+      "appearance.font.body.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "small", "italic"] }
+      },
+      "appearance.font.body.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "small", "family"] }
+      },
+      "appearance.font.body.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "body", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "body", "small", "vaxes"] }
+      },
+      "appearance.font.label.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "large", "size"] }
+      },
+      "appearance.font.label.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "large", "weight"] }
+      },
+      "appearance.font.label.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "large", "italic"] }
+      },
+      "appearance.font.label.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "large", "family"] }
+      },
+      "appearance.font.label.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "large", "vaxes"] }
+      },
+      "appearance.font.label.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "medium", "size"] }
+      },
+      "appearance.font.label.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "medium", "weight"] }
+      },
+      "appearance.font.label.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "medium", "italic"] }
+      },
+      "appearance.font.label.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "medium", "family"] }
+      },
+      "appearance.font.label.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "medium", "vaxes"] }
+      },
+      "appearance.font.label.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "small", "size"] }
+      },
+      "appearance.font.label.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "small", "weight"] }
+      },
+      "appearance.font.label.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "small", "italic"] }
+      },
+      "appearance.font.label.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "small", "family"] }
+      },
+      "appearance.font.label.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "label", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "label", "small", "vaxes"] }
+      },
+      "appearance.font.mono.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "large", "size"] }
+      },
+      "appearance.font.mono.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "large", "weight"] }
+      },
+      "appearance.font.mono.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "large", "italic"] }
+      },
+      "appearance.font.mono.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "large", "family"] }
+      },
+      "appearance.font.mono.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "large", "vaxes"] }
+      },
+      "appearance.font.mono.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "medium", "size"] }
+      },
+      "appearance.font.mono.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "medium", "weight"] }
+      },
+      "appearance.font.mono.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "medium", "italic"] }
+      },
+      "appearance.font.mono.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "medium", "family"] }
+      },
+      "appearance.font.mono.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "medium", "vaxes"] }
+      },
+      "appearance.font.mono.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "small", "size"] }
+      },
+      "appearance.font.mono.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "small", "weight"] }
+      },
+      "appearance.font.mono.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "small", "italic"] }
+      },
+      "appearance.font.mono.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "small", "family"] }
+      },
+      "appearance.font.mono.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "mono", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "mono", "small", "vaxes"] }
+      },
+      "appearance.font.icon.extraLarge.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "extraLarge", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "extraLarge", "size"] }
+      },
+      "appearance.font.icon.extraLarge.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "extraLarge", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "extraLarge", "weight"] }
+      },
+      "appearance.font.icon.extraLarge.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "extraLarge", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "extraLarge", "italic"] }
+      },
+      "appearance.font.icon.extraLarge.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "extraLarge", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "extraLarge", "family"] }
+      },
+      "appearance.font.icon.extraLarge.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "extraLarge", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "extraLarge", "vaxes"] }
+      },
+      "appearance.font.icon.large.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "large", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "large", "size"] }
+      },
+      "appearance.font.icon.large.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "large", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "large", "weight"] }
+      },
+      "appearance.font.icon.large.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "large", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "large", "italic"] }
+      },
+      "appearance.font.icon.large.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "large", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "large", "family"] }
+      },
+      "appearance.font.icon.large.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "large", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "large", "vaxes"] }
+      },
+      "appearance.font.icon.medium.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "medium", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "medium", "size"] }
+      },
+      "appearance.font.icon.medium.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "medium", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "medium", "weight"] }
+      },
+      "appearance.font.icon.medium.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "medium", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "medium", "italic"] }
+      },
+      "appearance.font.icon.medium.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "medium", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "medium", "family"] }
+      },
+      "appearance.font.icon.medium.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "medium", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "medium", "vaxes"] }
+      },
+      "appearance.font.icon.small.size": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "small", "size"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "small", "size"] }
+      },
+      "appearance.font.icon.small.weight": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "small", "weight"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "small", "weight"] }
+      },
+      "appearance.font.icon.small.italic": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "small", "italic"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "small", "italic"] }
+      },
+      "appearance.font.icon.small.family": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "small", "family"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "small", "family"] }
+      },
+      "appearance.font.icon.small.vaxes": {
+        "global": { "location": "main", "path": ["appearance", "font", "icon", "small", "vaxes"] },
+        "monitor": { "location": "main_monitor", "path": ["appearance", "font", "icon", "small", "vaxes"] }
       }
     }
   }

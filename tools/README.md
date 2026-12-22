@@ -1,6 +1,34 @@
 # Developer tools
 
-Python scripts used by maintainers, never shipped with the app. The app never calls them.
+Python scripts used by maintainers, never shipped with the app. The app never calls them. They use
+only the standard library.
+
+## `check_schemas.py`
+
+Checks every schema and translation file against
+[`docs/contracts/schema-format.md`](../docs/contracts/schema-format.md). CI runs it, so a broken or
+malicious schema never reaches `main`. Run it before opening a PR that touches `schemas/`:
+
+```sh
+python3 -I tools/check_schemas.py
+```
+
+It prints one line per problem, with the file and the place in it, and exits with 1 when a file
+breaks the contract. A translation key that matches nothing is only a warning. To check the
+development example instead:
+
+```sh
+python3 -I tools/check_schemas.py --target tests/data/schemas/example_shell \
+    --locations tests/data/schemas/locations.json
+```
+
+- `schema-format.meta.json` is the meta-schema: the structure of a schema file, as standard JSON
+  Schema 2020-12. An editor can use it too. The script adds the rules JSON Schema cannot express.
+- `schema-locations.json` lists the locations each target's module defines (contract §9.1). When a
+  module gains a location, add it here in the same PR.
+- The core's loader and this script must agree. Both run the cases in
+  [`tests/data/schemas/conformance/`](../tests/data/schemas/conformance/README.md): a new rule
+  starts with a case there.
 
 ## `gen_caelestia_schema.py`
 

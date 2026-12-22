@@ -31,3 +31,6 @@ has:
 - `groups`: the pages and sections the UI shows, with options in order.
 
 The contract has a complete example. Anything it does not list makes a schema file invalid.
+
+Check your changes with `python3 -I tools/check_schemas.py` (see
+[`tools/README.md`](../tools/README.md)). CI runs the same check.

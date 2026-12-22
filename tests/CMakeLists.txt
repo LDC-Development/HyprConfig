@@ -23,6 +23,18 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_atomicfile tst_atomicfile.cpp)
+target_link_libraries(tst_atomicfile PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_atomicfile)
+
+add_test(NAME atomicfile COMMAND tst_atomicfile)
+
+qt_add_executable(tst_backupstore tst_backupstore.cpp)
+target_link_libraries(tst_backupstore PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_backupstore)
+
+add_test(NAME backupstore COMMAND tst_backupstore)
+
 qt_add_executable(tst_json tst_json.cpp)
 target_link_libraries(tst_json PRIVATE hyprconfig_core Qt6::Test)
 # The example schema and translation used by the test (tests/data/schemas/README.md).
@@ -32,6 +44,38 @@ target_compile_definitions(tst_json PRIVATE
 hyprconfig_set_compile_options(tst_json)
 
 add_test(NAME json COMMAND tst_json)
+
+qt_add_executable(tst_versionparse tst_versionparse.cpp)
+target_link_libraries(tst_versionparse PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_versionparse)
+
+add_test(NAME versionparse COMMAND tst_versionparse)
+
+# Fake version programs (docs/testing.md, "hyprctl and the running Hyprland"). One source,
+# built once per program it stands in for, each knowing only the arguments the core uses.
+add_executable(fake_hyprctl fakes/fake_version_program.cpp)
+target_compile_definitions(fake_hyprctl PRIVATE
+    FAKE_NAME="fake_hyprctl"
+    "FAKE_ARGS=\"-j\", \"version\""
+)
+hyprconfig_set_compile_options(fake_hyprctl)
+
+add_executable(fake_caelestia_version fakes/fake_version_program.cpp)
+target_compile_definitions(fake_caelestia_version PRIVATE
+    FAKE_NAME="fake_caelestia_version"
+    "FAKE_ARGS=\"-t\""
+)
+hyprconfig_set_compile_options(fake_caelestia_version)
+
+qt_add_executable(tst_versiondetect tst_versiondetect.cpp)
+target_link_libraries(tst_versiondetect PRIVATE hyprconfig_core Qt6::Test)
+add_dependencies(tst_versiondetect fake_hyprctl fake_caelestia_version)
+hyprconfig_set_compile_options(tst_versiondetect)
+
+add_test(NAME versiondetect COMMAND tst_versiondetect)
+set_tests_properties(versiondetect PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>;HYPRCONFIG_TEST_CAELESTIA_VERSION=$<TARGET_FILE:fake_caelestia_version>"
+)
 
 qt_add_executable(tst_schemasyntax tst_schemasyntax.cpp)
 target_link_libraries(tst_schemasyntax PRIVATE hyprconfig_core Qt6::Test)
@@ -43,6 +87,12 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
         ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
     )
 endif()
+
+qt_add_executable(tst_schematext tst_schematext.cpp)
+target_link_libraries(tst_schematext PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schematext)
+
+add_test(NAME schematext COMMAND tst_schematext)
 
 qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
 target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
@@ -69,3 +119,74 @@ target_compile_definitions(tst_valueschema PRIVATE
 hyprconfig_set_compile_options(tst_valueschema)
 
 add_test(NAME valueschema COMMAND tst_valueschema)
+
+qt_add_executable(tst_valuecheck tst_valuecheck.cpp)
+target_link_libraries(tst_valuecheck PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_valuecheck PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_valuecheck)
+
+add_test(NAME valuecheck COMMAND tst_valuecheck)
+
+qt_add_executable(tst_schemacatalog tst_schemacatalog.cpp)
+target_link_libraries(tst_schemacatalog PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemacatalog PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemacatalog)
+
+add_test(NAME schemacatalog COMMAND tst_schemacatalog)
+
+qt_add_executable(tst_schemabindings tst_schemabindings.cpp)
+target_link_libraries(tst_schemabindings PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemabindings PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemabindings)
+
+add_test(NAME schemabindings COMMAND tst_schemabindings)
+
+qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
+target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
+# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
+# schemas the app ships.
+target_compile_definitions(tst_schemaconformance PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    HYPRCONFIG_SCHEMAS_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_schemaconformance)
+
+add_test(NAME schemaconformance COMMAND tst_schemaconformance)
+
+# ---- QML controls (#18), tested against the fake bridge ---------------------------------------
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 QuickTest)
+
+# QML modules land in one folder of the build tree, so the controls find HyprConfig.Core there
+# when they are compiled, and resources use the /qt/qml prefix that the engine searches.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
+qt_policy(SET QTP0001 NEW)
+
+add_subdirectory(fakes/bridge)
+add_subdirectory(${PROJECT_SOURCE_DIR}/qml/controls ${CMAKE_CURRENT_BINARY_DIR}/controls)
+# The controls are compiled against the bridge's types, so those come first.
+add_dependencies(hyprconfig_controls hyprconfig_fakebridge)
+
+qt_add_executable(tst_qmlcontrols qml/tst_qmlcontrols.cpp)
+target_link_libraries(tst_qmlcontrols PRIVATE
+    hyprconfig_fakebridgeplugin hyprconfig_controlsplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+)
+target_compile_definitions(tst_qmlcontrols PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+)
+hyprconfig_set_compile_options(tst_qmlcontrols)
+
+add_test(NAME qmlcontrols COMMAND tst_qmlcontrols)
+# No display in CI: render offscreen, in software. Fusion is the app's own fallback style.
+set_tests_properties(qmlcontrols PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
+)
