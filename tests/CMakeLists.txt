@@ -203,13 +203,13 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/qml/controls ${CMAKE_CURRENT_BINARY_DIR}/
 # The controls are compiled against the bridge's types, so those come first.
 add_dependencies(hyprconfig_controls hyprconfig_fakebridge)
 
-qt_add_executable(tst_qmlcontrols qml/tst_qmlcontrols.cpp)
+qt_add_executable(tst_qmlcontrols qml/controls/tst_qmlcontrols.cpp)
 target_link_libraries(tst_qmlcontrols PRIVATE
     hyprconfig_fakebridgeplugin hyprconfig_controlsplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
 )
 target_compile_definitions(tst_qmlcontrols PRIVATE
-    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/controls"
 )
 hyprconfig_set_compile_options(tst_qmlcontrols)
 

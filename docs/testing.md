@@ -213,8 +213,8 @@ The UI controls in `qml/controls/` (#18) are tested with Qt Quick Test, followin
 `docs/contracts/ui-bridge.md` §2.1: a control receives the `Option` it edits as a required
 property, so any control can be tested with any option.
 
-- **Files.** `tests/qml/tst_*.qml`, one `TestCase` per group of controls, run by one executable,
-  `tst_qmlcontrols` (ctest name `qmlcontrols`), built from `tests/qml/tst_qmlcontrols.cpp`.
+- **Files.** `tests/qml/controls/tst_*.qml`, one `TestCase` per group of controls, run by one executable,
+  `tst_qmlcontrols` (ctest name `qmlcontrols`), built from `tests/qml/controls/tst_qmlcontrols.cpp`.
 - **The bridge in tests.** The real bridge (`HyprConfig.Core`) is not written yet, so the tests
   use a stand-in in `tests/fakes/bridge/`, in the same QML module. It builds each option from
   a schema node with the real core readers (`core/valueschema.h`) and checks every edit with
