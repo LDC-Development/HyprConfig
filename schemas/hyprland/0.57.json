@@ -549,6 +549,106 @@
           ]
         }
       ]
+    },
+    {
+      "id": "cursor",
+      "title": "Mouse pointer",
+      "description": "How the pointer moves, hides and looks.",
+      "sections": [
+        {
+          "id": "movement",
+          "title": "Movement",
+          "options": [
+            "cursor.no_warps",
+            "cursor.persistent_warps",
+            "cursor.warp_on_change_workspace",
+            "binds.workspace_center_on",
+            "cursor.warp_on_monitor_change",
+            "cursor.warp_on_toggle_special",
+            "cursor.warp_back_after_non_mouse_input",
+            "cursor.hotspot_padding",
+            "cursor.default_monitor"
+          ]
+        },
+        {
+          "id": "hiding",
+          "title": "Hiding",
+          "options": [
+            "cursor.inactive_timeout",
+            "cursor.hide_on_key_press",
+            "cursor.hide_on_touch",
+            "cursor.hide_on_tablet",
+            "cursor.invisible"
+          ]
+        },
+        {
+          "id": "zoom",
+          "title": "Zoom",
+          "options": [
+            "cursor.zoom_factor",
+            "cursor.zoom_detached_camera",
+            "cursor.zoom_rigid",
+            "cursor.zoom_disable_aa"
+          ]
+        },
+        {
+          "id": "theme",
+          "title": "Theme",
+          "options": ["cursor.enable_hyprcursor", "cursor.sync_gsettings_theme"]
+        },
+        {
+          "id": "drawing",
+          "title": "Drawing",
+          "options": [
+            "cursor.no_hardware_cursors",
+            "cursor.use_cpu_buffer",
+            "cursor.no_break_fs_vrr",
+            "cursor.min_refresh_rate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shortcuts",
+      "title": "Shortcut behavior",
+      "description": "What some shortcuts and commands do. The shortcuts themselves are not set here.",
+      "sections": [
+        {
+          "id": "moving",
+          "title": "Moving in a direction",
+          "options": [
+            "binds.window_direction_monitor_fallback",
+            "binds.focus_preferred_method",
+            "binds.movefocus_cycles_groupfirst",
+            "binds.movefocus_cycles_fullscreen"
+          ]
+        },
+        {
+          "id": "workspaces",
+          "title": "Workspaces",
+          "options": ["binds.workspace_back_and_forth", "binds.hide_special_on_workspace_change"]
+        },
+        {
+          "id": "mouse",
+          "title": "Mouse",
+          "options": [
+            "binds.drag_threshold",
+            "binds.drag_center_window",
+            "binds.scroll_event_delay",
+            "binds.pass_mouse_when_bound"
+          ]
+        },
+        {
+          "id": "windows_apps",
+          "title": "Windows and apps",
+          "options": [
+            "binds.disable_keybind_grabbing",
+            "binds.ignore_group_lock",
+            "binds.allow_pin_fullscreen",
+            "binds.client_requested_fs_uses_layout_handler"
+          ]
+        }
+      ]
     }
   ],
   "options": {
@@ -2955,6 +3055,357 @@
       "title": "Scrolling beside a window",
       "description": "What happens to scrolling over the gaps or the border of the window in use.",
       "x-advanced": true
+    },
+    "cursor.no_warps": {
+      "type": "boolean",
+      "default": false,
+      "title": "Never move the pointer on its own",
+      "description": "When off, the pointer jumps to the window that gets the focus from a shortcut.",
+      "x-keywords": ["cursor", "warp"]
+    },
+    "cursor.persistent_warps": {
+      "type": "boolean",
+      "default": false,
+      "title": "Return to the last place in the window",
+      "description": "A jump goes to where the pointer was the last time in that window, not to the middle.",
+      "x-when": {"option": "cursor.no_warps", "equals": false},
+      "x-keywords": ["cursor", "warp"]
+    },
+    "cursor.warp_on_change_workspace": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Always"],
+      "x-enumDescriptions": [
+        "The pointer stays, unless the workspace is on another monitor.",
+        "Unless \"Never move the pointer on its own\" is on.",
+        "Even with \"Never move the pointer on its own\" on."
+      ],
+      "default": 0,
+      "title": "Jump after changing workspace",
+      "description": "The pointer goes to the last window used there.",
+      "x-keywords": ["cursor", "warp"]
+    },
+    "binds.workspace_center_on": {
+      "type": "integer",
+      "enum": [1, 0],
+      "x-enumLabels": ["To the last window used", "To the middle of the screen"],
+      "default": 1,
+      "title": "Pointer after changing to a workspace on another monitor",
+      "description": "The pointer goes to that monitor.",
+      "x-when": {"option": "cursor.no_warps", "equals": false},
+      "x-keywords": ["cursor"],
+      "x-advanced": true
+    },
+    "cursor.warp_on_monitor_change": {
+      "type": "integer",
+      "enum": [-1, 0, 1, 2],
+      "x-enumLabels": ["Same as on one monitor", "No", "Yes", "Always"],
+      "x-enumDescriptions": [
+        "As set for changing workspace.",
+        "\"Pointer after changing to a workspace on another monitor\" decides.",
+        "Unless \"Never move the pointer on its own\" is on.",
+        "Even with \"Never move the pointer on its own\" on."
+      ],
+      "default": -1,
+      "title": "Jump to the last window on another monitor",
+      "description": "After changing to a workspace on another monitor.",
+      "x-keywords": ["cursor", "warp"],
+      "x-advanced": true
+    },
+    "cursor.warp_on_toggle_special": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Always"],
+      "x-enumDescriptions": [
+        "The pointer stays where it is.",
+        "Unless \"Never move the pointer on its own\" is on.",
+        "Even with \"Never move the pointer on its own\" on."
+      ],
+      "default": 0,
+      "title": "Jump after opening or closing a special workspace",
+      "description": "The pointer goes to the last window used there.",
+      "x-keywords": ["cursor", "warp"],
+      "x-advanced": true
+    },
+    "cursor.warp_back_after_non_mouse_input": {
+      "type": "boolean",
+      "default": false,
+      "title": "Return to where the mouse was",
+      "description": "When something else moved the pointer, such as a pen, the mouse starts again from its own last place.",
+      "x-keywords": ["cursor", "tablet"],
+      "x-advanced": true
+    },
+    "cursor.hotspot_padding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Distance to the edges of the screen",
+      "description": "How close the pointer can get to them.",
+      "x-keywords": ["cursor"],
+      "x-advanced": true
+    },
+    "cursor.default_monitor": {
+      "type": "string",
+      "format": "monitor",
+      "default": "DP-1",
+      "title": "Monitor where the pointer starts",
+      "description": "Until it is set, the pointer starts on the first monitor found.",
+      "x-defaultFromTarget": true,
+      "x-apply": "restart",
+      "x-keywords": ["cursor", "startup"],
+      "x-advanced": true
+    },
+    "cursor.inactive_timeout": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "s",
+      "x-step": 0.5,
+      "default": 0,
+      "title": "Hide when it does not move",
+      "description": "How long the pointer stays still before it hides. 0 never hides it.",
+      "x-keywords": ["cursor", "idle"],
+      "$comment": "0.57.2 raised the limit to 1000. The earlier 0.57 versions refuse more than 20."
+    },
+    "cursor.hide_on_key_press": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide while typing",
+      "description": "It comes back when the mouse moves.",
+      "x-keywords": ["cursor", "keyboard"]
+    },
+    "cursor.hide_on_touch": {
+      "type": "boolean",
+      "default": true,
+      "title": "Hide after a touch",
+      "description": "It comes back when the mouse moves.",
+      "x-keywords": ["cursor", "touch screen"]
+    },
+    "cursor.hide_on_tablet": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide after using a pen",
+      "description": "It comes back when the mouse moves.",
+      "x-keywords": ["cursor", "tablet"]
+    },
+    "cursor.invisible": {
+      "type": "boolean",
+      "default": false,
+      "title": "Never show the pointer",
+      "description": "The mouse still works, but nothing shows where the pointer is.",
+      "x-keywords": ["cursor", "hide"],
+      "x-advanced": true
+    },
+    "cursor.zoom_factor": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10,
+      "x-step": 0.1,
+      "default": 1,
+      "title": "Zoom",
+      "description": "How many times larger the screen is around the pointer. 1 is no zoom.",
+      "x-keywords": ["magnifier", "accessibility"]
+    },
+    "cursor.zoom_detached_camera": {
+      "type": "boolean",
+      "default": true,
+      "title": "Free view while zoomed",
+      "description": "The view only moves when the pointer gets near an edge of the screen. When off, every movement of the pointer moves it.",
+      "x-advanced": true
+    },
+    "cursor.zoom_rigid": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fixed zoom",
+      "description": "With the free view on, the view stays where the zoom began. With the free view off, the pointer stays in the middle of the screen.",
+      "x-advanced": true
+    },
+    "cursor.zoom_disable_aa": {
+      "type": "boolean",
+      "default": false,
+      "title": "Sharp pixels while zoomed",
+      "description": "The enlarged screen shows square pixels, without smoothing.",
+      "x-advanced": true
+    },
+    "cursor.enable_hyprcursor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use hyprcursor themes",
+      "description": "Hyprland's own kind of cursor theme. When off, or when there is none, it uses the common XCursor themes.",
+      "x-apply": "restart",
+      "x-keywords": ["cursor"],
+      "x-advanced": true
+    },
+    "cursor.sync_gsettings_theme": {
+      "type": "boolean",
+      "default": true,
+      "title": "Tell other apps about the theme",
+      "description": "Writes the name and the size of the theme to GSettings, where GTK apps and GNOME read them.",
+      "x-apply": "restart",
+      "x-keywords": ["cursor", "gtk", "gnome"],
+      "x-advanced": true
+    },
+    "cursor.no_hardware_cursors": {
+      "type": "integer",
+      "enum": [2, 0, 1],
+      "x-enumLabels": ["Automatic", "Yes", "No"],
+      "x-enumDescriptions": [
+        "Yes, except in some cases on Nvidia cards.",
+        "Always, when the card can.",
+        "Hyprland draws it together with the rest of the screen."
+      ],
+      "default": 2,
+      "title": "Let the graphics card draw the pointer",
+      "description": "It makes the pointer smoother. Choose No when the pointer does not show, or shows wrong.",
+      "x-keywords": ["hardware cursor", "nvidia"],
+      "x-advanced": true
+    },
+    "cursor.use_cpu_buffer": {
+      "type": "integer",
+      "enum": [2, 1, 0],
+      "x-enumLabels": ["Automatic", "Yes", "No"],
+      "x-enumDescriptions": ["Only on Nvidia cards.", "On every card.", "On no card."],
+      "default": 2,
+      "title": "Prepare the pointer on the processor",
+      "description": "How the image of the pointer gets to the graphics card.",
+      "x-when": {"option": "cursor.no_hardware_cursors", "notEquals": 1},
+      "x-keywords": ["hardware cursor", "nvidia"],
+      "x-advanced": true
+    },
+    "cursor.no_break_fs_vrr": {
+      "type": "integer",
+      "enum": [2, 1, 0],
+      "x-enumLabels": ["In games", "In every app", "No"],
+      "x-enumDescriptions": [
+        "Only in windows that say they are a game.",
+        "In every full-screen window.",
+        "Moving the mouse always refreshes the screen."
+      ],
+      "default": 2,
+      "title": "Keep the refresh rate of full-screen apps",
+      "description": "With a variable refresh rate, moving the mouse does not make the screen refresh more often than the app.",
+      "x-keywords": ["vrr", "freesync", "g-sync"],
+      "x-advanced": true
+    },
+    "cursor.min_refresh_rate": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 500,
+      "x-unit": "hz",
+      "default": 24,
+      "title": "Lowest refresh rate for the pointer",
+      "description": "While mouse movements do not refresh the screen, it is still refreshed this often.",
+      "x-keywords": ["vrr"],
+      "x-advanced": true
+    },
+    "binds.window_direction_monitor_fallback": {
+      "type": "boolean",
+      "default": true,
+      "title": "Go on to the next monitor",
+      "description": "Moving the focus or a window past the edge of a monitor takes it to the next one."
+    },
+    "binds.focus_preferred_method": {
+      "type": "integer",
+      "enum": [0, 1],
+      "x-enumLabels": ["The last one used", "The one with the longest shared edge"],
+      "default": 0,
+      "title": "Choice between several windows",
+      "description": "Which window is meant when there is more than one in that direction.",
+      "x-advanced": true
+    },
+    "binds.movefocus_cycles_groupfirst": {
+      "type": "boolean",
+      "default": false,
+      "title": "Go through the group first",
+      "description": "Moving the focus left or right goes through the windows of a group before it leaves the group.",
+      "x-keywords": ["tabs"]
+    },
+    "binds.movefocus_cycles_fullscreen": {
+      "type": "boolean",
+      "default": false,
+      "title": "Leave a full-screen window",
+      "description": "Moving the focus from a full-screen window goes to the next or the previous window of the workspace.",
+      "x-advanced": true
+    },
+    "binds.workspace_back_and_forth": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "On any monitor", "On the same monitor"],
+      "default": 0,
+      "title": "Go back from the current workspace",
+      "description": "Asking for the workspace that is already open goes to the one before it.",
+      "x-keywords": ["previous", "toggle"]
+    },
+    "binds.hide_special_on_workspace_change": {
+      "type": "boolean",
+      "default": false,
+      "title": "Close the special workspace when changing",
+      "description": "Changing workspace also hides the special one of that monitor.",
+      "x-keywords": ["scratchpad"]
+    },
+    "binds.drag_threshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Distance before dragging starts",
+      "description": "How far the pointer has to move for the window to come along. 0 starts at once. Shortcuts that tell a click from a drag use it too."
+    },
+    "binds.drag_center_window": {
+      "type": "boolean",
+      "default": true,
+      "title": "Center a dragged window on the pointer",
+      "description": "For a tiled or full-screen window, which gets smaller when it is dragged. When off, the pointer stays over the same part of it.",
+      "x-advanced": true
+    },
+    "binds.scroll_event_delay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000,
+      "x-unit": "ms",
+      "x-step": 10,
+      "default": 300,
+      "title": "Time between shortcuts with the wheel",
+      "description": "How long until the mouse wheel can run a shortcut again.",
+      "x-keywords": ["scroll"]
+    },
+    "binds.pass_mouse_when_bound": {
+      "type": "boolean",
+      "default": false,
+      "title": "Send the click to the app too",
+      "description": "When off, an app does not get a click that runs a shortcut.",
+      "x-advanced": true
+    },
+    "binds.disable_keybind_grabbing": {
+      "type": "boolean",
+      "default": false,
+      "title": "Shortcuts always work",
+      "description": "Some apps, such as virtual machines and remote desktops, ask to get every key. When on, shortcuts still work in them.",
+      "x-keywords": ["inhibit", "virtual machine"]
+    },
+    "binds.ignore_group_lock": {
+      "type": "boolean",
+      "default": false,
+      "title": "Commands work on locked groups",
+      "description": "Commands can move windows into and out of a locked group.",
+      "x-advanced": true
+    },
+    "binds.allow_pin_fullscreen": {
+      "type": "boolean",
+      "default": false,
+      "title": "Full screen for pinned windows",
+      "description": "A pinned window can go full screen. It is pinned again afterwards.",
+      "x-advanced": true
+    },
+    "binds.client_requested_fs_uses_layout_handler": {
+      "type": "boolean",
+      "default": true,
+      "title": "Layouts handle the full screen of apps",
+      "description": "When off, an app that asks for full screen covers everything, also in a layout with a full screen of its own, such as Scrolling.",
+      "x-advanced": true
     }
   },
   "storage": {
@@ -3610,6 +4061,115 @@
       },
       "input.off_window_axis_events": {
         "global": {"location": "config", "path": ["input", "off_window_axis_events"]}
+      },
+      "cursor.no_warps": {"global": {"location": "config", "path": ["cursor", "no_warps"]}},
+      "cursor.persistent_warps": {
+        "global": {"location": "config", "path": ["cursor", "persistent_warps"]}
+      },
+      "cursor.warp_on_change_workspace": {
+        "global": {"location": "config", "path": ["cursor", "warp_on_change_workspace"]}
+      },
+      "binds.workspace_center_on": {
+        "global": {"location": "config", "path": ["binds", "workspace_center_on"]}
+      },
+      "cursor.warp_on_monitor_change": {
+        "global": {"location": "config", "path": ["cursor", "warp_on_monitor_change"]}
+      },
+      "cursor.warp_on_toggle_special": {
+        "global": {"location": "config", "path": ["cursor", "warp_on_toggle_special"]}
+      },
+      "cursor.warp_back_after_non_mouse_input": {
+        "global": {"location": "config", "path": ["cursor", "warp_back_after_non_mouse_input"]}
+      },
+      "cursor.hotspot_padding": {
+        "global": {"location": "config", "path": ["cursor", "hotspot_padding"]}
+      },
+      "cursor.default_monitor": {
+        "global": {"location": "config", "path": ["cursor", "default_monitor"]}
+      },
+      "cursor.inactive_timeout": {
+        "global": {"location": "config", "path": ["cursor", "inactive_timeout"]}
+      },
+      "cursor.hide_on_key_press": {
+        "global": {"location": "config", "path": ["cursor", "hide_on_key_press"]}
+      },
+      "cursor.hide_on_touch": {
+        "global": {"location": "config", "path": ["cursor", "hide_on_touch"]}
+      },
+      "cursor.hide_on_tablet": {
+        "global": {"location": "config", "path": ["cursor", "hide_on_tablet"]}
+      },
+      "cursor.invisible": {"global": {"location": "config", "path": ["cursor", "invisible"]}},
+      "cursor.zoom_factor": {"global": {"location": "config", "path": ["cursor", "zoom_factor"]}},
+      "cursor.zoom_detached_camera": {
+        "global": {"location": "config", "path": ["cursor", "zoom_detached_camera"]}
+      },
+      "cursor.zoom_rigid": {"global": {"location": "config", "path": ["cursor", "zoom_rigid"]}},
+      "cursor.zoom_disable_aa": {
+        "global": {"location": "config", "path": ["cursor", "zoom_disable_aa"]}
+      },
+      "cursor.enable_hyprcursor": {
+        "global": {"location": "config", "path": ["cursor", "enable_hyprcursor"]}
+      },
+      "cursor.sync_gsettings_theme": {
+        "global": {"location": "config", "path": ["cursor", "sync_gsettings_theme"]}
+      },
+      "cursor.no_hardware_cursors": {
+        "global": {"location": "config", "path": ["cursor", "no_hardware_cursors"]}
+      },
+      "cursor.use_cpu_buffer": {
+        "global": {"location": "config", "path": ["cursor", "use_cpu_buffer"]}
+      },
+      "cursor.no_break_fs_vrr": {
+        "global": {"location": "config", "path": ["cursor", "no_break_fs_vrr"]}
+      },
+      "cursor.min_refresh_rate": {
+        "global": {"location": "config", "path": ["cursor", "min_refresh_rate"]}
+      },
+      "binds.window_direction_monitor_fallback": {
+        "global": {"location": "config", "path": ["binds", "window_direction_monitor_fallback"]}
+      },
+      "binds.focus_preferred_method": {
+        "global": {"location": "config", "path": ["binds", "focus_preferred_method"]}
+      },
+      "binds.movefocus_cycles_groupfirst": {
+        "global": {"location": "config", "path": ["binds", "movefocus_cycles_groupfirst"]}
+      },
+      "binds.movefocus_cycles_fullscreen": {
+        "global": {"location": "config", "path": ["binds", "movefocus_cycles_fullscreen"]}
+      },
+      "binds.workspace_back_and_forth": {
+        "global": {"location": "config", "path": ["binds", "workspace_back_and_forth"]}
+      },
+      "binds.hide_special_on_workspace_change": {
+        "global": {"location": "config", "path": ["binds", "hide_special_on_workspace_change"]}
+      },
+      "binds.drag_threshold": {
+        "global": {"location": "config", "path": ["binds", "drag_threshold"]}
+      },
+      "binds.drag_center_window": {
+        "global": {"location": "config", "path": ["binds", "drag_center_window"]}
+      },
+      "binds.scroll_event_delay": {
+        "global": {"location": "config", "path": ["binds", "scroll_event_delay"]}
+      },
+      "binds.pass_mouse_when_bound": {
+        "global": {"location": "config", "path": ["binds", "pass_mouse_when_bound"]}
+      },
+      "binds.disable_keybind_grabbing": {
+        "global": {"location": "config", "path": ["binds", "disable_keybind_grabbing"]}
+      },
+      "binds.ignore_group_lock": {
+        "global": {"location": "config", "path": ["binds", "ignore_group_lock"]}
+      },
+      "binds.allow_pin_fullscreen": {
+        "global": {"location": "config", "path": ["binds", "allow_pin_fullscreen"]}
+      },
+      "binds.client_requested_fs_uses_layout_handler": {
+        "global": {
+          "location": "config",
+          "path": ["binds", "client_requested_fs_uses_layout_handler"]
+        }
       }
     }
   }
