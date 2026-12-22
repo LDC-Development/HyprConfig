@@ -193,29 +193,46 @@ add_test(NAME schemaconformance COMMAND tst_schemaconformance)
 # ---- QML controls (#18), tested against the fake bridge ---------------------------------------
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 QuickTest)
 
-# QML modules land in one folder of the build tree, so the controls find HyprConfig.Core there
-# when they are compiled, and resources use the /qt/qml prefix that the engine searches.
-set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
-qt_policy(SET QTP0001 NEW)
+# A second copy of the controls, compiled against the fake bridge. These modules have the same URIs
+# as the ones of the app, so they go to a folder of their own.
+set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml-fake")
 
 add_subdirectory(fakes/bridge)
+set(HYPRCONFIG_CONTROLS_TARGET hyprconfig_fakecontrols)
+set(HYPRCONFIG_CONTROLS_BRIDGE hyprconfig_fakebridge)
 add_subdirectory(${PROJECT_SOURCE_DIR}/qml/controls ${CMAKE_CURRENT_BINARY_DIR}/controls)
-# The controls are compiled against the bridge's types, so those come first.
-add_dependencies(hyprconfig_controls hyprconfig_fakebridge)
 
-qt_add_executable(tst_qmlcontrols qml/tst_qmlcontrols.cpp)
+qt_add_executable(tst_qmlcontrols qml/controls/tst_qmlcontrols.cpp)
 target_link_libraries(tst_qmlcontrols PRIVATE
-    hyprconfig_fakebridgeplugin hyprconfig_controlsplugin
+    hyprconfig_fakebridgeplugin hyprconfig_fakecontrolsplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
 )
 target_compile_definitions(tst_qmlcontrols PRIVATE
-    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/controls"
 )
 hyprconfig_set_compile_options(tst_qmlcontrols)
 
 add_test(NAME qmlcontrols COMMAND tst_qmlcontrols)
 # No display in CI: render offscreen, in software. Fusion is the app's own fallback style.
 set_tests_properties(qmlcontrols PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
+)
+
+# ---- The main window (#91), tested against the real bridge --------------------------------------
+qt_add_executable(tst_qmlwindow qml/window/tst_qmlwindow.cpp)
+target_link_libraries(tst_qmlwindow PRIVATE
+    hyprconfig_bridge hyprconfig_bridgeplugin hyprconfig_controlsplugin hyprconfig_windowplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+)
+target_compile_definitions(tst_qmlwindow PRIVATE
+    QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml/window"
+    # The example schema (tests/data/schemas/README.md).
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_qmlwindow)
+
+add_test(NAME qmlwindow COMMAND tst_qmlwindow)
+set_tests_properties(qmlwindow PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
 )
 

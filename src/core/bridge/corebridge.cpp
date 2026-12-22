@@ -22,6 +22,8 @@ CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QStri
     // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
     for (const auto &target : m_targets) {
         target->setParent(this);
+        connect(target.get(), &TargetBridge::hasUnsavedChangesChanged, this,
+                &CoreBridge::tellUnsavedChanges);
     }
     s_instance = this;
 }
@@ -55,6 +57,20 @@ TargetBridge *CoreBridge::target(const QString &id) const
 {
     const auto found = std::ranges::find(m_targets, id, &TargetBridge::id);
     return found != m_targets.end() ? found->get() : nullptr;
+}
+
+bool CoreBridge::hasUnsavedChanges() const
+{
+    return std::ranges::any_of(m_targets,
+                               [](const auto &target) { return target->hasUnsavedChanges(); });
+}
+
+void CoreBridge::tellUnsavedChanges()
+{
+    const bool now = hasUnsavedChanges();
+    if (now != std::exchange(m_hadUnsavedChanges, now)) {
+        emit hasUnsavedChangesChanged();
+    }
 }
 
 QVariant CoreBridge::valueAt(const QVariant &value, const QVariantList &path)

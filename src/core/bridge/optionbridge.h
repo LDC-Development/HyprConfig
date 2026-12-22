@@ -2,9 +2,13 @@
 
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/valueschemabridge.h"
+#include "core/issue.h"
+#include "core/optionvalues.h"
 #include "core/schemacatalog.h"
 #include "core/schematranslation.h"
+#include "core/valueedit.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <QList>
 #include <QObject>
@@ -13,6 +17,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <QVariant>
 #include <QVariantList>
+#include <vector>
 
 Q_MOC_INCLUDE("core/bridge/pagebridge.h")
 Q_MOC_INCLUDE("core/bridge/targetbridge.h")
@@ -25,8 +30,8 @@ class TargetBridge;
 
 // `Option` of the bridge (docs/contracts/ui-bridge.md §6): one option of the loaded schema.
 //
-// For now it shows the schema only. The core does not read the user's files yet, so no option is
-// set, in any scope, and the methods of §6.3 and §6.7 that read a scope or edit are not here.
+// What the current scope shows is read from the target's values (core/optionvalues.h) and kept in a
+// State, which says what changed since QML last read it: a signal is for a real change only (§14).
 class OptionBridge : public QObject
 {
     Q_OBJECT
@@ -110,13 +115,40 @@ class OptionBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> problems READ problems NOTIFY problemsChanged)
 
   public:
-    // `option` is one of the options of `target`'s schema, and `translation` is the one of
-    // `target`. Both outlive this object.
-    OptionBridge(const core::schema::Option &option, const core::schema::Translation &translation,
-                 TargetBridge *target);
+    // What the current scope shows.
+    struct State
+    {
+        core::schema::SharedValue value;
+        core::schema::SharedValue saved;
+        core::schema::EffectiveValue effective;
+        QStringList overriddenOn;
+        QStringList modifiedScopes;
+        std::vector<core::Issue> problems;
+        LockReason lockReason = NotLocked;
+        bool inScope = false;
+        bool isModified = false;
+        bool resettable = false;
+        bool hidden = false;
+        bool disabled = false;
+    };
+
+    // `option` is the one at `index` in the schema of `target`, and `translation` is the one of
+    // `target`. Both outlive this object. It has no state before the first update().
+    OptionBridge(std::size_t index, const core::schema::Option &option,
+                 const core::schema::Translation &translation, TargetBridge *target);
+    // The translation must not be a temporary.
+    OptionBridge(std::size_t index, const core::schema::Option &option,
+                 core::schema::Translation &&translation, TargetBridge *target) = delete;
 
     // The section that lists the option. Called once, before QML sees the option.
     void setSection(OptionSectionBridge *section) { m_section = section; }
+
+    // For the target, when values or the scope changed. It updates every option that may show
+    // something else before one of them tells QML, so a signal handler never reads an old state.
+    State update(); // returns the state it had
+    [[nodiscard]] const State &state() const { return m_state; }
+    // Emits the signals for a change from `before` to `now`.
+    void tellChanges(const State &before, const State &now);
 
     [[nodiscard]] QString id() const;
     [[nodiscard]] QString title() const { return m_schema.title(); }
@@ -141,29 +173,48 @@ class OptionBridge : public QObject
     [[nodiscard]] QString until() const;
     [[nodiscard]] QVariant defaultValue() const { return m_schema.defaultValue(); }
 
-    [[nodiscard]] bool inScope() const { return m_option.global; }
-    [[nodiscard]] static bool isSet() { return false; }
-    [[nodiscard]] static QVariant value() { return {}; }
-    [[nodiscard]] QVariant effectiveValue() const;
+    [[nodiscard]] bool inScope() const { return m_state.inScope; }
+    [[nodiscard]] bool isSet() const { return m_state.value != nullptr; }
+    [[nodiscard]] QVariant value() const { return forQml(m_state.value); }
+    [[nodiscard]] QVariant effectiveValue() const { return forQml(m_state.effective.value); }
     [[nodiscard]] Source effectiveSource() const;
-    [[nodiscard]] static QStringList overriddenOn() { return {}; }
-    [[nodiscard]] static QVariant savedValue() { return {}; }
-    [[nodiscard]] static bool isModified() { return false; }
-    [[nodiscard]] static bool isModifiedInAnyScope() { return false; }
-    [[nodiscard]] static QStringList modifiedScopes() { return {}; }
+    [[nodiscard]] QStringList overriddenOn() const { return m_state.overriddenOn; }
+    [[nodiscard]] QVariant savedValue() const { return forQml(m_state.saved); }
+    [[nodiscard]] bool isModified() const { return m_state.isModified; }
+    [[nodiscard]] bool isModifiedInAnyScope() const { return !m_state.modifiedScopes.isEmpty(); }
+    [[nodiscard]] QStringList modifiedScopes() const { return m_state.modifiedScopes; }
+    Q_INVOKABLE [[nodiscard]] QVariant valueIn(const QString &monitor) const;
+    Q_INVOKABLE [[nodiscard]] QVariant savedValueIn(const QString &monitor) const;
+    Q_INVOKABLE [[nodiscard]] bool isSetIn(const QString &monitor) const;
 
-    [[nodiscard]] bool editable() const { return lockReason() == NotLocked; }
-    // What stays true in every scope comes first: a command is a command on every monitor.
-    [[nodiscard]] LockReason lockReason() const;
-    [[nodiscard]] bool resettable() const;
+    [[nodiscard]] bool editable() const { return m_state.lockReason == NotLocked; }
+    [[nodiscard]] LockReason lockReason() const { return m_state.lockReason; }
+    [[nodiscard]] bool resettable() const { return m_state.resettable; }
 
-    [[nodiscard]] bool hidden() const;
-    [[nodiscard]] bool disabled() const;
+    [[nodiscard]] bool hidden() const { return m_state.hidden; }
+    [[nodiscard]] bool disabled() const { return m_state.disabled; }
     [[nodiscard]] QList<OptionBridge *> disabledBy() const;
     [[nodiscard]] bool ineffective() const { return isSet() && disabled(); }
 
-    [[nodiscard]] static bool invalid() { return false; }
-    [[nodiscard]] static QList<IssueValue> problems() { return {}; }
+    [[nodiscard]] bool invalid() const { return !m_state.problems.empty(); }
+    [[nodiscard]] QList<IssueValue> problems();
+
+    // The edits of §6.7, in the current scope. A position is no `int`, or QML would make 0 of
+    // `undefined` and 1 of 1.9, and the edit would be about another item.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue set(const QVariant &value);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue setAt(const QVariantList &path,
+                                                          const QVariant &value);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue
+    insertAt(const QVariantList &listPath, const QVariant &index, const QVariant &value);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue removeAt(const QVariantList &path);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue move(const QVariantList &listPath,
+                                                         const QVariant &from, const QVariant &to);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue
+    addEntry(const QVariantList &mapPath, const QString &key, const QVariant &value);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue
+    renameKey(const QVariantList &mapPath, const QString &oldKey, const QString &newKey);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue reset();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue revert();
 
     // The node for the part of the value at `path`, or null (§6.7).
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::ValueSchemaBridge *
@@ -187,14 +238,22 @@ class OptionBridge : public QObject
     void problemsChanged();
 
   private:
-    [[nodiscard]] bool existsInTarget() const;
+    [[nodiscard]] ValueSchemaBridge *nodeAt(const core::schema::ValuePath &path);
+    [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
+    [[nodiscard]] IssueValue forQml(const core::Issue &issue);
+    EditResultValue edit(const core::schema::ValueEdit &edit);
+    // Tells the target about the change, unless there are issues, which say why there is none.
+    EditResultValue finish(const std::vector<core::Issue> &issues);
+    [[nodiscard]] EditResultValue badPath(const QVariantList &path);
 
+    std::size_t m_index;
     const core::schema::Option &m_option;
     ValueSchemaBridge m_schema;
     QStringList m_keywords;
     QString m_deprecationMessage;
     TargetBridge *m_target;
     OptionSectionBridge *m_section = nullptr;
+    State m_state;
 };
 
 } // namespace hyprconfig::bridge

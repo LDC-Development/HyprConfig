@@ -73,8 +73,11 @@ palettes.
 - A program that is **not installed** gets no tab. A program that is installed but can't be
   configured (`Unsupported` because of its version, or `Failed`) keeps its tab, which shows only
   what is wrong (`problems`) and what to do (from `unsupportedReason` and the versions).
+- While the core is still looking for a program or loading it (`Detecting`, `Loading`), its tab is
+  there and says so. The tab goes away if the program turns out not to be installed.
+- When no program has a tab, the window says that there is nothing to configure, and why.
 - **Sidebar**, about 26 characters wide: a search field, then the pages of that program as plain
-  text. A page with unsaved changes shows `●`.
+  text. A page with unsaved changes shows `●`. A page whose options are all hidden is not listed.
 - **Content**: at most about 124 characters wide, left-aligned, scrolling. Page title,
   description, then the sections.
 - **Bottom bar**, fixed, belongs to the tab (§7).
@@ -266,6 +269,9 @@ welcome flow's "Monitors" step uses the same pieces.
 ## 12. Accessibility
 
 - Every control can be reached with Tab and used from the keyboard, the monitor picture included.
+  The page scrolls to the control that gets the focus.
+- The tab bar and the list of pages are one stop each: Tab goes to the open tab or page, and the
+  arrow keys open another.
 - Every control carries its option's title as its accessible name; a field inside a group or list
   item adds the field's title ("Margins, Top").
 - Buttons drawn with a glyph (`↺ ↑ ↓ ✕`) have an accessible name ("Undo the change to Height",
@@ -300,4 +306,4 @@ it. Its README lists every place where it goes beyond bridge v1, so #18 does not
 | **Fusion as the fallback style.** | `QQuickStyle::setStyle("Fusion")` in `src/main.cpp` when `QQuickStyle::name()` is empty. Nullzeiger does it (outside `qml/`). |
 | **Displays page.** | After Phase 1: a Hyprland monitor schema and each monitor's modes from the core. |
 | **Keybind presets and emergency keys** in the welcome flow. | Examples in the prototype. The presets are still to be chosen; the emergency keys come from the setup session. |
-| **States not designed yet:** Detecting and Loading, `busy`, conflicts, files changed on disk (`ChangedOnDisk`, `OwnFileChanged`), migrations. | Later, with #19 and #26. |
+| **States not designed yet:** `busy`, conflicts, files changed on disk (`ChangedOnDisk`, `OwnFileChanged`), migrations. | Later, with #19 and #26. |

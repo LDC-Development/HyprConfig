@@ -5,9 +5,11 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <QJSValue>
-#include <QVariantList>
 #include <QVariantMap>
+#include <utility>
+#include <variant>
 
 namespace hyprconfig::bridge {
 
@@ -53,6 +55,54 @@ QVariant asRead(const json::Value &value)
     return {};
 }
 
+// The number `value` holds, as the core keeps it.
+json::Value numberToJson(double value)
+{
+    // NaN fails every comparison.
+    const bool whole = std::abs(value) <= kMaxSafeInteger && std::trunc(value) == value;
+    return whole ? json::Value::fromInteger(static_cast<std::int64_t>(value))
+                 : json::Value::fromNumber(value);
+}
+
+// `levels` is how many lists and objects may still be inside one another.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by `levels`.
+json::Value toJson(const QVariant &value, std::size_t levels)
+{
+    const QVariant plain = fromQml(value);
+    if (const std::optional<double> number = numberIn(plain)) {
+        return numberToJson(*number);
+    }
+    switch (plain.typeId()) {
+    case QMetaType::Bool:
+        return json::Value::fromBoolean(plain.toBool());
+    case QMetaType::QString:
+        return json::Value::fromString(toText(plain.toString()));
+    case QMetaType::QStringList:
+    case QMetaType::QVariantList: {
+        if (levels == 0) {
+            return {};
+        }
+        std::vector<json::Value> items;
+        for (const QVariant &item : plain.toList()) {
+            items.push_back(toJson(item, levels - 1));
+        }
+        return json::Value::fromItems(std::move(items));
+    }
+    case QMetaType::QVariantMap: {
+        if (levels == 0) {
+            return {};
+        }
+        std::vector<json::Member> members;
+        for (const auto &[key, member] : plain.toMap().asKeyValueRange()) {
+            members.push_back({.key = toText(key), .value = toJson(member, levels - 1)});
+        }
+        return json::Value::fromMembers(std::move(members)).value_or(json::Value());
+    }
+    default:
+        return {};
+    }
+}
+
 QVariant scalarToQml(const schema::ScalarSchema &scalar, const json::Value &value)
 {
     constexpr std::size_t kOpaqueLength = 7; // #RRGGBB
@@ -79,6 +129,25 @@ QStringList toQStringList(const std::vector<std::string_view> &texts)
         list.append(toQString(text));
     }
     return list;
+}
+
+QStringList toQStringList(const std::vector<std::string> &texts)
+{
+    QStringList list;
+    list.reserve(static_cast<qsizetype>(texts.size()));
+    for (const std::string &text : texts) {
+        list.append(toQString(text));
+    }
+    return list;
+}
+
+std::string toText(const QString &text)
+{
+    std::string utf8 = text.toStdString();
+    if (!text.isValidUtf16()) {
+        utf8 += '\xFF';
+    }
+    return utf8;
 }
 
 QString toQString(schema::Version version)
@@ -121,6 +190,11 @@ QVariant fromQml(const QVariant &value)
                                                                : value;
 }
 
+json::Value toJson(const QVariant &value)
+{
+    return toJson(value, schema::kMaxNesting);
+}
+
 std::optional<double> numberIn(const QVariant &value)
 {
     switch (value.typeId()) {
@@ -136,17 +210,48 @@ std::optional<double> numberIn(const QVariant &value)
     }
 }
 
-std::optional<core::ValuePathStep> toStep(const QVariant &step)
+std::optional<std::size_t> toIndex(const QVariant &index)
 {
-    if (step.typeId() == QMetaType::QString) {
-        return step.toString().toStdString();
-    }
-    const std::optional<double> number = numberIn(step);
+    const std::optional<double> number = numberIn(index);
     // NaN fails every comparison.
     if (number && *number >= 0 && *number <= kMaxSafeInteger && std::trunc(*number) == *number) {
         return static_cast<std::size_t>(*number);
     }
     return std::nullopt;
+}
+
+std::optional<core::ValuePathStep> toStep(const QVariant &step)
+{
+    if (step.typeId() == QMetaType::QString) {
+        return toText(step.toString());
+    }
+    return toIndex(step);
+}
+
+std::optional<schema::ValuePath> toPath(const QVariantList &path)
+{
+    schema::ValuePath steps;
+    for (const QVariant &part : path) {
+        std::optional<core::ValuePathStep> step = toStep(part);
+        if (!step) {
+            return std::nullopt;
+        }
+        steps.push_back(*std::move(step));
+    }
+    return steps;
+}
+
+QVariantList toQml(const schema::ValuePath &path)
+{
+    QVariantList steps;
+    for (const core::ValuePathStep &step : path) {
+        if (const auto *key = std::get_if<std::string>(&step)) {
+            steps.append(toQString(*key));
+        } else {
+            steps.append(static_cast<double>(std::get<std::size_t>(step)));
+        }
+    }
+    return steps;
 }
 
 } // namespace hyprconfig::bridge
