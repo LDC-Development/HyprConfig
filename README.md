@@ -64,4 +64,6 @@ Project rules for contributors using Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+HyprConfig is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License,
+or (at your option) any later version (`GPL-3.0-or-later`). See [LICENSE](LICENSE).

@@ -57,4 +57,6 @@ if(HYPRCONFIG_BUILD_TESTS)
     )
 endif()
 
-install(TARGETS hyprconfig RUNTIME DESTINATION bin)
+include(GNUInstallDirs)
+install(TARGETS hyprconfig RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES packaging/hyprconfig.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
