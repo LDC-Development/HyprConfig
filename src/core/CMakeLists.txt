@@ -1,4 +1,5 @@
 qt_add_library(hyprconfig_core STATIC
+    characters.h
     duplicates.cpp
     duplicates.h
     issue.cpp
@@ -15,6 +16,8 @@ qt_add_library(hyprconfig_core STATIC
     schemakeywords.h
     schemasyntax.cpp
     schemasyntax.h
+    schematext.cpp
+    schematext.h
     valuecheck.cpp
     valuecheck.h
     valueschema.cpp

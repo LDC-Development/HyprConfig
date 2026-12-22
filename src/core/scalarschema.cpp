@@ -16,6 +16,7 @@ namespace {
 
 using detail::error;
 using detail::findKeywords;
+using detail::inChild;
 using detail::isNumber;
 using detail::Keyword;
 using detail::kKeywordCount;
@@ -23,7 +24,7 @@ using detail::lookUp;
 using detail::Members;
 using detail::readBoolean;
 using detail::readCount;
-using detail::readString;
+using detail::readText;
 
 constexpr auto kScalarTypes = std::to_array<std::pair<std::string_view, ScalarType>>({
     {"boolean", ScalarType::Boolean},
@@ -379,7 +380,7 @@ std::optional<SchemaError> readItems(const Members &members, ScalarSchema &schem
 }
 
 std::optional<SchemaError> readTexts(const json::Value &array, std::size_t at, std::size_t count,
-                                     std::vector<std::string> &out)
+                                     TextKind kind, std::vector<std::string> &out)
 {
     if (array.kind() != json::Kind::Array) {
         return error(SchemaErrorCode::WrongKeywordType, at);
@@ -392,8 +393,12 @@ std::optional<SchemaError> readTexts(const json::Value &array, std::size_t at, s
     if (array.items().size() != count) {
         return error(SchemaErrorCode::LengthMismatch, at);
     }
-    for (const json::Value &item : array.items()) {
-        out.emplace_back(item.string());
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string_view text = array.items()[i].string();
+        if (checkText(text, kind)) {
+            return inChild(error(SchemaErrorCode::BadText, i), at);
+        }
+        out.emplace_back(text);
     }
     return std::nullopt;
 }
@@ -427,13 +432,13 @@ std::optional<SchemaError> readEnumTexts(const Members &members, std::size_t at,
     if (labels == nullptr) {
         return error(SchemaErrorCode::MissingKeyword, at); // required with enum (§5.4)
     }
-    if (auto failure =
-            readTexts(*labels, members.index(Keyword::EnumLabels), count, schema.enumLabels)) {
+    if (auto failure = readTexts(*labels, members.index(Keyword::EnumLabels), count,
+                                 TextKind::Title, schema.enumLabels)) {
         return failure;
     }
     if (const json::Value *descriptions = members.value(Keyword::EnumDescriptions)) {
         return readTexts(*descriptions, members.index(Keyword::EnumDescriptions), count,
-                         schema.enumDescriptions);
+                         TextKind::Description, schema.enumDescriptions);
     }
     return std::nullopt;
 }
@@ -479,12 +484,14 @@ std::optional<SchemaError> readEnum(const Members &members, ScalarSchema &schema
 
 std::optional<SchemaError> readAnnotations(const Members &members, ScalarSchema &schema)
 {
+    if (auto failure = readText(members, Keyword::Title, TextKind::Title, schema.title)) {
+        return failure;
+    }
     for (const auto &[keyword, out] : {
-             std::pair{Keyword::Title, &schema.title},
              std::pair{Keyword::Description, &schema.description},
              std::pair{Keyword::Comment, &schema.comment},
          }) {
-        if (auto failure = readString(members, keyword, *out)) {
+        if (auto failure = readText(members, keyword, TextKind::Description, *out)) {
             return failure;
         }
     }
