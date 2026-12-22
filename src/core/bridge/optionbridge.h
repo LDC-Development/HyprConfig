@@ -110,7 +110,8 @@ class OptionBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> problems READ problems NOTIFY problemsChanged)
 
   public:
-    // `option` is one of the options of `target`'s schema, which outlives this object.
+    // `option` is one of the options of `target`'s schema, and `translation` is the one of
+    // `target`. Both outlive this object.
     OptionBridge(const core::schema::Option &option, const core::schema::Translation &translation,
                  TargetBridge *target);
 

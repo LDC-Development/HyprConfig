@@ -15,16 +15,17 @@ namespace hyprconfig::bridge {
 namespace schema = core::schema;
 
 TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
-                           const schema::Translation &translation, QObject *parent)
-    : QObject(parent), m_schema(std::move(schema)), m_version(version),
-      m_title(toQString(translation.text(schema::kTargetPlace, "title", catalog().title)))
+                           schema::Translation translation, QObject *parent)
+    : QObject(parent), m_schema(std::move(schema)), m_translation(std::move(translation)),
+      m_version(version),
+      m_title(toQString(m_translation.text(schema::kTargetPlace, "title", catalog().title)))
 {
     m_options.reserve(catalog().options.size());
     for (const schema::Option &option : catalog().options) {
-        m_options.push_back(std::make_unique<OptionBridge>(option, translation, this));
+        m_options.push_back(std::make_unique<OptionBridge>(option, m_translation, this));
     }
     for (const schema::Page &page : catalog().pages) {
-        m_pages.push_back(std::make_unique<OptionPageBridge>(page, translation, this));
+        m_pages.push_back(std::make_unique<OptionPageBridge>(page, m_translation, this));
     }
 }
 

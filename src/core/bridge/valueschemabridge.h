@@ -20,8 +20,9 @@ namespace hyprconfig::bridge {
 // `ValueSchema` of the bridge (docs/contracts/ui-bridge.md §7): a node of a value's schema, with
 // `$ref` resolved, and the nodes below it.
 //
-// It reads from the core's node, which must outlive it. The texts are in the language of the
-// translation it was made with.
+// It reads from the core's node and from the translation, which must both outlive it. The texts are
+// read when asked for, not copied: many options may use one definition of `$defs`, and a copy of
+// its texts in each of them adds up.
 class ValueSchemaBridge : public QObject
 {
     Q_OBJECT
@@ -124,6 +125,9 @@ class ValueSchemaBridge : public QObject
   public:
     ValueSchemaBridge(const core::schema::ValueSchema &node, Place place,
                       const core::schema::Translation &translation, QObject *parent);
+    // The translation must not be a temporary.
+    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place,
+                      core::schema::Translation &&translation, QObject *parent) = delete;
     ~ValueSchemaBridge() override;
     ValueSchemaBridge(const ValueSchemaBridge &) = delete;
     ValueSchemaBridge &operator=(const ValueSchemaBridge &) = delete;
@@ -133,16 +137,16 @@ class ValueSchemaBridge : public QObject
     [[nodiscard]] Kind kind() const;
     [[nodiscard]] QString name() const { return m_place.name; }
     [[nodiscard]] bool required() const { return m_place.required; }
-    [[nodiscard]] QString title() const { return m_title; }
-    [[nodiscard]] QString description() const { return m_description; }
+    [[nodiscard]] QString title() const;
+    [[nodiscard]] QString description() const;
     [[nodiscard]] QVariant defaultValue() const;
     [[nodiscard]] bool readOnly() const;
     [[nodiscard]] bool deprecated() const;
     [[nodiscard]] bool executes() const;
     [[nodiscard]] bool containsExecutes() const;
     [[nodiscard]] QVariantList enumValues() const;
-    [[nodiscard]] QStringList enumLabels() const { return m_enumLabels; }
-    [[nodiscard]] QStringList enumDescriptions() const { return m_enumDescriptions; }
+    [[nodiscard]] QStringList enumLabels() const;
+    [[nodiscard]] QStringList enumDescriptions() const;
     [[nodiscard]] bool enumCaseInsensitive() const;
     [[nodiscard]] Format format() const;
     [[nodiscard]] bool alpha() const;
@@ -182,20 +186,17 @@ class ValueSchemaBridge : public QObject
 
   private:
     [[nodiscard]] std::unique_ptr<ValueSchemaBridge>
-    makeChild(const core::schema::ValueSchema &node, std::string at,
-              const core::schema::Translation &translation, QString name = {},
+    makeChild(const core::schema::ValueSchema &node, std::string at, QString name = {},
               bool required = false);
+    [[nodiscard]] core::schema::NodeTexts texts() const;
     // The node's own value for strings: a string, or an x-anyType that holds some.
     [[nodiscard]] bool hasText() const;
     [[nodiscard]] QVariant newField(const ValueSchemaBridge &field) const;
 
     const core::schema::ValueSchema &m_node;  // with what is written next to a `$ref`
     const core::schema::ValueSchema &m_shape; // with the `$ref` resolved
+    const core::schema::Translation &m_translation;
     Place m_place;
-    QString m_title;
-    QString m_description;
-    QStringList m_enumLabels;
-    QStringList m_enumDescriptions;
     // The strings of an `array-of-string` have no node in the schema (schema contract §5.8), so one
     // is made for them.
     std::unique_ptr<const core::schema::ValueSchema> m_stringItem;

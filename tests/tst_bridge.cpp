@@ -659,7 +659,7 @@ void TestBridge::everyTranslationIsShown()
     }
     QVERIFY(missing.size() > 100);
 
-    const TargetBridge target(exampleSchema(), {.major = 1, .minor = 3}, translation);
+    const TargetBridge target(exampleSchema(), {.major = 1, .minor = 3}, std::move(translation));
     QSet<QString> shown{target.title()};
     for (const OptionPageBridge *page : target.pages()) {
         shown << page->title() << page->description();
@@ -800,10 +800,11 @@ std::optional<int> compareLocks(const core::schema::ValueSchema &root,
 void TestBridge::locksAsInTheCore()
 {
     int nodes = 0;
+    const core::schema::Translation english;
     for (const auto &make : {exampleSchema, smallSchema}) {
         const core::schema::SchemaFile file = make();
         for (const core::schema::Option &option : file.catalog.options) {
-            const ValueSchemaBridge node(option.value, {}, {}, nullptr);
+            const ValueSchemaBridge node(option.value, {}, english, nullptr);
             const std::optional<int> compared = compareLocks(option.value, node, {});
             QVERIFY2(compared.has_value(), option.id.c_str());
             nodes += compared.value_or(0);

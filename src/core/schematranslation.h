@@ -15,8 +15,9 @@
 // The translations of a schema's texts (docs/contracts/schema-format.md §10).
 //
 // A key of a translation file is a place, `:`, and a field: "panel.height:title". The place comes
-// from the ids in the schema, so the schema itself holds no key. The functions below give the place
-// of each text; what they give is only for looking up a text, never part of a path or a command.
+// from the ids in the schema, so the schema itself holds no key. The functions below give those
+// places, but not that of a migration's note, which nothing shows yet. What they give is only for
+// looking up a text, never part of a path or a command.
 //
 // The English texts stay in the schema: they are used where a translation has none, and the search
 // needs both (ui-bridge §5.2).
