@@ -6,6 +6,7 @@
 #include "core/valueedit.h"
 #include "core/valueschema.h"
 
+#include <cstddef>
 #include <optional>
 #include <QString>
 #include <QStringList>
@@ -44,6 +45,9 @@ namespace hyprconfig::bridge {
 
 // The number `value` holds, when it holds one. A boolean or a text is not a number.
 [[nodiscard]] std::optional<double> numberIn(const QVariant &value);
+
+// A position in a list: a whole number from 0. Nothing for anything else, like `undefined`.
+[[nodiscard]] std::optional<std::size_t> toIndex(const QVariant &index);
 
 // One step of a path (§6.7): a string, or a whole number from 0. Nothing for anything else.
 [[nodiscard]] std::optional<core::ValuePathStep> toStep(const QVariant &step);

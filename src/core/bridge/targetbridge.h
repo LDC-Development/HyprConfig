@@ -9,6 +9,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <functional>
 #include <memory>
 #include <QList>
 #include <QObject>
@@ -112,6 +114,9 @@ class TargetBridge : public QObject
     [[nodiscard]] const core::schema::Catalog &catalog() const { return m_schema.catalog; }
     // Updates these options, and then tells QML what changed, theirs and the target's.
     void refresh(const std::vector<OptionBridge *> &options);
+    // Runs `emitSignals`, for those of one change. A handler that makes another change has it at
+    // once, but its signals wait: so each change is told in full, in order, and none for nothing.
+    void tell(std::function<void()> emitSignals);
     [[nodiscard]] std::vector<OptionBridge *> allOptions() const;
 
     // First, so the objects that read from them are gone before they are.
@@ -125,6 +130,7 @@ class TargetBridge : public QObject
     // For each option, the ones whose `x-when` refers to it.
     std::vector<std::vector<OptionBridge *>> m_dependents;
     QList<OptionBridge *> m_modifiedOptions;
+    std::deque<std::function<void()>> m_untold; // the first one is being told
     std::vector<std::unique_ptr<OptionPageBridge>> m_pages;
 };
 

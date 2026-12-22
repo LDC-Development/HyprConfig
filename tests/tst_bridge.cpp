@@ -37,6 +37,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QString>
+#include <QStringList>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QTranslator>
@@ -368,6 +369,8 @@ class TestBridge : public QObject
     void messagesAreTranslated();
     void signalsTellEveryChange();
     void handlersSeeTheNewState();
+    void handlersMayEdit_data();
+    void handlersMayEdit();
     void bindingsFollowEdits();
     void wholeNumbersStayWhole();
     void translated_data();
@@ -777,6 +780,17 @@ void TestBridge::editing_data()
         "(o => [o.move([], 1, 0).ok, o.value.map(i => i.id), no(o.move([], 0, -1), 'BadPath'), "
         "no(o.move([], -1, 0), 'BadPath')])(ex('panel.entries'))",
         R"([true,["tray","clock"],[],[]])");
+    row("a position that is not one",
+        "(o => [undefined, null, NaN, Infinity, -1, 1.9, '1', true, [1], {}].map(at => "
+        "[no(o.move([], at, 1), 'BadPath'), no(o.move([], 0, at), 'BadPath'), "
+        "no(o.insertAt([], at, {id: 'clock'}), 'BadPath')].filter(path => path.length === "
+        "0).length)"
+        ".concat(o.isModified))(ex('panel.entries'))",
+        "[3,3,3,3,3,3,3,3,3,3,false]");
+    row("a position after every int",
+        "(o => [no(o.move([], 4294967296, 1), 'BadPath'), "
+        "no(o.insertAt([], 4294967296, {id: 'clock'}), 'BadPath')])(ex('panel.entries'))",
+        "[[4294967296],[4294967296]]");
     row("move, not ordered", "no(ex('panel.hidden_items').move([], 0, 1), 'NotOrdered')", "[]");
     row("addEntry",
         "(o => [o.addEntry([], 'tv', {label: 'TV'}).ok, o.value.tv, "
@@ -1011,6 +1025,21 @@ class Watch
         return {};
     }
 
+    // How often each signal was emitted since the last check(). Those of none are left out.
+    [[nodiscard]] QStringList counts() const
+    {
+        QStringList counts;
+        for (const Signal &signal : m_signals) {
+            if (!signal.spy->isEmpty()) {
+                counts.append(QStringLiteral("%1 of %2: %3")
+                                  .arg(QString::fromLatin1(signal.name),
+                                       signal.object->property("id").toString())
+                                  .arg(signal.spy->count()));
+            }
+        }
+        return counts;
+    }
+
     // The signals that were emitted for a change.
     [[nodiscard]] QSet<QByteArray> seen() const { return m_seen; }
 
@@ -1160,6 +1189,47 @@ void TestBridge::handlersSeeTheNewState()
     });
     QVERIFY(target->setScopeMonitor(QStringLiteral("DP-1")).ok());
     QCOMPARE(calls, 3);
+}
+
+void TestBridge::handlersMayEdit_data()
+{
+    QTest::addColumn<bool>("more");
+    QTest::newRow("undo the edit") << false;
+    QTest::newRow("undo it, and change something else") << true;
+}
+
+// Edits that a handler makes are told as if they came after the one it handles.
+void TestBridge::handlersMayEdit()
+{
+    QFETCH(const bool, more);
+    const auto height = [](const CoreBridge &core) {
+        return core.targets().constFirst()->option(QStringLiteral("panel.height"));
+    };
+    const auto edit = [&height](const CoreBridge &core) { QVERIFY(height(core)->set(50).ok()); };
+    const auto handle = [&height, more](const CoreBridge &core) {
+        TargetBridge *target = core.targets().constFirst();
+        QCOMPARE(core.hasUnsavedChanges(), true);
+        if (more) {
+            QVERIFY(target->option(QStringLiteral("panel.enabled"))->set(false).ok());
+            QVERIFY(target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+            QVERIFY(target->setScopeMonitor({}).ok());
+        }
+        QVERIFY(height(core)->revert().ok());
+        QCOMPARE(core.hasUnsavedChanges(), more); // at once, only the signals wait
+    };
+
+    const std::unique_ptr<CoreBridge> after = makeCoreWithFiles();
+    const Watch expected(*after);
+    edit(*after);
+    handle(*after);
+
+    const std::unique_ptr<CoreBridge> inside = makeCoreWithFiles();
+    const Watch watch(*inside);
+    connect(
+        height(*inside), &OptionBridge::valueChanged, this, [&] { handle(*inside); },
+        Qt::SingleShotConnection);
+    edit(*inside);
+    QCOMPARE(watch.counts(), expected.counts());
 }
 
 void TestBridge::bindingsFollowEdits()

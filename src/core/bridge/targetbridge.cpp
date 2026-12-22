@@ -83,7 +83,7 @@ EditResultValue TargetBridge::setScopeMonitor(const QString &name)
     if (name != m_scopeMonitor) {
         m_scopeMonitor = name;
         refresh(allOptions());
-        emit scopeMonitorChanged();
+        tell([this] { emit scopeMonitorChanged(); });
     }
     return {};
 }
@@ -104,24 +104,50 @@ void TargetBridge::valueChanged(std::size_t index)
 
 void TargetBridge::refresh(const std::vector<OptionBridge *> &options)
 {
-    std::vector<OptionBridge::State> before;
-    before.reserve(options.size());
+    struct Change
+    {
+        OptionBridge *option;
+        OptionBridge::State before;
+        OptionBridge::State now;
+    };
+    std::vector<Change> changes;
+    changes.reserve(options.size());
     for (OptionBridge *option : options) {
-        before.push_back(option->update());
+        OptionBridge::State before = option->update();
+        changes.push_back({
+            .option = option,
+            .before = std::move(before),
+            .now = option->state(),
+        });
     }
     const QList<OptionBridge *> modifiedBefore = std::exchange(m_modifiedOptions, {});
     for (const std::size_t option : m_values.modifiedOptions()) {
         m_modifiedOptions.append(optionAt(option));
     }
 
-    for (std::size_t i = 0; i < options.size(); ++i) {
-        options[i]->tellChanges(before[i]);
+    tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions] {
+        // First, so that Core has told its own before a handler of an option makes another change.
+        if (modified.isEmpty() != modifiedBefore.isEmpty()) {
+            emit hasUnsavedChangesChanged();
+        }
+        if (modified != modifiedBefore) {
+            emit modifiedOptionsChanged();
+        }
+        for (const Change &change : changes) {
+            change.option->tellChanges(change.before, change.now);
+        }
+    });
+}
+
+void TargetBridge::tell(std::function<void()> emitSignals)
+{
+    m_untold.push_back(std::move(emitSignals));
+    if (m_untold.size() > 1) {
+        return;
     }
-    if (m_modifiedOptions != modifiedBefore) {
-        emit modifiedOptionsChanged();
-    }
-    if (m_modifiedOptions.isEmpty() != modifiedBefore.isEmpty()) {
-        emit hasUnsavedChangesChanged();
+    while (!m_untold.empty()) {
+        m_untold.front()();
+        m_untold.pop_front();
     }
 }
 

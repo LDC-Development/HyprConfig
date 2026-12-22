@@ -146,7 +146,9 @@ class OptionBridge : public QObject
     // For the target, when values or the scope changed. It updates every option that may show
     // something else before one of them tells QML, so a signal handler never reads an old state.
     State update(); // returns the state it had
-    void tellChanges(const State &before);
+    [[nodiscard]] const State &state() const { return m_state; }
+    // Emits the signals for a change from `before` to `now`.
+    void tellChanges(const State &before, const State &now);
 
     [[nodiscard]] QString id() const;
     [[nodiscard]] QString title() const { return m_schema.title(); }
@@ -197,15 +199,16 @@ class OptionBridge : public QObject
     [[nodiscard]] bool invalid() const { return !m_state.problems.empty(); }
     [[nodiscard]] QList<IssueValue> problems();
 
-    // The edits of §6.7, in the current scope.
+    // The edits of §6.7, in the current scope. A position is no `int`, or QML would make 0 of
+    // `undefined` and 1 of 1.9, and the edit would be about another item.
     Q_INVOKABLE hyprconfig::bridge::EditResultValue set(const QVariant &value);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue setAt(const QVariantList &path,
                                                           const QVariant &value);
-    Q_INVOKABLE hyprconfig::bridge::EditResultValue insertAt(const QVariantList &listPath,
-                                                             int index, const QVariant &value);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue
+    insertAt(const QVariantList &listPath, const QVariant &index, const QVariant &value);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue removeAt(const QVariantList &path);
-    Q_INVOKABLE hyprconfig::bridge::EditResultValue move(const QVariantList &listPath, int from,
-                                                         int to);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue move(const QVariantList &listPath,
+                                                         const QVariant &from, const QVariant &to);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue
     addEntry(const QVariantList &mapPath, const QString &key, const QVariant &value);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue

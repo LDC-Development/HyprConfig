@@ -210,17 +210,22 @@ std::optional<double> numberIn(const QVariant &value)
     }
 }
 
-std::optional<core::ValuePathStep> toStep(const QVariant &step)
+std::optional<std::size_t> toIndex(const QVariant &index)
 {
-    if (step.typeId() == QMetaType::QString) {
-        return toText(step.toString());
-    }
-    const std::optional<double> number = numberIn(step);
+    const std::optional<double> number = numberIn(index);
     // NaN fails every comparison.
     if (number && *number >= 0 && *number <= kMaxSafeInteger && std::trunc(*number) == *number) {
         return static_cast<std::size_t>(*number);
     }
     return std::nullopt;
+}
+
+std::optional<core::ValuePathStep> toStep(const QVariant &step)
+{
+    if (step.typeId() == QMetaType::QString) {
+        return toText(step.toString());
+    }
+    return toIndex(step);
 }
 
 std::optional<schema::ValuePath> toPath(const QVariantList &path)

@@ -78,32 +78,30 @@ OptionBridge::State OptionBridge::update()
     return std::exchange(m_state, std::move(state));
 }
 
-void OptionBridge::tellChanges(const State &before)
+void OptionBridge::tellChanges(const State &before, const State &now)
 {
     const auto tell = [this](bool changed, void (OptionBridge::*signal)()) {
         if (changed) {
             emit(this->*signal)();
         }
     };
-    const bool wasSet = before.value != nullptr;
-    const bool wasIneffective = wasSet && before.disabled;
-    tell(before.inScope != m_state.inScope, &OptionBridge::inScopeChanged);
-    tell(wasSet != isSet(), &OptionBridge::isSetChanged);
-    tell(!same(before.value, m_state.value), &OptionBridge::valueChanged);
-    tell(!same(before.effective.value, m_state.effective.value),
-         &OptionBridge::effectiveValueChanged);
-    tell(before.effective.source != m_state.effective.source,
-         &OptionBridge::effectiveSourceChanged);
-    tell(before.overriddenOn != m_state.overriddenOn, &OptionBridge::overriddenOnChanged);
-    tell(!same(before.saved, m_state.saved), &OptionBridge::savedValueChanged);
-    tell(before.isModified != m_state.isModified, &OptionBridge::isModifiedChanged);
-    tell(before.modifiedScopes != m_state.modifiedScopes, &OptionBridge::modifiedScopesChanged);
-    tell(before.lockReason != m_state.lockReason, &OptionBridge::lockReasonChanged);
-    tell(before.resettable != m_state.resettable, &OptionBridge::resettableChanged);
-    tell(before.hidden != m_state.hidden, &OptionBridge::hiddenChanged);
-    tell(before.disabled != m_state.disabled, &OptionBridge::disabledChanged);
-    tell(wasIneffective != ineffective(), &OptionBridge::ineffectiveChanged);
-    tell(before.problems != m_state.problems, &OptionBridge::problemsChanged);
+    const auto set = [](const State &state) { return state.value != nullptr; };
+    const auto ineffective = [&set](const State &state) { return set(state) && state.disabled; };
+    tell(before.inScope != now.inScope, &OptionBridge::inScopeChanged);
+    tell(set(before) != set(now), &OptionBridge::isSetChanged);
+    tell(!same(before.value, now.value), &OptionBridge::valueChanged);
+    tell(!same(before.effective.value, now.effective.value), &OptionBridge::effectiveValueChanged);
+    tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
+    tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
+    tell(!same(before.saved, now.saved), &OptionBridge::savedValueChanged);
+    tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
+    tell(before.modifiedScopes != now.modifiedScopes, &OptionBridge::modifiedScopesChanged);
+    tell(before.lockReason != now.lockReason, &OptionBridge::lockReasonChanged);
+    tell(before.resettable != now.resettable, &OptionBridge::resettableChanged);
+    tell(before.hidden != now.hidden, &OptionBridge::hiddenChanged);
+    tell(before.disabled != now.disabled, &OptionBridge::disabledChanged);
+    tell(ineffective(before) != ineffective(now), &OptionBridge::ineffectiveChanged);
+    tell(before.problems != now.problems, &OptionBridge::problemsChanged);
 }
 
 QString OptionBridge::id() const
@@ -239,16 +237,17 @@ EditResultValue OptionBridge::setAt(const QVariantList &path, const QVariant &va
                 : badPath(path);
 }
 
-EditResultValue OptionBridge::insertAt(const QVariantList &listPath, int index,
+EditResultValue OptionBridge::insertAt(const QVariantList &listPath, const QVariant &index,
                                        const QVariant &value)
 {
     std::optional<schema::ValuePath> list = toPath(listPath);
-    if (!list || index < 0) {
+    const std::optional<std::size_t> at = toIndex(index);
+    if (!list || !at) {
         return badPath(listPath);
     }
     return edit(schema::InsertItem{
         .list = *std::move(list),
-        .index = static_cast<std::size_t>(index),
+        .index = *at,
         .value = toJson(value),
     });
 }
@@ -259,16 +258,19 @@ EditResultValue OptionBridge::removeAt(const QVariantList &path)
     return part ? edit(schema::RemovePart{.path = *std::move(part)}) : badPath(path);
 }
 
-EditResultValue OptionBridge::move(const QVariantList &listPath, int from, int to)
+EditResultValue OptionBridge::move(const QVariantList &listPath, const QVariant &from,
+                                   const QVariant &to)
 {
     std::optional<schema::ValuePath> list = toPath(listPath);
-    if (!list || from < 0 || to < 0) {
+    const std::optional<std::size_t> first = toIndex(from);
+    const std::optional<std::size_t> last = toIndex(to);
+    if (!list || !first || !last) {
         return badPath(listPath);
     }
     return edit(schema::MoveItem{
         .list = *std::move(list),
-        .from = static_cast<std::size_t>(from),
-        .to = static_cast<std::size_t>(to),
+        .from = *first,
+        .to = *last,
     });
 }
 
