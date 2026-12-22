@@ -69,3 +69,13 @@ target_compile_definitions(tst_valueschema PRIVATE
 hyprconfig_set_compile_options(tst_valueschema)
 
 add_test(NAME valueschema COMMAND tst_valueschema)
+
+qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
+target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
+# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md).
+target_compile_definitions(tst_schemaconformance PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemaconformance)
+
+add_test(NAME schemaconformance COMMAND tst_schemaconformance)

@@ -1,0 +1,273 @@
+{
+  "$comment": "Whole schema files, as changes to one base. See README.md.",
+  "base": {
+    "hyprconfigSchema": 1,
+    "target": "example_shell",
+    "title": "Example",
+    "versions": {"min": "1.0.0", "max": "2.0.0"},
+    "$defs": {
+      "gradient": {
+        "type": "object",
+        "properties": {
+          "colors": {"type": "array", "items": {"type": "string", "format": "color"}, "maxItems": 10},
+          "angle": {"type": "integer", "title": "Angle"}
+        },
+        "x-order": ["colors", "angle"],
+        "required": ["colors"]
+      }
+    },
+    "groups": [
+      {
+        "id": "panel",
+        "title": "Panel",
+        "icon": "panel",
+        "sections": [
+          {
+            "id": "main",
+            "title": "Main",
+            "options": ["panel.on", "panel.side", "panel.size", "panel.accent", "panel.border"]
+          },
+          {"id": "more", "options": ["panel.command", "panel.steps", "panel.either"]}
+        ]
+      }
+    ],
+    "options": {
+      "panel.on": {
+        "type": "boolean",
+        "default": true,
+        "title": "Show",
+        "x-scopes": ["global", "monitor"],
+        "x-keywords": ["bar"]
+      },
+      "panel.side": {
+        "type": "string",
+        "enum": ["top", "bottom"],
+        "x-enumLabels": ["Top", "Bottom"],
+        "default": "top",
+        "title": "Side",
+        "x-when": {"option": "panel.on", "equals": true}
+      },
+      "panel.size": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 99,
+        "default": 32,
+        "title": "Size",
+        "x-unit": "px",
+        "x-when": {
+          "all": [
+            {"option": "panel.on", "equals": true},
+            {
+              "any": [
+                {"option": "panel.side", "in": ["top"]},
+                {"option": "panel.side", "notEquals": "top"}
+              ]
+            }
+          ]
+        }
+      },
+      "panel.accent": {
+        "type": "string",
+        "format": "color",
+        "x-alpha": false,
+        "default": "#3366FF",
+        "title": "Accent"
+      },
+      "panel.border": {"$ref": "#/$defs/gradient", "title": "Border", "default": {"colors": ["#33CCFFEE"]}},
+      "panel.command": {
+        "type": "array",
+        "items": {"type": "string"},
+        "maxItems": 9,
+        "default": ["example"],
+        "title": "Command",
+        "x-executes": true
+      },
+      "panel.steps": {
+        "type": "array",
+        "maxItems": 9,
+        "items": {"type": "object", "properties": {"run": {"type": "string", "x-executes": true}}},
+        "default": [],
+        "title": "Steps"
+      },
+      "panel.either": {"x-anyType": ["string", "integer"], "default": 1, "title": "Either"}
+    },
+    "storage": {
+      "bindings": {
+        "panel.on": {
+          "global": {"location": "main", "path": ["panel", "on"]},
+          "monitor": {"location": "main_monitor", "path": ["panel", "on"]}
+        },
+        "panel.side": {"global": {"location": "main", "path": ["panel", "side"]}},
+        "panel.size": {"global": {"location": "main", "path": ["panel", "size"]}},
+        "panel.accent": {"global": {"location": "main", "path": ["panel", "accent"]}, "colorEncoding": "hex_rgb"},
+        "panel.border": {"global": {"location": "extras", "path": ["border"]}, "colorEncoding": "hypr_rgba"},
+        "panel.command": {"global": {"location": "main", "path": ["panel", "command"]}},
+        "panel.steps": {"global": {"location": "main", "path": ["steps"]}},
+        "panel.either": {"global": {"location": "main", "path": ["either"]}}
+      },
+      "migrations": [
+        {
+          "id": "size_renamed",
+          "in": "1.2.0",
+          "op": "rename",
+          "from": {"location": "main", "path": ["panel", "height"]},
+          "to": {"location": "main", "path": ["panel", "size"]},
+          "note": "Renamed."
+        }
+      ]
+    }
+  },
+  "cases": [
+    {"name": "the base document", "valid": true},
+    {"name": "an unknown top-level field", "valid": false, "set": {"/author": "x"}, "where": "/author"},
+    {"name": "another format version", "valid": false, "set": {"/hyprconfigSchema": 2}, "where": "/hyprconfigSchema"},
+    {"name": "no target", "valid": false, "remove": ["/target"], "where": ""},
+    {"name": "no storage", "valid": false, "remove": ["/storage"], "where": ""},
+    {"name": "a target that is not the folder", "valid": false, "set": {"/target": "other_shell"}, "where": "/target"},
+    {"name": "a target that is not an id", "valid": false, "set": {"/target": "example-shell"}, "where": "/target"},
+    {"name": "no $defs is fine", "valid": true, "set": {"/options/panel.border": {"type": "string", "format": "color", "default": "#000000", "title": "B"}}, "remove": ["/$defs"]},
+    {"name": "no upper bound", "valid": true, "set": {"/versions/max": null}},
+    {"name": "no max", "valid": false, "remove": ["/versions/max"], "where": "/versions"},
+    {"name": "max equal to min", "valid": false, "set": {"/versions/max": "1.0.0"}, "where": "/versions/max"},
+    {"name": "a version with two parts", "valid": false, "set": {"/versions/min": "1.0"}, "where": "/versions/min"},
+    {"name": "a leading zero in a version", "valid": false, "set": {"/versions/min": "1.02.0"}, "where": "/versions/min"},
+    {"name": "a version part above 2^32", "valid": false, "set": {"/versions/max": "4294967296.0.0"}, "where": "/versions/max"},
+    {"name": "a version with a suffix", "valid": false, "set": {"/versions/min": "1.0.0-rc1"}, "where": "/versions/min"},
+    {"name": "a version with a line break", "valid": false, "set": {"/versions/min": "1.0.0\n"}, "where": "/versions/min"},
+    {"name": "an option in no section", "valid": false, "set": {"/groups/0/sections/1/options": ["panel.command", "panel.steps"]}, "where": "/options/panel.either"},
+    {"name": "an option in two sections", "valid": false, "set": {"/groups/0/sections/1/options": ["panel.command", "panel.steps", "panel.either", "panel.on"]}, "where": "/groups/0/sections/1"},
+    {"name": "an unknown option in a section", "valid": false, "set": {"/groups/0/sections/1/options": ["panel.command", "panel.steps", "panel.either", "panel.nope"]}, "where": "/groups/0/sections/1"},
+    {"name": "a page without sections", "valid": false, "set": {"/groups/0/sections": []}, "where": "/groups/0/sections"},
+    {"name": "a section without options", "valid": false, "set": {"/groups/0/sections/1/options": []}, "where": "/groups/0/sections/1/options"},
+    {"name": "a page without a title", "valid": false, "remove": ["/groups/0/title"], "where": "/groups/0"},
+    {"name": "two sections with one id", "valid": false, "set": {"/groups/0/sections/1/id": "main"}, "where": "/groups/0/sections/1"},
+    {"name": "an icon that is a path", "valid": false, "set": {"/groups/0/icon": "/usr/share/x.png"}, "where": "/groups/0/icon"},
+    {"name": "an icon with two segments", "valid": false, "set": {"/groups/0/icon": "a.b"}, "where": "/groups/0/icon"},
+    {"name": "an unknown field in a page", "valid": false, "set": {"/groups/0/style": "x"}, "where": "/groups/0/style"},
+    {"name": "an option id with a capital first letter", "valid": false, "set": {"/options/Panel.x": {"type": "boolean", "default": true, "title": "X"}}, "where": "/options/Panel.x"},
+    {"name": "an unknown keyword", "valid": false, "set": {"/options/panel.on/pattern": "x"}, "where": "/options/panel.on/pattern"},
+    {"name": "an unknown x- keyword", "valid": false, "set": {"/options/panel.on/x-lua": "os.exit()"}, "where": "/options/panel.on/x-lua"},
+    {"name": "no title", "valid": false, "remove": ["/options/panel.on/title"], "where": "/options/panel.on"},
+    {"name": "no default", "valid": false, "remove": ["/options/panel.on/default"], "where": "/options/panel.on"},
+    {"name": "a default that is not valid", "valid": false, "set": {"/options/panel.size/default": 100}, "where": "/options/panel.size/default"},
+    {"name": "a default that is not valid inside a group", "valid": false, "set": {"/options/panel.border/default": {"colors": ["red"]}}, "where": "/options/panel.border/default/colors/0"},
+    {"name": "no scope", "valid": false, "set": {"/options/panel.side/x-scopes": []}, "where": "/options/panel.side/x-scopes"},
+    {"name": "an unknown scope", "valid": false, "set": {"/options/panel.side/x-scopes": ["workspace"]}, "where": "/options/panel.side/x-scopes/0"},
+    {"name": "a repeated scope", "valid": false, "set": {"/options/panel.side/x-scopes": ["global", "global"]}, "where": "/options/panel.side/x-scopes"},
+    {"name": "an unknown x-apply", "valid": false, "set": {"/options/panel.side/x-apply": "reboot"}, "where": "/options/panel.side/x-apply"},
+    {"name": "x-advanced that is not a boolean", "valid": false, "set": {"/options/panel.side/x-advanced": 1}, "where": "/options/panel.side/x-advanced"},
+    {"name": "16 keywords", "valid": true, "set": {"/options/panel.on/x-keywords": ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a"]}},
+    {"name": "17 keywords", "valid": false, "set": {"/options/panel.on/x-keywords": ["a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a"]}, "where": "/options/panel.on/x-keywords"},
+    {"name": "a keyword of 33 characters", "valid": false, "set": {"/options/panel.on/x-keywords": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}, "where": "/options/panel.on/x-keywords/0"},
+    {"name": "x-since and x-until in the range", "valid": true, "set": {"/options/panel.on/x-since": "1.0.0", "/options/panel.on/x-until": "2.0.0"}},
+    {"name": "x-since before the range", "valid": false, "set": {"/options/panel.on/x-since": "0.9.0"}, "where": "/options/panel.on/x-since"},
+    {"name": "x-since at the end of the range", "valid": false, "set": {"/options/panel.on/x-since": "2.0.0"}, "where": "/options/panel.on/x-since"},
+    {"name": "x-until at the start of the range", "valid": false, "set": {"/options/panel.on/x-until": "1.0.0"}, "where": "/options/panel.on/x-until"},
+    {"name": "x-until after the range", "valid": false, "set": {"/options/panel.on/x-until": "2.0.1"}, "where": "/options/panel.on/x-until"},
+    {"name": "x-since not below x-until", "valid": false, "set": {"/options/panel.on/x-since": "1.5.0", "/options/panel.on/x-until": "1.5.0"}, "where": "/options/panel.on/x-since"},
+    {"name": "a deprecated option", "valid": true, "set": {"/options/panel.side/deprecated": true, "/options/panel.side/x-deprecation": {"message": "Use Size.", "replacement": "panel.size"}}},
+    {"name": "x-deprecation without deprecated", "valid": false, "set": {"/options/panel.side/x-deprecation": {"message": "x"}}, "where": "/options/panel.side/x-deprecation"},
+    {"name": "a replacement that does not exist", "valid": false, "set": {"/options/panel.side/deprecated": true, "/options/panel.side/x-deprecation": {"replacement": "panel.nope"}}, "where": "/options/panel.side/x-deprecation/replacement"},
+    {"name": "an unknown field in x-deprecation", "valid": false, "set": {"/options/panel.side/deprecated": true, "/options/panel.side/x-deprecation": {"url": "x"}}, "where": "/options/panel.side/x-deprecation/url"},
+    {"name": "a condition on a number", "valid": true, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "in": [1, 2.0]}}},
+    {"name": "a condition on an unknown option", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.nope", "equals": 1}}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition with two operators", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "equals": 1, "notEquals": 2}}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition without an operator", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size"}}, "where": "/options/panel.accent/x-when"},
+    {"name": "an unknown operator", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "equals": 1, "greaterThan": 3}}, "where": "/options/panel.accent/x-when/greaterThan"},
+    {"name": "a condition with a value of another type", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.on", "equals": 1}}, "where": "/options/panel.accent/x-when/equals"},
+    {"name": "a fraction for an integer option", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "equals": 1.5}}, "where": "/options/panel.accent/x-when/equals"},
+    {"name": "a value outside the enum", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.side", "in": ["top", "left"]}}, "where": "/options/panel.accent/x-when/in"},
+    {"name": "an empty in", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.side", "in": []}}, "where": "/options/panel.accent/x-when/in"},
+    {"name": "a repeated value in in", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "in": [1, 1.0]}}, "where": "/options/panel.accent/x-when/in"},
+    {"name": "a condition on a list", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.command", "equals": "x"}}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition on an x-anyType option", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.either", "equals": 1}}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition on a default from the target", "valid": false, "set": {"/options/panel.accent/x-when": {"option": "panel.size", "equals": 1}, "/options/panel.size/x-defaultFromTarget": true}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition four levels deep", "valid": false, "set": {"/options/panel.accent/x-when": {"all": [{"any": [{"all": [{"option": "panel.on", "equals": true}]}]}]}}, "where": "/options/panel.accent/x-when/all/0/any/0/all/0"},
+    {"name": "an empty all", "valid": false, "set": {"/options/panel.accent/x-when": {"all": []}}, "where": "/options/panel.accent/x-when/all"},
+    {"name": "all and any together", "valid": false, "set": {"/options/panel.accent/x-when": {"all": [{"option": "panel.on", "equals": true}], "any": [{"option": "panel.on", "equals": true}]}}, "where": "/options/panel.accent/x-when"},
+    {"name": "a condition on the option itself", "valid": false, "set": {"/options/panel.on/x-when": {"option": "panel.on", "equals": true}}, "where": "/options/panel.on/x-when"},
+    {"name": "a cycle of two conditions", "valid": false, "set": {"/options/panel.on/x-when": {"option": "panel.side", "equals": "top"}}, "where": "/options/panel.on/x-when"},
+    {"name": "an option without a binding", "valid": false, "remove": ["/storage/bindings/panel.either"], "where": "/options/panel.either"},
+    {"name": "a binding for no option", "valid": false, "set": {"/storage/bindings/panel.nope": {"global": {"location": "main", "path": ["nope"]}}}, "where": "/storage/bindings/panel.nope"},
+    {"name": "a scope without a binding", "valid": false, "remove": ["/storage/bindings/panel.on/monitor"], "where": "/storage/bindings/panel.on"},
+    {"name": "a binding for a scope the option does not have", "valid": false, "set": {"/storage/bindings/panel.side/monitor": {"location": "main_monitor", "path": ["panel", "side"]}}, "where": "/storage/bindings/panel.side"},
+    {"name": "an unknown field in a binding", "valid": false, "set": {"/storage/bindings/panel.side/file": "~/.bashrc"}, "where": "/storage/bindings/panel.side/file"},
+    {"name": "an unknown location", "valid": false, "set": {"/storage/bindings/panel.side/global/location": "hyprland_lua"}, "where": "/storage/bindings/panel.side/global/location"},
+    {"name": "a location of the other scope", "valid": false, "set": {"/storage/bindings/panel.side/global/location": "main_monitor"}, "where": "/storage/bindings/panel.side/global/location"},
+    {"name": "an empty path", "valid": false, "set": {"/storage/bindings/panel.side/global/path": []}, "where": "/storage/bindings/panel.side/global/path"},
+    {"name": "a path segment with a slash", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["../x"]}, "where": "/storage/bindings/panel.side/global/path/0"},
+    {"name": "a path segment with a dot", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["a.b"]}, "where": "/storage/bindings/panel.side/global/path/0"},
+    {"name": "a list index in a path", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["panel", 0]}, "where": "/storage/bindings/panel.side/global/path/1"},
+    {"name": "two options at one path", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["panel", "size"]}, "where": "/storage/bindings/panel.size/global/path"},
+    {"name": "a path above another", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["panel"]}, "where": "/storage/bindings/panel.side/global/path"},
+    {"name": "a path below another", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["panel", "on", "x"]}, "where": "/storage/bindings/panel.side/global/path"},
+    {"name": "paths that share a start", "valid": true, "set": {"/storage/bindings/panel.side/global/path": ["panel", "sid"]}},
+    {"name": "one path in two files", "valid": true, "set": {"/storage/bindings/panel.side/global/path": ["border"]}},
+    {"name": "a Lua path", "valid": true, "set": {"/storage/bindings/panel.border/global/path": ["a", "_b9"]}},
+    {"name": "a dash in a Lua path", "valid": false, "set": {"/storage/bindings/panel.border/global/path": ["my-border"]}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "a Lua reserved word in a path", "valid": false, "set": {"/storage/bindings/panel.border/global/path": ["end"]}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "global is reserved in Lua 5.5", "valid": false, "set": {"/storage/bindings/panel.border/global/path": ["global"]}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "a dash in a JSON path", "valid": true, "set": {"/storage/bindings/panel.side/global/path": ["my-side"]}},
+    {"name": "a field that is no Lua name", "valid": false, "set": {"/$defs/gradient/properties/my-angle": {"type": "integer"}, "/$defs/gradient/x-order": ["colors", "angle", "my-angle"]}, "where": "/storage/bindings/panel.border/global"},
+    {"name": "a monitor placeholder", "valid": true, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["monitors", "{monitor}", "on"]}}},
+    {"name": "two monitor placeholders", "valid": false, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["{monitor}", "{monitor}"]}}, "where": "/storage/bindings/panel.on/monitor/path"},
+    {"name": "a monitor placeholder in the global scope", "valid": false, "set": {"/storage/bindings/panel.side/global/path": ["{monitor}", "side"]}, "where": "/storage/bindings/panel.side/global/path"},
+    {"name": "a name where another path has a monitor", "valid": false, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["{monitor}", "on"]}}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "a global path over the monitors table", "valid": false, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["border", "{monitor}", "on"]}}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "two options in one monitor table", "valid": true, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["monitors", "{monitor}", "on"]}, "/options/panel.side/x-scopes": ["global", "monitor"], "/storage/bindings/panel.side/monitor": {"location": "extras_monitor", "path": ["monitors", "{monitor}", "side"]}}},
+    {"name": "a literal monitor name next to the placeholder", "valid": false, "set": {"/storage/bindings/panel.on/monitor": {"location": "extras_monitor", "path": ["monitors", "{monitor}", "on"]}, "/storage/bindings/panel.border/global/path": ["monitors", "default"]}, "where": "/storage/bindings/panel.border/global/path"},
+    {"name": "an unknown colorEncoding", "valid": false, "set": {"/storage/bindings/panel.accent/colorEncoding": "rgb"}, "where": "/storage/bindings/panel.accent/colorEncoding"},
+    {"name": "colorEncoding without a color", "valid": false, "set": {"/storage/bindings/panel.side/colorEncoding": "hex_argb"}, "where": "/storage/bindings/panel.side/colorEncoding"},
+    {"name": "hex_rgb with alpha", "valid": false, "set": {"/storage/bindings/panel.border/colorEncoding": "hex_rgb"}, "where": "/storage/bindings/panel.border/colorEncoding"},
+    {"name": "no migrations", "valid": true, "remove": ["/storage/migrations"]},
+    {"name": "a remove of a command", "valid": true, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "remove", "at": {"location": "main", "path": ["panel", "command"]}}]}},
+    {"name": "a rename of a command", "valid": true, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["cmd"]}, "to": {"location": "main", "path": ["panel", "command"]}}]}},
+    {"name": "a retype of a command", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["panel", "command"]}, "convert": {"name": "wrap_in_list"}}]}, "where": "/storage/migrations/0"},
+    {"name": "a converting rename of a command", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["cmd"]}, "to": {"location": "main", "path": ["panel", "command"]}, "convert": {"name": "wrap_in_list"}}]}, "where": "/storage/migrations/0"},
+    {"name": "a retype above a nested command", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["steps"]}, "convert": {"name": "wrap_in_list"}}]}, "where": "/storage/migrations/0"},
+    {"name": "a scale", "valid": true, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["a"]}, "to": {"location": "main", "path": ["panel", "size"]}, "convert": {"name": "scale", "factor": 1000}}]}},
+    {"name": "a scale without a factor", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["a"]}, "to": {"location": "main", "path": ["b"]}, "convert": {"name": "scale"}}]}, "where": "/storage/migrations/0/convert"},
+    {"name": "a scale in place", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["a"]}, "convert": {"name": "scale", "factor": 2}}]}, "where": "/storage/migrations/0/convert/name"},
+    {"name": "a factor on another converter", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["a"]}, "convert": {"name": "bool_to_int", "factor": 2}}]}, "where": "/storage/migrations/0/convert/factor"},
+    {"name": "an unknown converter", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["a"]}, "convert": {"name": "exec"}}]}, "where": "/storage/migrations/0/convert/name"},
+    {"name": "an unknown op", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "run", "at": {"location": "main", "path": ["a"]}}]}, "where": "/storage/migrations/0/op"},
+    {"name": "a rename without to", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["a"]}}]}, "where": "/storage/migrations/0"},
+    {"name": "at in a rename", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename", "from": {"location": "main", "path": ["a"]}, "to": {"location": "main", "path": ["b"]}, "at": {"location": "main", "path": ["c"]}}]}, "where": "/storage/migrations/0/at"},
+    {"name": "a retype without convert", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "retype", "at": {"location": "main", "path": ["a"]}}]}, "where": "/storage/migrations/0"},
+    {"name": "a monitor placeholder in a migration", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "remove", "at": {"location": "main", "path": ["{monitor}"]}}]}, "where": "/storage/migrations/0/at/path/0"},
+    {"name": "an unknown location in a migration", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "remove", "at": {"location": "home", "path": ["a"]}}]}, "where": "/storage/migrations/0/at/location"},
+    {"name": "a Lua reserved word in a migration", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "remove", "at": {"location": "extras", "path": ["end"]}}]}, "where": "/storage/migrations/0/at/path"},
+    {"name": "two migrations with one id", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "remove", "at": {"location": "main", "path": ["a"]}}, {"id": "x", "in": "1.3.0", "op": "remove", "at": {"location": "main", "path": ["b"]}}]}, "where": "/storage/migrations/1"},
+    {"name": "a migration version with two parts", "valid": false, "set": {"/storage/migrations/0/in": "1.2"}, "where": "/storage/migrations/0/in"},
+    {"name": "renamed values", "valid": true, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename_value", "at": {"location": "main", "path": ["panel", "side"]}, "values": {"up": "top"}}]}},
+    {"name": "a chain of renamed values", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename_value", "at": {"location": "main", "path": ["panel", "side"]}, "values": {"up": "top", "top": "bottom"}}]}, "where": "/storage/migrations/0/values"},
+    {"name": "a new value outside the enum", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename_value", "at": {"location": "main", "path": ["panel", "side"]}, "values": {"up": "left"}}]}, "where": "/storage/migrations/0/values"},
+    {"name": "renamed values of an option without an enum", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename_value", "at": {"location": "main", "path": ["panel", "size"]}, "values": {"a": "b"}}]}, "where": "/storage/migrations/0/values"},
+    {"name": "a renamed value that is a number", "valid": false, "set": {"/storage/migrations": [{"id": "x", "in": "1.2.0", "op": "rename_value", "at": {"location": "main", "path": ["panel", "side"]}, "values": {"a": 1}}]}, "where": "/storage/migrations/0/values/a"},
+    {"name": "80 characters in a title", "valid": true, "set": {"/options/panel.on/title": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}},
+    {"name": "81 characters in a title", "valid": false, "set": {"/options/panel.on/title": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}, "where": "/options/panel.on/title"},
+    {"name": "1000 characters in a description", "valid": true, "set": {"/options/panel.on/description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    {"name": "1001 characters in a description", "valid": false, "set": {"/options/panel.on/description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "where": "/options/panel.on/description"},
+    {"name": "a line break in a title", "valid": false, "set": {"/options/panel.on/title": "a\nb"}, "where": "/options/panel.on/title"},
+    {"name": "a line break in a description", "valid": true, "set": {"/options/panel.on/description": "a\nb"}},
+    {"name": "a tab in a description", "valid": false, "set": {"/options/panel.on/description": "a\tb"}, "where": "/options/panel.on/description"},
+    {"name": "a link in a description", "valid": false, "set": {"/options/panel.on/description": "See https://example.org"}, "where": "/options/panel.on/description"},
+    {"name": "a link without a scheme", "valid": false, "set": {"/options/panel.on/description": "See www.example.org"}, "where": "/options/panel.on/description"},
+    {"name": "a word that ends in www", "valid": true, "set": {"/options/panel.on/description": "xwww.y"}},
+    {"name": ":// with no scheme", "valid": true, "set": {"/options/panel.on/description": "a ://b"}},
+    {"name": "a tag in a title", "valid": false, "set": {"/options/panel.on/title": "<img src=x>"}, "where": "/options/panel.on/title"},
+    {"name": "a closing tag in a description", "valid": false, "set": {"/options/panel.on/description": "a</b>"}, "where": "/options/panel.on/description"},
+    {"name": "a less-than sign", "valid": true, "set": {"/options/panel.on/description": "a < b, a <3"}},
+    {"name": "a bidirectional control", "valid": false, "set": {"/options/panel.on/title": "a‮b"}, "where": "/options/panel.on/title"},
+    {"name": "an isolate control", "valid": false, "set": {"/options/panel.on/title": "a⁦b"}, "where": "/options/panel.on/title"},
+    {"name": "a link in a $comment", "valid": false, "set": {"/options/panel.on/$comment": "http://x"}, "where": "/options/panel.on/$comment"},
+    {"name": "a tag in an enum label", "valid": false, "set": {"/options/panel.side/x-enumLabels": ["Top", "<b>Bottom"]}, "where": "/options/panel.side/x-enumLabels/1"},
+    {"name": "a tag in a nested title", "valid": false, "set": {"/$defs/gradient/properties/angle/title": "<b>"}, "where": "/$defs/gradient/properties/angle/title"},
+    {"name": "a link in a migration note", "valid": false, "set": {"/storage/migrations/0/note": "ftp://x"}, "where": "/storage/migrations/0/note"},
+    {"name": "a tag in the target title", "valid": false, "set": {"/title": "<b>x"}, "where": "/title"},
+    {"name": "a tag in a page title", "valid": false, "set": {"/groups/0/title": "<b>x"}, "where": "/groups/0/title"},
+    {"name": "a link in a keyword", "valid": false, "set": {"/options/panel.on/x-keywords": ["www.x"]}, "where": "/options/panel.on/x-keywords/0"},
+    {"name": "a tag in a deprecation message", "valid": false, "set": {"/options/panel.side/deprecated": true, "/options/panel.side/x-deprecation": {"message": "<b>"}}, "where": "/options/panel.side/x-deprecation/message"},
+    {"name": "markup and commands in a default", "valid": true, "set": {"/options/panel.command/default": ["sh", "-c", "<b>$(true)</b> https://example.org"]}}
+  ]
+}
