@@ -234,8 +234,9 @@ void TestSchemaTranslation::values()
     const NodeTexts mode = nodeTexts(option("mode").value, "mode", all);
     QCOMPARE(mode.title, "mode:title");
     QCOMPARE(mode.description, "");
-    QCOMPARE(joined(mode.enumLabels), "mode:enum.0|mode:enum.-1");
-    QVERIFY(mode.enumDescriptions.empty());
+    const EnumTexts values = enumTexts(option("mode").value, "mode", all);
+    QCOMPARE(joined(values.labels), "mode:enum.0|mode:enum.-1");
+    QVERIFY(values.descriptions.empty());
 }
 
 // §10, "Keys under $ref": only the texts written next to a `$ref` have keys of their own.
@@ -293,12 +294,12 @@ void TestSchemaTranslation::nestedNodes()
     const std::string style = fieldPlace(edge, edgeAt, "style");
     QCOMPARE(style, "$defs/edge/properties/style");
     QCOMPARE(fieldPlace(option("border").value, "border", "style"), style);
-    const NodeTexts texts = nodeTexts(*resolved(edge).findField("style")->schema, style, all);
-    QCOMPARE(texts.title, "$defs/edge/properties/style:title");
-    QCOMPARE(joined(texts.enumLabels),
+    const ValueSchema &styleNode = *resolved(edge).findField("style")->schema;
+    QCOMPARE(nodeTexts(styleNode, style, all).title, "$defs/edge/properties/style:title");
+    const EnumTexts texts = enumTexts(styleNode, style, all);
+    QCOMPARE(joined(texts.labels),
              "$defs/edge/properties/style:enum.solid|$defs/edge/properties/style:enum.a:b");
-    QCOMPARE(joined(texts.enumDescriptions),
-             "$defs/edge/properties/style:enumDescription.solid|Two.");
+    QCOMPARE(joined(texts.descriptions), "$defs/edge/properties/style:enumDescription.solid|Two.");
 
     const ValueSchema &rules = option("rules").value;
     const std::string entry = entriesPlace(rules, "rules");
@@ -324,7 +325,7 @@ void TestSchemaTranslation::english()
          {Translation{}, translationOf(""), translationOf(R"("mode:title":"","mode:enum.0":"")")}) {
         const NodeTexts mode = nodeTexts(option("mode").value, "mode", translation);
         QCOMPARE(mode.title, "Mode");
-        QCOMPARE(joined(mode.enumLabels), "Off|Auto");
+        QCOMPARE(joined(enumTexts(option("mode").value, "mode", translation).labels), "Off|Auto");
         const NodeTexts border = nodeTexts(option("border").value, "border", translation);
         QCOMPARE(border.title, "Border");
         QCOMPARE(border.description, "An edge.");

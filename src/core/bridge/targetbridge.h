@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/bridge/issuebridge.h"
+#include "core/optionvalues.h"
 #include "core/schemacatalog.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
@@ -8,6 +9,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <functional>
 #include <memory>
 #include <QList>
 #include <QObject>
@@ -25,9 +28,9 @@ class OptionPageBridge;
 
 // `Target` of the bridge (docs/contracts/ui-bridge.md §5): one program that HyprConfig configures.
 //
-// For now a target is made from a schema that is already loaded, so it is always Ready, and only
-// the global scope is there. Version detection, monitors, saving, backups, conflicts, migrations
-// and search are not here yet.
+// For now a target is made from a schema and values that are already loaded, so it is always Ready
+// and never busy, and no edit is refused for that. Version detection, the list of monitors, saving,
+// backups, conflicts, migrations and search are not here yet.
 class TargetBridge : public QObject
 {
     Q_OBJECT
@@ -56,12 +59,16 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool hasMonitorScope READ hasMonitorScope NOTIFY pagesChanged)
     Q_PROPERTY(QString scopeMonitor READ scopeMonitor NOTIFY scopeMonitorChanged)
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
+                   modifiedOptionsChanged)
 
   public:
     // `version` is the installed version of the program, which `schema` describes. Every text is in
-    // the language of `translation`, or in English where it has none.
+    // the language of `translation`, or in English where it has none. `saved` is what the user's
+    // files set.
     TargetBridge(core::schema::SchemaFile schema, core::schema::Version version,
-                 core::schema::Translation translation = {}, QObject *parent = nullptr);
+                 core::schema::Translation translation = {},
+                 std::vector<core::schema::SavedValue> saved = {}, QObject *parent = nullptr);
     ~TargetBridge() override;
     TargetBridge(const TargetBridge &) = delete;
     TargetBridge &operator=(const TargetBridge &) = delete;
@@ -76,16 +83,21 @@ class TargetBridge : public QObject
     [[nodiscard]] static bool busy() { return false; }
     [[nodiscard]] QList<OptionPageBridge *> pages() const;
     [[nodiscard]] bool hasMonitorScope() const;
-    [[nodiscard]] static QString scopeMonitor() { return {}; }
-    [[nodiscard]] static bool hasUnsavedChanges() { return false; }
+    [[nodiscard]] QString scopeMonitor() const { return m_scopeMonitor; }
+    [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
+    [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue setScopeMonitor(const QString &name);
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue discardChanges();
 
     // For the objects below the target. An index is one of Catalog::options.
     [[nodiscard]] core::schema::Version version() const { return m_version; }
     [[nodiscard]] OptionBridge *optionAt(std::size_t index) const { return m_options[index].get(); }
-    [[nodiscard]] bool conditionHolds(const core::schema::Condition &condition) const;
+    [[nodiscard]] core::schema::OptionValues &values() { return m_values; }
+    // Tells QML what follows from a new value of the option.
+    void valueChanged(std::size_t index);
 
   signals:
     void titleChanged();
@@ -96,16 +108,29 @@ class TargetBridge : public QObject
     void pagesChanged();
     void scopeMonitorChanged();
     void hasUnsavedChangesChanged();
+    void modifiedOptionsChanged();
 
   private:
     [[nodiscard]] const core::schema::Catalog &catalog() const { return m_schema.catalog; }
+    // Updates these options, and then tells QML what changed, theirs and the target's.
+    void refresh(const std::vector<OptionBridge *> &options);
+    // Runs `emitSignals`, for those of one change. A handler that makes another change has it at
+    // once, but its signals wait: so each change is told in full, in order, and none for nothing.
+    void tell(std::function<void()> emitSignals);
+    [[nodiscard]] std::vector<OptionBridge *> allOptions() const;
 
     // First, so the objects that read from them are gone before they are.
     core::schema::SchemaFile m_schema;
     core::schema::Translation m_translation;
     core::schema::Version m_version;
     QString m_title;
+    core::schema::OptionValues m_values;
+    QString m_scopeMonitor;
     std::vector<std::unique_ptr<OptionBridge>> m_options; // as in Catalog::options
+    // For each option, the ones whose `x-when` refers to it.
+    std::vector<std::vector<OptionBridge *>> m_dependents;
+    QList<OptionBridge *> m_modifiedOptions;
+    std::deque<std::function<void()>> m_untold; // the first one is being told
     std::vector<std::unique_ptr<OptionPageBridge>> m_pages;
 };
 

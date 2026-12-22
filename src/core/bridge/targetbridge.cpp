@@ -3,9 +3,9 @@
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/qmlvalue.h"
-#include "core/json.h"
+#include "core/issue.h"
 #include "core/optionrules.h"
-#include "core/valueschema.h"
+#include "core/scalarcheck.h"
 
 #include <algorithm>
 #include <utility>
@@ -15,14 +15,24 @@ namespace hyprconfig::bridge {
 namespace schema = core::schema;
 
 TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
-                           schema::Translation translation, QObject *parent)
+                           schema::Translation translation, std::vector<schema::SavedValue> saved,
+                           QObject *parent)
     : QObject(parent), m_schema(std::move(schema)), m_translation(std::move(translation)),
       m_version(version),
-      m_title(toQString(m_translation.text(schema::kTargetPlace, "title", catalog().title)))
+      m_title(toQString(m_translation.text(schema::kTargetPlace, "title", catalog().title))),
+      m_values(catalog(), version, std::move(saved)), m_dependents(catalog().options.size())
 {
     m_options.reserve(catalog().options.size());
     for (const schema::Option &option : catalog().options) {
-        m_options.push_back(std::make_unique<OptionBridge>(option, m_translation, this));
+        const std::size_t index = m_options.size();
+        m_options.push_back(std::make_unique<OptionBridge>(index, option, m_translation, this));
+        OptionBridge *bridge = m_options.back().get();
+        bridge->update();
+        if (option.when) {
+            for (const std::size_t other : schema::optionsIn(*option.when)) {
+                m_dependents[other].push_back(bridge);
+            }
+        }
     }
     for (const schema::Page &page : catalog().pages) {
         m_pages.push_back(std::make_unique<OptionPageBridge>(page, m_translation, this));
@@ -58,14 +68,97 @@ OptionBridge *TargetBridge::option(const QString &id) const
                              : nullptr;
 }
 
-bool TargetBridge::conditionHolds(const schema::Condition &condition) const
+EditResultValue TargetBridge::setScopeMonitor(const QString &name)
 {
-    // Nothing is set yet, so every option has its default. A condition never refers to an option
-    // whose default the target works out (schema contract §8).
-    const auto effectiveValue = [this](std::size_t option) -> const core::json::Value & {
-        return *schema::annotations(catalog().options[option].value).defaultValue;
+    const auto refused = [](core::IssueCode code) {
+        const core::Issue issue{.code = code, .path = {}, .optionId = {}};
+        return EditResultValue{.issues = {IssueValue::from(issue, nullptr)}};
     };
-    return schema::conditionHolds(catalog(), condition, effectiveValue);
+    if (!name.isEmpty() && !hasMonitorScope()) {
+        return refused(core::IssueCode::NoMonitorScope);
+    }
+    if (!name.isEmpty() && !schema::isMonitorName(toText(name))) {
+        return refused(core::IssueCode::UnsupportedMonitor);
+    }
+    if (name != m_scopeMonitor) {
+        m_scopeMonitor = name;
+        refresh(allOptions());
+        tell([this] { emit scopeMonitorChanged(); });
+    }
+    return {};
+}
+
+EditResultValue TargetBridge::discardChanges()
+{
+    m_values.discard();
+    refresh(allOptions());
+    return {};
+}
+
+void TargetBridge::valueChanged(std::size_t index)
+{
+    std::vector<OptionBridge *> options{optionAt(index)};
+    options.insert(options.end(), m_dependents[index].begin(), m_dependents[index].end());
+    refresh(options);
+}
+
+void TargetBridge::refresh(const std::vector<OptionBridge *> &options)
+{
+    struct Change
+    {
+        OptionBridge *option;
+        OptionBridge::State before;
+        OptionBridge::State now;
+    };
+    std::vector<Change> changes;
+    changes.reserve(options.size());
+    for (OptionBridge *option : options) {
+        OptionBridge::State before = option->update();
+        changes.push_back({
+            .option = option,
+            .before = std::move(before),
+            .now = option->state(),
+        });
+    }
+    const QList<OptionBridge *> modifiedBefore = std::exchange(m_modifiedOptions, {});
+    for (const std::size_t option : m_values.modifiedOptions()) {
+        m_modifiedOptions.append(optionAt(option));
+    }
+
+    tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions] {
+        // First, so that Core has told its own before a handler of an option makes another change.
+        if (modified.isEmpty() != modifiedBefore.isEmpty()) {
+            emit hasUnsavedChangesChanged();
+        }
+        if (modified != modifiedBefore) {
+            emit modifiedOptionsChanged();
+        }
+        for (const Change &change : changes) {
+            change.option->tellChanges(change.before, change.now);
+        }
+    });
+}
+
+void TargetBridge::tell(std::function<void()> emitSignals)
+{
+    m_untold.push_back(std::move(emitSignals));
+    if (m_untold.size() > 1) {
+        return;
+    }
+    while (!m_untold.empty()) {
+        m_untold.front()();
+        m_untold.pop_front();
+    }
+}
+
+std::vector<OptionBridge *> TargetBridge::allOptions() const
+{
+    std::vector<OptionBridge *> options;
+    options.reserve(m_options.size());
+    for (const auto &option : m_options) {
+        options.push_back(option.get());
+    }
+    return options;
 }
 
 } // namespace hyprconfig::bridge

@@ -1,13 +1,20 @@
 #pragma once
 
+#include "core/issue.h"
+
 #include <cstdint>
+#include <QCoreApplication>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 #include <QVariantList>
 
-// `Issue` and `issue` of the bridge (docs/contracts/ui-bridge.md §9.1 and §9.4).
+// `Issue`, `issue` and `editResult` of the bridge (docs/contracts/ui-bridge.md §9.1, §9.2 and
+// §9.4).
 namespace hyprconfig::bridge {
+
+class ValueSchemaBridge;
 
 namespace IssueCodes {
 Q_NAMESPACE
@@ -75,6 +82,7 @@ Q_ENUM_NS(Code)
 class IssueValue
 {
     Q_GADGET
+    Q_DECLARE_TR_FUNCTIONS(Issue)
     QML_VALUE_TYPE(issue)
     Q_PROPERTY(hyprconfig::bridge::IssueCodes::Code code MEMBER code)
     Q_PROPERTY(QString message MEMBER message)
@@ -87,7 +95,27 @@ class IssueValue
     QVariantList path;
     QString optionId;
 
+    // `issue` for QML, with its message in the language of the app's translator. `node` is the
+    // schema of the part at the issue's path, for its bounds; null when there is none.
+    [[nodiscard]] static IssueValue from(const core::Issue &issue, const ValueSchemaBridge *node);
+
     friend bool operator==(const IssueValue &, const IssueValue &) = default;
+
+  private:
+    [[nodiscard]] static QString messageOf(core::IssueCode code, const ValueSchemaBridge *node);
+};
+
+class EditResultValue
+{
+    Q_GADGET
+    QML_VALUE_TYPE(editResult)
+    Q_PROPERTY(bool ok READ ok)
+    Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> issues MEMBER issues)
+
+  public:
+    QList<IssueValue> issues; // why the call was refused
+
+    [[nodiscard]] bool ok() const { return issues.isEmpty(); }
 };
 
 } // namespace hyprconfig::bridge

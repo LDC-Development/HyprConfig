@@ -63,10 +63,15 @@ inline constexpr std::string_view kTargetPlace = "target";
 // The texts of a value node. The views are into the node and the translation.
 struct NodeTexts
 {
-    std::string_view title;                         // empty when absent
-    std::string_view description;                   // empty when absent
-    std::vector<std::string_view> enumLabels;       // as in ScalarSchema
-    std::vector<std::string_view> enumDescriptions; // as in ScalarSchema
+    std::string_view title;       // empty when absent
+    std::string_view description; // empty when absent
+};
+
+// The texts of the values of its `enum`, as in ScalarSchema.
+struct EnumTexts
+{
+    std::vector<std::string_view> labels;
+    std::vector<std::string_view> descriptions;
 };
 
 // The texts of `node`, which is at `place`: an option's id, or what one of the functions below
@@ -75,6 +80,8 @@ struct NodeTexts
 // A `$ref` has a key only for a text written next to it. Everything else it shows is in the
 // definition, whose place is the same for every `$ref` to it: "$defs/<name>".
 [[nodiscard]] NodeTexts nodeTexts(const ValueSchema &node, std::string_view place,
+                                  const Translation &translation);
+[[nodiscard]] EnumTexts enumTexts(const ValueSchema &node, std::string_view place,
                                   const Translation &translation);
 
 // The places of the nodes right below `node`, which is at `place`: a list's items, the values of a

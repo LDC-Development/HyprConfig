@@ -181,29 +181,24 @@ ValueSchemaBridge::Kind ValueSchemaBridge::kind() const
     return String;
 }
 
-schema::NodeTexts ValueSchemaBridge::texts() const
-{
-    return schema::nodeTexts(m_node, m_place.at, m_translation);
-}
-
 QString ValueSchemaBridge::title() const
 {
-    return toQString(texts().title);
+    return toQString(schema::nodeTexts(m_node, m_place.at, m_translation).title);
 }
 
 QString ValueSchemaBridge::description() const
 {
-    return toQString(texts().description);
+    return toQString(schema::nodeTexts(m_node, m_place.at, m_translation).description);
 }
 
 QStringList ValueSchemaBridge::enumLabels() const
 {
-    return toQStringList(texts().enumLabels);
+    return toQStringList(schema::enumTexts(m_node, m_place.at, m_translation).labels);
 }
 
 QStringList ValueSchemaBridge::enumDescriptions() const
 {
-    return toQStringList(texts().enumDescriptions);
+    return toQStringList(schema::enumTexts(m_node, m_place.at, m_translation).descriptions);
 }
 
 QVariant ValueSchemaBridge::defaultValue() const

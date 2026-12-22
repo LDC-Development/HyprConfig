@@ -1,0 +1,144 @@
+#include "core/bridge/issuebridge.h"
+
+#include "core/bridge/qmlvalue.h"
+#include "core/bridge/valueschemabridge.h"
+
+#include <QLocale>
+#include <QVariant>
+
+namespace hyprconfig::bridge {
+
+namespace {
+
+using core::IssueCode;
+
+QString numberText(double number)
+{
+    // 'g' would write 60000 as 6e+04 in most languages.
+    return QLocale().toString(number, 'f', QLocale::FloatingPointShortest);
+}
+
+QString numberText(const QVariant &bound)
+{
+    return bound.isValid() ? numberText(bound.toDouble()) : QString();
+}
+
+// What the schema says about the part an issue is about, as the message shows it: a bound, or the
+// name of a field. Empty when it says nothing.
+QString detailOf(IssueCode code, const ValueSchemaBridge &node)
+{
+    switch (code) {
+    case IssueCode::BelowMinimum:
+        return numberText(node.minimum());
+    case IssueCode::AboveMaximum:
+        return numberText(node.maximum());
+    case IssueCode::TooShort:
+        // A text of at least one character is one that is not empty.
+        return node.minLength() > 1 ? numberText(node.minLength()) : QString();
+    case IssueCode::TooLong:
+        return numberText(node.maxLength());
+    case IssueCode::TooFewItems:
+        return numberText(node.minItems());
+    case IssueCode::TooManyItems:
+        return numberText(node.maxItems());
+    case IssueCode::TooFewEntries:
+        return numberText(node.minEntries());
+    case IssueCode::TooManyEntries:
+        return numberText(node.maxEntries());
+    case IssueCode::MissingField:
+        return node.title().isEmpty() ? node.name() : node.title();
+    default:
+        return {};
+    }
+}
+
+} // namespace
+
+IssueValue IssueValue::from(const core::Issue &issue, const ValueSchemaBridge *node)
+{
+    return {
+        .code = static_cast<IssueCodes::Code>(issue.code),
+        .message = messageOf(issue.code, node),
+        .path = toQml(issue.path),
+        .optionId = toQString(issue.optionId),
+    };
+}
+
+// A message never holds a part of the value, which may be sensitive (§9.1): only what the schema
+// says. It avoids counted nouns, so it needs no plural forms.
+QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
+{
+    const QString detail = node != nullptr ? detailOf(code, *node) : QString();
+    const auto text = [&detail](const QString &without, const QString &with) {
+        return detail.isEmpty() ? without : with.arg(detail);
+    };
+    switch (code) {
+    case IssueCode::WrongType:
+        return tr("This value has the wrong type.");
+    case IssueCode::BelowMinimum:
+        // Without a bound in the schema, it is that of every whole number.
+        return text(tr("This number is too small."), node != nullptr && node->minimumExclusive()
+                                                         ? tr("This number must be more than %1.")
+                                                         : tr("This number must be at least %1."));
+    case IssueCode::AboveMaximum:
+        return text(tr("This number is too large."), node != nullptr && node->maximumExclusive()
+                                                         ? tr("This number must be less than %1.")
+                                                         : tr("This number must be at most %1."));
+    case IssueCode::TooShort:
+        return text(tr("This text can't be empty."),
+                    tr("This text is too short. The minimum length is %1."));
+    case IssueCode::TooLong:
+        return text(tr("This text is too long."),
+                    tr("This text is too long. The maximum length is %1."));
+    case IssueCode::NotAllowed:
+        return tr("This value is not one of the choices.");
+    case IssueCode::BadFormat:
+        return tr("This text does not have the expected form.");
+    case IssueCode::BadCharacter:
+        return tr("This text has a character that is not allowed.");
+    case IssueCode::NotFinite:
+        return tr("This is not a finite number.");
+    case IssueCode::TooFewItems:
+        return text(tr("There are too few items."),
+                    tr("There are too few items. The minimum is %1."));
+    case IssueCode::TooManyItems:
+        return text(tr("There are too many items."),
+                    tr("There are too many items. The maximum is %1."));
+    case IssueCode::DuplicateItem:
+        return tr("This item is already in the list.");
+    case IssueCode::MissingField:
+        return text(tr("A required field is missing."), tr("The field \"%1\" is required."));
+    case IssueCode::BadKey:
+        return tr("This name is not allowed here.");
+    case IssueCode::DuplicateKey:
+        return tr("There is already an entry with this name.");
+    case IssueCode::TooFewEntries:
+        return text(tr("There are too few entries."),
+                    tr("There are too few entries. The minimum is %1."));
+    case IssueCode::TooManyEntries:
+        return text(tr("There are too many entries."),
+                    tr("There are too many entries. The maximum is %1."));
+    case IssueCode::ReadOnly:
+        return tr("This value can't be changed.");
+    case IssueCode::Command:
+        return tr("This is a command. It can only be changed in the program's own file.");
+    case IssueCode::CommandInside:
+        return tr("This holds a command, which can only be changed in the program's own file.");
+    case IssueCode::NotInScope:
+        return tr("This option can't be set here.");
+    case IssueCode::NotAvailable:
+        return tr("The installed version does not have this option.");
+    case IssueCode::NotOrdered:
+        return tr("The order of this list can't be changed.");
+    case IssueCode::BadPath:
+        return tr("This value has no such part.");
+    case IssueCode::NoMonitorScope:
+        return tr("These settings can't be set for one monitor.");
+    case IssueCode::UnsupportedMonitor:
+        return tr("The name of this monitor is not supported.");
+    default: // nothing reports the other codes yet
+        return tr("Something went wrong.");
+    }
+}
+
+} // namespace hyprconfig::bridge

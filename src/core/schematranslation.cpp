@@ -69,10 +69,10 @@ std::string shapePlace(const ValueSchema &node, std::string_view place)
 }
 
 // The texts of an enum's values, which are at `place` as "<field>.<value>".
-std::vector<std::string_view> enumTexts(const std::vector<json::Value> &values,
-                                        const std::vector<std::string> &english,
-                                        std::string_view place, std::string_view field,
-                                        const Translation &translation)
+std::vector<std::string_view> valueTexts(const std::vector<json::Value> &values,
+                                         const std::vector<std::string> &english,
+                                         std::string_view place, std::string_view field,
+                                         const Translation &translation)
 {
     std::vector<std::string_view> texts;
     texts.reserve(english.size());
@@ -168,20 +168,26 @@ std::vector<std::string_view> searchWords(const Option &option, const Translatio
 NodeTexts nodeTexts(const ValueSchema &node, std::string_view place, const Translation &translation)
 {
     const Annotations own = annotations(node);
-    const ValueSchema &shape = resolved(node);
     const std::string shapeAt = shapePlace(node, place);
     // Whether a text of a `$ref` is written next to it. Any other node has only its own.
     const auto placeFor = [&](const std::string &nextToRef) -> std::string_view {
         const bool isRef = node.kind == ValueSchema::Kind::Ref;
         return isRef && nextToRef.empty() ? std::string_view(shapeAt) : place;
     };
-    const ScalarSchema &scalar = shape.scalar;
     return {
         .title = translation.text(placeFor(node.title), "title", own.title),
         .description = translation.text(placeFor(node.description), "description", own.description),
-        .enumLabels = enumTexts(scalar.enumValues, scalar.enumLabels, shapeAt, "enum", translation),
-        .enumDescriptions = enumTexts(scalar.enumValues, scalar.enumDescriptions, shapeAt,
-                                      "enumDescription", translation),
+    };
+}
+
+EnumTexts enumTexts(const ValueSchema &node, std::string_view place, const Translation &translation)
+{
+    const ScalarSchema &scalar = resolved(node).scalar;
+    const std::string at = shapePlace(node, place);
+    return {
+        .labels = valueTexts(scalar.enumValues, scalar.enumLabels, at, "enum", translation),
+        .descriptions = valueTexts(scalar.enumValues, scalar.enumDescriptions, at,
+                                   "enumDescription", translation),
     };
 }
 

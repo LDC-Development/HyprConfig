@@ -5,17 +5,45 @@
 #include "core/bridge/targetbridge.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
+#include "core/valuecheck.h"
 
-#include <cstddef>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace hyprconfig::bridge {
 
 namespace schema = core::schema;
 
-OptionBridge::OptionBridge(const schema::Option &option, const schema::Translation &translation,
-                           TargetBridge *target)
-    : QObject(target), m_option(option),
+namespace {
+
+bool same(const schema::SharedValue &a, const schema::SharedValue &b)
+{
+    return a == b || (a != nullptr && b != nullptr && *a == *b);
+}
+
+OptionBridge::LockReason toLockReason(std::optional<core::IssueCode> lock)
+{
+    if (!lock) {
+        return OptionBridge::NotLocked;
+    }
+    switch (*lock) {
+    case core::IssueCode::NotAvailable:
+        return OptionBridge::NotAvailable;
+    case core::IssueCode::Command:
+        return OptionBridge::Command;
+    case core::IssueCode::ReadOnly:
+        return OptionBridge::ReadOnly;
+    default: // the target never takes the name of an unsupported monitor as its scope
+        return OptionBridge::NotInScope;
+    }
+}
+
+} // namespace
+
+OptionBridge::OptionBridge(std::size_t index, const schema::Option &option,
+                           const schema::Translation &translation, TargetBridge *target)
+    : QObject(target), m_index(index), m_option(option),
       m_schema(option.value, {.at = option.id, .name = {}}, translation, this),
       m_keywords(toQStringList(schema::searchWords(option, translation))), m_target(target)
 {
@@ -23,6 +51,57 @@ OptionBridge::OptionBridge(const schema::Option &option, const schema::Translati
         m_deprecationMessage =
             toQString(translation.text(option.id, "deprecation", option.deprecation->message));
     }
+}
+
+OptionBridge::State OptionBridge::update()
+{
+    const schema::OptionValues &values = m_target->values();
+    const std::string scope = toText(m_target->scopeMonitor());
+    State state{
+        .value = values.value(m_index, scope),
+        .saved = values.saved(m_index, scope),
+        .effective = values.effective(m_index, scope),
+        .overriddenOn = toQStringList(values.monitorsWithValue(m_index)),
+        .modifiedScopes = toQStringList(values.modifiedScopes(m_index)),
+        .problems = {},
+        .lockReason = toLockReason(values.lockOf(m_index, scope)),
+        .inScope = scope.empty() ? m_option.global : m_option.monitor,
+        .isModified = values.isModified(m_index, scope),
+        .resettable = values.canReset(m_index, scope),
+        .hidden = !schema::existsIn(m_option, m_target->version()) ||
+                  (deprecated() && !values.isSaved(m_index)),
+        .disabled = !values.hasEffect(m_index, scope),
+    };
+    if (state.value != nullptr) {
+        state.problems = schema::validateValue(m_option.value, *state.value);
+    }
+    return std::exchange(m_state, std::move(state));
+}
+
+void OptionBridge::tellChanges(const State &before, const State &now)
+{
+    const auto tell = [this](bool changed, void (OptionBridge::*signal)()) {
+        if (changed) {
+            emit(this->*signal)();
+        }
+    };
+    const auto set = [](const State &state) { return state.value != nullptr; };
+    const auto ineffective = [&set](const State &state) { return set(state) && state.disabled; };
+    tell(before.inScope != now.inScope, &OptionBridge::inScopeChanged);
+    tell(set(before) != set(now), &OptionBridge::isSetChanged);
+    tell(!same(before.value, now.value), &OptionBridge::valueChanged);
+    tell(!same(before.effective.value, now.effective.value), &OptionBridge::effectiveValueChanged);
+    tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
+    tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
+    tell(!same(before.saved, now.saved), &OptionBridge::savedValueChanged);
+    tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
+    tell(before.modifiedScopes != now.modifiedScopes, &OptionBridge::modifiedScopesChanged);
+    tell(before.lockReason != now.lockReason, &OptionBridge::lockReasonChanged);
+    tell(before.resettable != now.resettable, &OptionBridge::resettableChanged);
+    tell(before.hidden != now.hidden, &OptionBridge::hiddenChanged);
+    tell(before.disabled != now.disabled, &OptionBridge::disabledChanged);
+    tell(ineffective(before) != ineffective(now), &OptionBridge::ineffectiveChanged);
+    tell(before.problems != now.problems, &OptionBridge::problemsChanged);
 }
 
 QString OptionBridge::id() const
@@ -78,46 +157,34 @@ QString OptionBridge::until() const
     return m_option.until ? toQString(*m_option.until) : QString();
 }
 
-QVariant OptionBridge::effectiveValue() const
-{
-    return m_option.defaultFromTarget ? QVariant() : defaultValue();
-}
-
 OptionBridge::Source OptionBridge::effectiveSource() const
 {
-    return m_option.defaultFromTarget ? FromTarget : FromDefault;
+    switch (m_state.effective.source) {
+    case schema::ValueSource::Scope:
+        return FromScope;
+    case schema::ValueSource::Global:
+        return FromGlobal;
+    case schema::ValueSource::Default:
+        return FromDefault;
+    case schema::ValueSource::Target:
+        break;
+    }
+    return FromTarget;
 }
 
-OptionBridge::LockReason OptionBridge::lockReason() const
+QVariant OptionBridge::valueIn(const QString &monitor) const
 {
-    if (TargetBridge::status() != TargetBridge::Ready) {
-        return TargetNotReady;
-    }
-    if (!existsInTarget()) {
-        return NotAvailable;
-    }
-    if (executes()) {
-        return Command;
-    }
-    if (readOnly()) {
-        return ReadOnly;
-    }
-    return inScope() ? NotLocked : NotInScope;
+    return forQml(m_target->values().value(m_index, toText(monitor)));
 }
 
-bool OptionBridge::resettable() const
+QVariant OptionBridge::savedValueIn(const QString &monitor) const
 {
-    return isSet() && editable() && !m_schema.containsExecutes();
+    return forQml(m_target->values().saved(m_index, toText(monitor)));
 }
 
-bool OptionBridge::hidden() const
+bool OptionBridge::isSetIn(const QString &monitor) const
 {
-    return !existsInTarget() || (deprecated() && !isSet());
-}
-
-bool OptionBridge::disabled() const
-{
-    return m_option.when && !m_target->conditionHolds(*m_option.when);
+    return m_target->values().value(m_index, toText(monitor)) != nullptr;
 }
 
 QList<OptionBridge *> OptionBridge::disabledBy() const
@@ -133,10 +200,15 @@ QList<OptionBridge *> OptionBridge::disabledBy() const
 
 ValueSchemaBridge *OptionBridge::schemaAt(const QVariantList &path)
 {
+    const std::optional<schema::ValuePath> part = toPath(path);
+    return part ? nodeAt(*part) : nullptr;
+}
+
+ValueSchemaBridge *OptionBridge::nodeAt(const schema::ValuePath &path)
+{
     ValueSchemaBridge *node = &m_schema;
-    for (const QVariant &part : path) {
-        const std::optional<core::ValuePathStep> step = toStep(part);
-        node = step ? node->below(*step) : nullptr;
+    for (const core::ValuePathStep &step : path) {
+        node = node->below(step);
         if (node == nullptr) {
             return nullptr;
         }
@@ -144,9 +216,134 @@ ValueSchemaBridge *OptionBridge::schemaAt(const QVariantList &path)
     return node;
 }
 
-bool OptionBridge::existsInTarget() const
+QList<IssueValue> OptionBridge::problems()
 {
-    return schema::existsIn(m_option, m_target->version());
+    QList<IssueValue> problems;
+    for (const core::Issue &issue : m_state.problems) {
+        problems.append(forQml(issue));
+    }
+    return problems;
+}
+
+EditResultValue OptionBridge::set(const QVariant &value)
+{
+    return edit(schema::SetPart{.path = {}, .value = toJson(value)});
+}
+
+EditResultValue OptionBridge::setAt(const QVariantList &path, const QVariant &value)
+{
+    std::optional<schema::ValuePath> part = toPath(path);
+    return part ? edit(schema::SetPart{.path = *std::move(part), .value = toJson(value)})
+                : badPath(path);
+}
+
+EditResultValue OptionBridge::insertAt(const QVariantList &listPath, const QVariant &index,
+                                       const QVariant &value)
+{
+    std::optional<schema::ValuePath> list = toPath(listPath);
+    const std::optional<std::size_t> at = toIndex(index);
+    if (!list || !at) {
+        return badPath(listPath);
+    }
+    return edit(schema::InsertItem{
+        .list = *std::move(list),
+        .index = *at,
+        .value = toJson(value),
+    });
+}
+
+EditResultValue OptionBridge::removeAt(const QVariantList &path)
+{
+    std::optional<schema::ValuePath> part = toPath(path);
+    return part ? edit(schema::RemovePart{.path = *std::move(part)}) : badPath(path);
+}
+
+EditResultValue OptionBridge::move(const QVariantList &listPath, const QVariant &from,
+                                   const QVariant &to)
+{
+    std::optional<schema::ValuePath> list = toPath(listPath);
+    const std::optional<std::size_t> first = toIndex(from);
+    const std::optional<std::size_t> last = toIndex(to);
+    if (!list || !first || !last) {
+        return badPath(listPath);
+    }
+    return edit(schema::MoveItem{
+        .list = *std::move(list),
+        .from = *first,
+        .to = *last,
+    });
+}
+
+EditResultValue OptionBridge::addEntry(const QVariantList &mapPath, const QString &key,
+                                       const QVariant &value)
+{
+    std::optional<schema::ValuePath> map = toPath(mapPath);
+    return map ? edit(schema::AddEntry{
+                     .map = *std::move(map),
+                     .key = toText(key),
+                     .value = toJson(value),
+                 })
+               : badPath(mapPath);
+}
+
+EditResultValue OptionBridge::renameKey(const QVariantList &mapPath, const QString &oldKey,
+                                        const QString &newKey)
+{
+    std::optional<schema::ValuePath> map = toPath(mapPath);
+    return map ? edit(schema::RenameKey{
+                     .map = *std::move(map),
+                     .oldKey = toText(oldKey),
+                     .newKey = toText(newKey),
+                 })
+               : badPath(mapPath);
+}
+
+EditResultValue OptionBridge::reset()
+{
+    return finish(m_target->values().reset(m_index, toText(m_target->scopeMonitor())));
+}
+
+EditResultValue OptionBridge::revert()
+{
+    m_target->values().revert(m_index, toText(m_target->scopeMonitor()));
+    return finish({});
+}
+
+QVariant OptionBridge::forQml(const schema::SharedValue &value) const
+{
+    return value != nullptr ? toQml(m_option.value, *value) : QVariant();
+}
+
+IssueValue OptionBridge::forQml(const core::Issue &issue)
+{
+    IssueValue result = IssueValue::from(issue, nodeAt(issue.path));
+    result.optionId = id();
+    return result;
+}
+
+EditResultValue OptionBridge::edit(const schema::ValueEdit &edit)
+{
+    return finish(m_target->values().edit(m_index, toText(m_target->scopeMonitor()), edit));
+}
+
+EditResultValue OptionBridge::finish(const std::vector<core::Issue> &issues)
+{
+    EditResultValue result;
+    for (const core::Issue &issue : issues) {
+        result.issues.append(forQml(issue));
+    }
+    if (result.ok()) {
+        m_target->valueChanged(m_index);
+    }
+    return result;
+}
+
+EditResultValue OptionBridge::badPath(const QVariantList &path)
+{
+    IssueValue issue =
+        forQml(core::Issue{.code = core::IssueCode::BadPath, .path = {}, .optionId = {}});
+    issue.path = path;
+    return {.issues = {std::move(issue)}};
 }
 
 } // namespace hyprconfig::bridge
