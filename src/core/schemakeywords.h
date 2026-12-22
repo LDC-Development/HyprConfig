@@ -2,19 +2,22 @@
 
 #include "core/json.h"
 #include "core/scalarschema.h"
+#include "core/schematext.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
-// Internal to the schema node readers (scalarschema.cpp and valueschema.cpp): the closed list of
-// keywords (docs/contracts/schema-format.md §5.1, §5.5, §5.7, §5.8) and small helpers that read a
-// keyword's value. Not part of the core's interface. Both readers use this one list, so a keyword
-// is known to all node kinds or to none.
+// Internal to the schema readers (scalarschema.cpp, valueschema.cpp, schemacatalog.cpp and
+// schemabindings.cpp): the closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5,
+// §5.7, §5.8) and small helpers that read a keyword's value or check the fields of an object. Not
+// part of the core's interface. The node readers share this one list, so a keyword is known to all
+// node kinds or to none.
 namespace hyprconfig::core::schema::detail {
 
 // Every keyword a value schema node may have, of any kind, so that a keyword on the wrong kind is
@@ -154,14 +157,35 @@ class Members
 [[nodiscard]] SchemaError error(SchemaErrorCode code, std::size_t member = kNoMember,
                                 std::optional<IssueCode> valueIssue = std::nullopt);
 
+// The error of a child node as its parent reports it: the child is member `step` of the parent, or
+// item `step` when the parent is an array.
+[[nodiscard]] SchemaError inChild(SchemaError failure, std::size_t step);
+
+// The index in node.members() of the member called `key`, or kNoMember.
+[[nodiscard]] std::size_t memberIndex(const json::Value &node, std::string_view key);
+
 [[nodiscard]] bool isNumber(const json::Value &value);
+
+// A field of a closed object that is not a value schema node.
+struct FieldRule
+{
+    std::string_view name;
+    std::optional<json::Kind> kind = std::nullopt; // nothing: the reader of the field checks it
+    bool required = false;
+};
+
+// Whether `node` is an object with only the listed fields, each of its kind, and all the required
+// ones.
+[[nodiscard]] std::optional<SchemaError> checkObject(const json::Value &node,
+                                                     std::span<const FieldRule> rules);
 
 // Read a keyword's value into `out` when the node has the keyword; `out` is left as it is when it
 // does not. A value of the wrong JSON type is WrongKeywordType.
 [[nodiscard]] std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword,
                                                      bool &out);
-[[nodiscard]] std::optional<SchemaError> readString(const Members &members, Keyword keyword,
-                                                    std::string &out);
+// A text (§10): a string that breaks the text rules is BadText.
+[[nodiscard]] std::optional<SchemaError> readText(const Members &members, Keyword keyword,
+                                                  TextKind kind, std::string &out);
 // A non-negative whole number (a length or a count). As in JSON Schema, 3.0 counts as 3.
 [[nodiscard]] std::optional<SchemaError> readCount(const Members &members, Keyword keyword,
                                                    std::optional<std::size_t> &out);

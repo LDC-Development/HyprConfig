@@ -99,3 +99,25 @@ jobs:
           echo "clang-tidy checks $count source files"
           test "$count" -gt 0
           run-clang-tidy -p build -quiet -warnings-as-errors='*' "$filter"
+
+  schemas:
+    name: Schemas and developer tools
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git python
+
+      - uses: actions/checkout@v4
+
+      - name: Test the tools
+        run: python3 -I -m unittest discover -s tools/tests -v
+
+      - name: Check the schemas
+        # Schemas and translations come from pull requests, so the script only reads them as data
+        # and prints text from them in escaped form.
+        run: |
+          python3 -I tools/check_schemas.py
+          python3 -I tools/check_schemas.py --target tests/data/schemas/example_shell \
+            --locations tests/data/schemas/locations.json

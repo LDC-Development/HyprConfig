@@ -33,43 +33,6 @@ hyprconfig_set_compile_options(tst_json)
 
 add_test(NAME json COMMAND tst_json)
 
-qt_add_executable(tst_schemasyntax tst_schemasyntax.cpp)
-target_link_libraries(tst_schemasyntax PRIVATE hyprconfig_core Qt6::Test)
-hyprconfig_set_compile_options(tst_schemasyntax)
-
-add_test(NAME schemasyntax COMMAND tst_schemasyntax)
-if(HYPRCONFIG_LUA_EXECUTABLE)
-    set_tests_properties(schemasyntax PROPERTIES
-        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
-    )
-endif()
-
-qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
-target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
-hyprconfig_set_compile_options(tst_scalarcheck)
-
-add_test(NAME scalarcheck COMMAND tst_scalarcheck)
-
-qt_add_executable(tst_scalarschema tst_scalarschema.cpp)
-target_link_libraries(tst_scalarschema PRIVATE hyprconfig_core Qt6::Test)
-# The example schema (tests/data/schemas/README.md).
-target_compile_definitions(tst_scalarschema PRIVATE
-    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-)
-hyprconfig_set_compile_options(tst_scalarschema)
-
-add_test(NAME scalarschema COMMAND tst_scalarschema)
-
-qt_add_executable(tst_valueschema tst_valueschema.cpp)
-target_link_libraries(tst_valueschema PRIVATE hyprconfig_core Qt6::Test)
-# The example schema (tests/data/schemas/README.md).
-target_compile_definitions(tst_valueschema PRIVATE
-    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-)
-hyprconfig_set_compile_options(tst_valueschema)
-
-add_test(NAME valueschema COMMAND tst_valueschema)
-
 qt_add_executable(tst_versionparse tst_versionparse.cpp)
 target_link_libraries(tst_versionparse PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_versionparse)
@@ -101,3 +64,88 @@ add_test(NAME versiondetect COMMAND tst_versiondetect)
 set_tests_properties(versiondetect PROPERTIES
     ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>;HYPRCONFIG_TEST_CAELESTIA_VERSION=$<TARGET_FILE:fake_caelestia_version>"
 )
+
+qt_add_executable(tst_schemasyntax tst_schemasyntax.cpp)
+target_link_libraries(tst_schemasyntax PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schemasyntax)
+
+add_test(NAME schemasyntax COMMAND tst_schemasyntax)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(schemasyntax PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
+
+qt_add_executable(tst_schematext tst_schematext.cpp)
+target_link_libraries(tst_schematext PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schematext)
+
+add_test(NAME schematext COMMAND tst_schematext)
+
+qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
+target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_scalarcheck)
+
+add_test(NAME scalarcheck COMMAND tst_scalarcheck)
+
+qt_add_executable(tst_scalarschema tst_scalarschema.cpp)
+target_link_libraries(tst_scalarschema PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_scalarschema PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_scalarschema)
+
+add_test(NAME scalarschema COMMAND tst_scalarschema)
+
+qt_add_executable(tst_valueschema tst_valueschema.cpp)
+target_link_libraries(tst_valueschema PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_valueschema PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_valueschema)
+
+add_test(NAME valueschema COMMAND tst_valueschema)
+
+qt_add_executable(tst_valuecheck tst_valuecheck.cpp)
+target_link_libraries(tst_valuecheck PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_valuecheck PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_valuecheck)
+
+add_test(NAME valuecheck COMMAND tst_valuecheck)
+
+qt_add_executable(tst_schemacatalog tst_schemacatalog.cpp)
+target_link_libraries(tst_schemacatalog PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemacatalog PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemacatalog)
+
+add_test(NAME schemacatalog COMMAND tst_schemacatalog)
+
+qt_add_executable(tst_schemabindings tst_schemabindings.cpp)
+target_link_libraries(tst_schemabindings PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemabindings PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemabindings)
+
+add_test(NAME schemabindings COMMAND tst_schemabindings)
+
+qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
+target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
+# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
+# schemas the app ships.
+target_compile_definitions(tst_schemaconformance PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    HYPRCONFIG_SCHEMAS_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_schemaconformance)
+
+add_test(NAME schemaconformance COMMAND tst_schemaconformance)

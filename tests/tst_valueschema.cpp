@@ -161,6 +161,7 @@ class TestValueSchema : public QObject
     void exampleSchema();
     void minimalNodes();
     void scalarsPassThrough();
+    void texts();
     void keywordPlacement();
     void conflicts();
     void lists();
@@ -1126,6 +1127,52 @@ void TestValueSchema::referencesInLists()
     // A $ref error deep in a node says where it is.
     QVERIFY(isErrorWith(R"({"type": "object", "properties": {"a": {"$ref": "#/$defs/missing"}}})",
                         defs, SchemaErrorCode::BadReference, 0, {1, 0}));
+}
+
+// §10: every text of a node of any kind passes the text rules, wherever the node is.
+void TestValueSchema::texts()
+{
+    using enum SchemaErrorCode;
+    QVERIFY(isError(R"({"type": "string", "title": "<b>"})", BadText, 1));
+    QVERIFY(isError(R"({"type": "string", "description": "www.x"})", BadText, 1));
+    QVERIFY(isError(R"({"type": "string", "$comment": "www.x"})", BadText, 1));
+    QVERIFY(
+        isError(R"({"type": "string", "enum": ["a"], "x-enumLabels": ["<b>"]})", BadText, 0, {2}));
+    QVERIFY(isError(R"({"type": "string", "enum": ["a", "b"], "x-enumLabels": ["A", "B"],
+                        "x-enumDescriptions": ["", "a\tb"]})",
+                    BadText, 1, {3}));
+    QVERIFY(isError(R"({"type": "array", "items": {"type": "integer", "title": "a\nb"},
+                        "maxItems": 3})",
+                    BadText, 1, {1}));
+    QVERIFY(isError(R"({"type": "array", "items": {"type": "integer"}, "maxItems": 3,
+                        "$comment": "</i>"})",
+                    BadText, 3));
+    QVERIFY(isError(R"({"type": "object", "properties": {"a": {"type": "integer",
+                        "description": "\u202e"}}})",
+                    BadText, 1, {1, 0}));
+    QVERIFY(isError(R"({"type": "object", "additionalProperties": {"type": "integer"},
+                        "maxProperties": 3, "title": "<!"})",
+                    BadText, 3));
+    const Definitions defs = definitionsOf(R"({"n": {"type": "integer"}})");
+    QVERIFY(isErrorWith(R"({"$ref": "#/$defs/n", "title": "www.x"})", defs, BadText, 1));
+    QVERIFY(isDefinitionsError(R"({"n": {"type": "integer", "title": "www.x"}})", BadText, 1, {0}));
+
+    // Labels are as short as titles; their descriptions may be long and hold newlines.
+    const std::string longText(81, 'x');
+    const std::string longLabel =
+        R"({"type": "string", "enum": ["a"], "x-enumLabels": [")" + longText + R"("]})";
+    QVERIFY(isError(longLabel, BadText, 0, {2}));
+    const std::string longDescription =
+        R"({"type": "string", "enum": ["a"], "x-enumLabels": ["A"], "x-enumDescriptions": ["a\n)" +
+        longText + R"("]})";
+    QCOMPARE(errorOf(longDescription), std::nullopt);
+
+    // Values are not texts (§13, rule 2). (moc takes a // inside a macro's raw string for a
+    // comment.)
+    const std::string_view values =
+        R"({"type": "string", "enum": ["<b>https://x"], "x-enumLabels": ["A"],
+            "default": "<b>https://x"})";
+    QCOMPARE(errorOf(values), std::nullopt);
 }
 
 QTEST_GUILESS_MAIN(TestValueSchema)

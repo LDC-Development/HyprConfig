@@ -1,4 +1,7 @@
 qt_add_library(hyprconfig_core STATIC
+    characters.h
+    duplicates.cpp
+    duplicates.h
     issue.cpp
     issue.h
     json.cpp
@@ -9,12 +12,20 @@ qt_add_library(hyprconfig_core STATIC
     scalarcheck.h
     scalarschema.cpp
     scalarschema.h
+    schemabindings.cpp
+    schemabindings.h
+    schemacatalog.cpp
+    schemacatalog.h
     schemachoice.cpp
     schemachoice.h
     schemakeywords.cpp
     schemakeywords.h
     schemasyntax.cpp
     schemasyntax.h
+    schematext.cpp
+    schematext.h
+    valuecheck.cpp
+    valuecheck.h
     valueschema.cpp
     valueschema.h
     versiondetect.cpp

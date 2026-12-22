@@ -32,6 +32,9 @@ defines a fake `example_shell` module with these locations:
 | `extras` | lua | global | `extras` | A Lua file the shell reads. |
 | `extras_monitor` | lua | monitor | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
 
+`locations.json`, next to this file, holds the same table for the tests and for
+`tools/check_schemas.py`.
+
 ### Versions and migrations
 
 The file covers version `1.0.0` and later (`"max": null`). Version 1.0.0 is when the made-up
@@ -87,6 +90,11 @@ fallback to English can be tested.
 
 The pages use the icon names `panel`, `palette` and `system`. The UI's fixed icon set does not
 exist yet; until it does, the UI shows its generic icon for any name (contract §6).
+
+## `conformance`: cases for the loader and the checker
+
+Small valid and invalid cases that the core and `tools/check_schemas.py` both run. See
+[`conformance/README.md`](conformance/README.md).
 
 ## Changing these files
 

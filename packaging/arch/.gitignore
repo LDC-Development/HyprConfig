@@ -1,0 +1,5 @@
+# What makepkg leaves here
+/hyprconfig/
+/pkg/
+/src/
+*.pkg.tar.*
