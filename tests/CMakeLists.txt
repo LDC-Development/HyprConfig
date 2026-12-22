@@ -44,6 +44,12 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_schematext tst_schematext.cpp)
+target_link_libraries(tst_schematext PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schematext)
+
+add_test(NAME schematext COMMAND tst_schematext)
+
 qt_add_executable(tst_scalarcheck tst_scalarcheck.cpp)
 target_link_libraries(tst_scalarcheck PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_scalarcheck)
@@ -69,6 +75,48 @@ target_compile_definitions(tst_valueschema PRIVATE
 hyprconfig_set_compile_options(tst_valueschema)
 
 add_test(NAME valueschema COMMAND tst_valueschema)
+
+qt_add_executable(tst_valuecheck tst_valuecheck.cpp)
+target_link_libraries(tst_valuecheck PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_valuecheck PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_valuecheck)
+
+add_test(NAME valuecheck COMMAND tst_valuecheck)
+
+qt_add_executable(tst_schemacatalog tst_schemacatalog.cpp)
+target_link_libraries(tst_schemacatalog PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemacatalog PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemacatalog)
+
+add_test(NAME schemacatalog COMMAND tst_schemacatalog)
+
+qt_add_executable(tst_schemabindings tst_schemabindings.cpp)
+target_link_libraries(tst_schemabindings PRIVATE hyprconfig_core Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_schemabindings PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_schemabindings)
+
+add_test(NAME schemabindings COMMAND tst_schemabindings)
+
+qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
+target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
+# The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
+# schemas the app ships.
+target_compile_definitions(tst_schemaconformance PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    HYPRCONFIG_SCHEMAS_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_schemaconformance)
+
+add_test(NAME schemaconformance COMMAND tst_schemaconformance)
 
 # ---- QML controls (#18), tested against the fake bridge ---------------------------------------
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 QuickTest)
