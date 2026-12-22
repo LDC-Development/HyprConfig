@@ -378,6 +378,10 @@ class TestBridge : public QObject
     void handlersSeeTheNewState();
     void handlersMayEdit_data();
     void handlersMayEdit();
+    void handlersMayChangeTheScope();
+    void handlersThatNeverAgree_data();
+    void handlersThatNeverAgree();
+    void manyChanges();
     void bindingsFollowEdits();
     void wholeNumbersStayWhole();
     void translated_data();
@@ -1266,6 +1270,120 @@ void TestBridge::handlersMayEdit()
         Qt::SingleShotConnection);
     edit(*inside);
     QCOMPARE(watch.counts(), expected.counts());
+}
+
+// The signals of one change of scope come before those of the next, also when a handler makes it.
+void TestBridge::handlersMayChangeTheScope()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *target = core->targets().constFirst();
+    const OptionBridge *height = target->option(QStringLiteral("panel.height"));
+    QStringList heard;
+    connect(target, &TargetBridge::scopeMonitorChanged, this,
+            [&heard] { heard << QStringLiteral("scope"); });
+    connect(height, &OptionBridge::valueChanged, this,
+            [&heard] { heard << QStringLiteral("height"); });
+    connect(
+        height, &OptionBridge::valueChanged, this,
+        [target] { QVERIFY(target->setScopeMonitor(QStringLiteral("DP-2")).ok()); },
+        Qt::SingleShotConnection);
+    QVERIFY(target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+    QCOMPARE(target->scopeMonitor(), QStringLiteral("DP-2"));
+    const QStringList once{QStringLiteral("height"), QStringLiteral("scope")};
+    QCOMPARE(heard, once + once);
+}
+
+void TestBridge::handlersThatNeverAgree_data()
+{
+    QTest::addColumn<QString>("second");
+    QTest::newRow("set") << "set";
+    QTest::newRow("reset") << "reset";
+    QTest::newRow("revert") << "revert";
+    QTest::newRow("discard") << "discard";
+    QTest::newRow("scope") << "scope";
+}
+
+// Two handlers that undo what the other did would go on forever. After many changes in a row, the
+// next ones are refused, so all that happened is told and the app goes on.
+void TestBridge::handlersThatNeverAgree()
+{
+    QFETCH(const QString, second);
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *target = core->targets().constFirst();
+    OptionBridge *height = target->option(QStringLiteral("panel.height"));
+    const auto other = [&] {
+        if (second == QStringLiteral("set")) {
+            return height->set(50);
+        }
+        if (second == QStringLiteral("reset")) {
+            return height->reset();
+        }
+        if (second == QStringLiteral("revert")) {
+            return height->revert();
+        }
+        if (second == QStringLiteral("discard")) {
+            return target->discardChanges();
+        }
+        return target->setScopeMonitor(target->scopeMonitor().isEmpty() ? QStringLiteral("DP-1")
+                                                                        : QString());
+    };
+    constexpr std::size_t limit = TargetBridge::kMaxChangesInARow;
+    std::size_t calls = 0;
+    std::size_t accepted = 0;
+    const auto handle = [&](const auto &change) {
+        if (++calls > 10 * limit) {
+            return; // so that this test ends without a limit too
+        }
+        const EditResultValue result = change();
+        if (result.ok()) {
+            ++accepted;
+            return;
+        }
+        QCOMPARE(result.issues.size(), 1);
+        QCOMPARE(result.issues.constFirst().code, IssueCodes::Busy);
+        QCOMPARE(result.issues.constFirst().message,
+                 QStringLiteral("Another change is still running. Try again in a moment."));
+    };
+    connect(height, &OptionBridge::valueChanged, this, [&] { handle(other); });
+    connect(height, &OptionBridge::valueChanged, this, [&] {
+        // Each scope has a height of its own, so here both change the scope.
+        handle([&] { return second == QStringLiteral("scope") ? other() : height->set(45); });
+    });
+    QVariant heard;
+    connect(height, &OptionBridge::valueChanged, this, [&] { heard = height->value(); });
+
+    QTest::ignoreMessage(QtWarningMsg,
+                         "HyprConfig: more than 1000 changes in a row in \"example_shell\". Do two "
+                         "signal handlers undo each other's changes?");
+    QVERIFY(height->set(60).ok());
+    QCOMPARE(accepted, limit - 1); // the first change is not made by a handler
+    QVERIFY(calls > accepted);
+    QCOMPARE(heard, height->value());
+
+    height->disconnect();
+    QVERIFY(height->set(70).ok());
+    QCOMPARE(height->value(), QVariant(70));
+}
+
+// Only changes that handlers make count as being in a row, and a handler may make many.
+void TestBridge::manyChanges()
+{
+    QTest::failOnWarning();
+    constexpr int limit = TargetBridge::kMaxChangesInARow;
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    const TargetBridge *target = core->targets().constFirst();
+    OptionBridge *height = target->option(QStringLiteral("panel.height"));
+    const auto change = [height](int count) {
+        for (int i = 0; i < count; ++i) {
+            QVERIFY(height->set(40 + (i % 2)).ok());
+        }
+    };
+    change(2 * limit);
+    connect(
+        target->option(QStringLiteral("panel.enabled")), &OptionBridge::valueChanged, this,
+        [&] { change(limit - 1); }, Qt::SingleShotConnection);
+    QVERIFY(target->option(QStringLiteral("panel.enabled"))->set(false).ok());
+    QVERIFY(!QTest::currentTestFailed());
 }
 
 void TestBridge::bindingsFollowEdits()

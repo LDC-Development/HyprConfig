@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/bridge/issuebridge.h"
+#include "core/issue.h"
 #include "core/optionvalues.h"
 #include "core/schemacatalog.h"
 #include "core/schemaloader.h"
@@ -12,6 +13,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -47,6 +49,10 @@ class TargetBridge : public QObject
         Failed,
     };
     Q_ENUM(Status)
+
+    // How many changes signal handlers can make in answer to one, that one included. More than the
+    // options of any target, so that a handler can change them all.
+    static constexpr std::size_t kMaxChangesInARow = 1000;
 
   private:
     Q_PROPERTY(QString id READ id CONSTANT)
@@ -96,6 +102,8 @@ class TargetBridge : public QObject
     [[nodiscard]] core::schema::Version version() const { return m_version; }
     [[nodiscard]] OptionBridge *optionAt(std::size_t index) const { return m_options[index].get(); }
     [[nodiscard]] core::schema::OptionValues &values() { return m_values; }
+    // Asked before any change: why the target takes none now, or nothing when it does.
+    [[nodiscard]] std::optional<core::IssueCode> refuseChange();
     // Tells QML what follows from a new value of the option.
     void valueChanged(std::size_t index);
 
@@ -113,9 +121,10 @@ class TargetBridge : public QObject
   private:
     [[nodiscard]] const core::schema::Catalog &catalog() const { return m_schema.catalog; }
     // Updates these options, and then tells QML what changed, theirs and the target's.
-    void refresh(const std::vector<OptionBridge *> &options);
+    void refresh(const std::vector<OptionBridge *> &options, bool scopeChanged = false);
     // Runs `emitSignals`, for those of one change. A handler that makes another change has it at
     // once, but its signals wait: so each change is told in full, in order, and none for nothing.
+    // Handlers can only make so many changes (refuseChange()), so this ends.
     void tell(std::function<void()> emitSignals);
     [[nodiscard]] std::vector<OptionBridge *> allOptions() const;
 
@@ -131,6 +140,7 @@ class TargetBridge : public QObject
     std::vector<std::vector<OptionBridge *>> m_dependents;
     QList<OptionBridge *> m_modifiedOptions;
     std::deque<std::function<void()>> m_untold; // the first one is being told
+    std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
     std::vector<std::unique_ptr<OptionPageBridge>> m_pages;
 };
 
