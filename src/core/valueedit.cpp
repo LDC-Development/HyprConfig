@@ -750,4 +750,35 @@ applyEdit(const ValueSchema &schema, const CurrentValue &current, const ValueEdi
     return std::visit(Editor(schema, current), edit);
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+bool givesBack(const ValueSchema &schema, const json::Value &saved, const json::Value &value)
+{
+    const ValueSchema &shape = resolved(schema);
+    if (shape.kind == Kind::Scalar) {
+        return saved == value ||
+               (sameScalar(shape.scalar, saved, value) && !checkValue(shape.scalar, saved));
+    }
+    const auto items = value.items();
+    const auto members = value.members();
+    // A part that no edit touched may have the wrong type, and then no node for what is in it.
+    const bool fits = shape.kind == Kind::List ? value.kind() == json::Kind::Array
+                                               : value.kind() == json::Kind::Object;
+    if (!fits || saved.kind() != value.kind() || saved.items().size() != items.size() ||
+        saved.members().size() != members.size()) {
+        return saved == value;
+    }
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (!givesBack(*shape.items, saved.items()[i], items[i])) {
+            return false;
+        }
+    }
+    // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+    return std::ranges::all_of(members, [&shape, &saved](const json::Member &member) {
+        const ValueSchema *node = memberNode(shape, member.key);
+        const json::Value *before = saved.find(member.key);
+        return before != nullptr && (node != nullptr ? givesBack(*node, *before, member.value)
+                                                     : *before == member.value);
+    });
+}
+
 } // namespace hyprconfig::core::schema

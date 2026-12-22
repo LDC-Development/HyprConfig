@@ -110,4 +110,10 @@ struct CurrentValue
 [[nodiscard]] std::variant<json::Value, std::vector<Issue>>
 applyEdit(const ValueSchema &schema, const CurrentValue &current, const ValueEdit &edit);
 
+// Whether `value`, made by edits, is `saved` again, so that saving it would change nothing that
+// matters: the same JSON value, but for another spelling of an enum value or a color. That one only
+// counts where the saved spelling is valid, or the user could not correct it.
+[[nodiscard]] bool givesBack(const ValueSchema &schema, const json::Value &saved,
+                             const json::Value &value);
+
 } // namespace hyprconfig::core::schema
