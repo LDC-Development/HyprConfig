@@ -992,9 +992,9 @@ Rules:
   MUST be a valid string value (§5.2), since it is written to the user's file. The same schema
   file MUST store an option there: a binding entry, of any scope, with the same path root and
   path as `at`. That option MUST have a string `enum`, and every new value MUST be one of its
-  `enum` values. So a schema never writes its own text to a key that no option describes, such
-  as the old key of a command that an older version still runs. Other files of the target do
-  not count here: an older file can still list the old values.
+  `enum` values. So a `rename_value` never writes the schema's own text to a key that no option
+  describes, such as the old key of a command that an older version still runs. Other files of
+  the target do not count here: an older file can still list the old values.
 - **Migrations never run on their own.** The core finds the migrations that apply to the user's
   files and the UI shows them, with notes. Only after the user confirms does the core make a
   backup and apply them.
@@ -1482,6 +1482,6 @@ These are not decided by this contract:
 11. **A key that becomes a command.** When a new version of a target starts to run a key that
     was a plain option before, a value the user picked earlier is still there after the update.
     No migration is involved, and format version 1 has no rule for it. The checker prints a
-    warning when a binding path of an option without `x-executes` overlaps one of an option
-    with it in another file of the target, and both maintainers decide what to do with the old
-    option.
+    warning when a binding path of an option without `x-executes` anywhere in its schema (after
+    `$ref` is resolved) overlaps one of an option that has it, in another file of the target.
+    Both maintainers then decide what to do with the old option.
