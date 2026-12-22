@@ -2,7 +2,7 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, and the layouts: `dwindle`, `master`, `scrolling` and `layout` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`) and `group` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them: blur styles, wobble and `input.swallow_focus_click` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
@@ -36,6 +36,12 @@ A value the schema accepts must work in every version of its file.
   rule can give a workspace another layout. The page says which ones have an effect.
 - **`master.mfact`:** 0.05 to 0.95, the limits Hyprland uses when the window is resized. It takes 0
   to 1, which would leave a window with no size.
+- **`group.groupbar.col.*`:** colors without an angle. Hyprland takes one and never uses it for the
+  tabs.
+- **`group.groupbar.font_weight_active`, `group.groupbar.font_weight_inactive`:** only the twelve
+  weights that have a name in Hyprland. It takes any number from 0 up.
+- **`group.groupbar.font_family`, the text colors of other windows and of locked groups:** empty in
+  Hyprland, which then uses another font or color. They use `x-defaultFromTarget`.
 - **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
@@ -52,7 +58,7 @@ A value the schema accepts must work in every version of its file.
 
 `general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
 (0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`misc`, `binds`, `group`, `cursor`, …).
+touch screens, virtual keyboards, and every other category (`misc`, `binds`, `cursor`, …).
 `dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
-them. Animation curves, key bindings, monitors and window rules are not options (contract §17,
-item 5).
+them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
+Animation curves, key bindings, monitors and window rules are not options (contract §17, item 5).

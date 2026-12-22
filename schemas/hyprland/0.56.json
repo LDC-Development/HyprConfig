@@ -49,6 +49,22 @@
       },
       "x-order": ["colors", "angle"],
       "required": ["colors"]
+    },
+    "tab_colors": {
+      "$comment": "Hyprland draws these colors one above the other and never reads the angle, so there is none here.",
+      "type": "object",
+      "properties": {
+        "colors": {
+          "type": "array",
+          "items": {"type": "string", "format": "color", "default": "#FFFFFFFF"},
+          "minItems": 1,
+          "maxItems": 10,
+          "title": "Colors",
+          "x-ordered": true
+        }
+      },
+      "x-order": ["colors"],
+      "required": ["colors"]
     }
   },
   "groups": [
@@ -167,6 +183,107 @@
           "options": [
             "layout.single_window_aspect_ratio",
             "layout.single_window_aspect_ratio_tolerance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "window_groups",
+      "title": "Window groups",
+      "description": "A group holds several windows in the space of one. Tabs show them and change between them.",
+      "sections": [
+        {
+          "id": "joining",
+          "title": "Joining and leaving",
+          "options": [
+            "group.auto_group",
+            "group.insert_after_current",
+            "group.group_on_movetoworkspace",
+            "group.focus_removed_window"
+          ]
+        },
+        {
+          "id": "dragging",
+          "title": "Dragging with the mouse",
+          "options": [
+            "group.drag_into_group",
+            "group.merge_groups_on_drag",
+            "group.merge_groups_on_groupbar",
+            "group.merge_floated_into_tiled_on_groupbar"
+          ]
+        },
+        {
+          "id": "group_border",
+          "title": "Border",
+          "options": [
+            "group.col.border_active",
+            "group.col.border_inactive",
+            "group.col.border_locked_active",
+            "group.col.border_locked_inactive"
+          ]
+        },
+        {
+          "id": "tabs",
+          "title": "Tabs",
+          "options": [
+            "group.groupbar.enabled",
+            "group.groupbar.disable_when_only",
+            "group.groupbar.stacked",
+            "group.groupbar.height",
+            "group.groupbar.gaps_in",
+            "group.groupbar.gaps_out",
+            "group.groupbar.keep_upper_gap",
+            "group.groupbar.scrolling",
+            "group.groupbar.middle_click_close"
+          ]
+        },
+        {
+          "id": "tab_colors",
+          "title": "Tab colors",
+          "options": [
+            "group.groupbar.col.active",
+            "group.groupbar.col.inactive",
+            "group.groupbar.col.locked_active",
+            "group.groupbar.col.locked_inactive",
+            "group.groupbar.blur"
+          ]
+        },
+        {
+          "id": "tab_line",
+          "title": "Colored line",
+          "options": [
+            "group.groupbar.indicator_height",
+            "group.groupbar.indicator_gap",
+            "group.groupbar.rounding",
+            "group.groupbar.rounding_power",
+            "group.groupbar.round_only_edges"
+          ]
+        },
+        {
+          "id": "tab_background",
+          "title": "Background",
+          "options": [
+            "group.groupbar.gradients",
+            "group.groupbar.gradient_rounding",
+            "group.groupbar.gradient_rounding_power",
+            "group.groupbar.gradient_round_only_edges"
+          ]
+        },
+        {
+          "id": "tab_titles",
+          "title": "Titles",
+          "options": [
+            "group.groupbar.render_titles",
+            "group.groupbar.font_size",
+            "group.groupbar.font_family",
+            "group.groupbar.font_weight_active",
+            "group.groupbar.font_weight_inactive",
+            "group.groupbar.text_color",
+            "group.groupbar.text_color_inactive",
+            "group.groupbar.text_color_locked_active",
+            "group.groupbar.text_color_locked_inactive",
+            "group.groupbar.text_offset",
+            "group.groupbar.text_padding"
           ]
         }
       ]
@@ -812,6 +929,538 @@
       "default": 0.1,
       "title": "Smallest empty space",
       "description": "The proportion is only used when each empty side takes more than this part of the screen.",
+      "x-advanced": true
+    },
+    "group.auto_group": {
+      "type": "boolean",
+      "default": true,
+      "title": "New windows join the group in use",
+      "description": "When the window in use is in a group, a new window opens in that group."
+    },
+    "group.insert_after_current": {
+      "type": "boolean",
+      "default": true,
+      "title": "New windows next to the current one",
+      "description": "When off, they go to the end of the group."
+    },
+    "group.group_on_movetoworkspace": {
+      "type": "boolean",
+      "default": false,
+      "title": "Join the group of another workspace",
+      "description": "A window moved to a workspace where a group is the only thing open joins that group.",
+      "x-advanced": true
+    },
+    "group.focus_removed_window": {
+      "type": "boolean",
+      "default": true,
+      "title": "Follow a window that leaves the group",
+      "description": "The window that a command takes out of a group gets the focus. When off, the group keeps it.",
+      "x-advanced": true
+    },
+    "group.drag_into_group": {
+      "type": "integer",
+      "enum": [1, 2, 0],
+      "x-enumLabels": ["Anywhere on the group", "Only on the tabs", "Never"],
+      "default": 1,
+      "title": "Add windows dropped on a group"
+    },
+    "group.merge_groups_on_drag": {
+      "type": "boolean",
+      "default": true,
+      "title": "Join two groups",
+      "description": "A group dropped on another one adds all its windows to it.",
+      "x-when": {"option": "group.drag_into_group", "notEquals": 0}
+    },
+    "group.merge_groups_on_groupbar": {
+      "type": "boolean",
+      "default": true,
+      "title": "Join two groups on the tabs",
+      "description": "When off, a group dropped on the tabs of another one stays apart.",
+      "x-when": {
+        "all": [
+          {"option": "group.drag_into_group", "notEquals": 0},
+          {"option": "group.merge_groups_on_drag", "equals": true},
+          {"option": "group.groupbar.enabled", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.merge_floated_into_tiled_on_groupbar": {
+      "type": "boolean",
+      "default": false,
+      "title": "Add floating windows dropped on the tabs",
+      "description": "A floating window can join a tiled group, but only when it is dropped on the tabs.",
+      "x-when": {
+        "all": [
+          {"option": "group.drag_into_group", "notEquals": 0},
+          {"option": "group.groupbar.enabled", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.col.border_active": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#FFFF0066"], "angle": 0},
+      "title": "Group in use",
+      "description": "Color of the border of a group. More than one color makes a gradient.",
+      "x-keywords": ["color", "focus"]
+    },
+    "group.col.border_inactive": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#77770066"], "angle": 0},
+      "title": "Other groups",
+      "description": "Color of the border of every other group.",
+      "x-keywords": ["color"]
+    },
+    "group.col.border_locked_active": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#77550066"], "angle": 0},
+      "title": "Locked group in use",
+      "description": "A locked group takes no more windows.",
+      "x-keywords": ["color"],
+      "x-advanced": true
+    },
+    "group.col.border_locked_inactive": {
+      "$ref": "#/$defs/gradient",
+      "default": {"colors": ["#FF550066"], "angle": 0},
+      "title": "Other locked groups",
+      "description": "A locked group takes no more windows.",
+      "x-keywords": ["color"],
+      "x-advanced": true
+    },
+    "group.groupbar.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show tabs",
+      "description": "A bar above the group, with a tab for each window.",
+      "x-keywords": ["groupbar", "titles"]
+    },
+    "group.groupbar.disable_when_only": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the tab of a single window",
+      "description": "The bar only appears when the group has two windows or more.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+    },
+    "group.groupbar.stacked": {
+      "type": "boolean",
+      "default": false,
+      "title": "One tab above the other",
+      "description": "When off, the tabs are side by side.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["vertical"]
+    },
+    "group.groupbar.height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "x-unit": "px",
+      "default": 14,
+      "title": "Tab height",
+      "description": "Height of the part with the title, without the colored line.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {
+            "any": [
+              {"option": "group.groupbar.render_titles", "equals": true},
+              {"option": "group.groupbar.gradients", "equals": true}
+            ]
+          }
+        ]
+      }
+    },
+    "group.groupbar.gaps_in": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 2,
+      "title": "Space between tabs",
+      "description": "Tabs one above the other use the distance to the window.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.stacked", "equals": false}
+        ]
+      }
+    },
+    "group.groupbar.gaps_out": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 2,
+      "title": "Distance to the window",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+    },
+    "group.groupbar.keep_upper_gap": {
+      "type": "boolean",
+      "default": true,
+      "title": "Same distance above the tabs",
+      "description": "When off, the tabs touch the top of the group.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.gaps_out", "notEquals": 0}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.scrolling": {
+      "type": "boolean",
+      "default": true,
+      "title": "Change window with the mouse wheel",
+      "description": "Scrolling over the tabs goes through the windows of the group.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+    },
+    "group.groupbar.middle_click_close": {
+      "type": "boolean",
+      "default": true,
+      "title": "Close with the middle button",
+      "description": "A middle click on a tab closes its window.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+    },
+    "group.groupbar.col.active": {
+      "$ref": "#/$defs/tab_colors",
+      "default": {"colors": ["#FFFF0066"]},
+      "title": "Window in use",
+      "description": "The line of the tab has the first color. The background has all of them, as a gradient.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["color", "focus"]
+    },
+    "group.groupbar.col.inactive": {
+      "$ref": "#/$defs/tab_colors",
+      "default": {"colors": ["#77770066"]},
+      "title": "Other windows",
+      "description": "Color of the tabs of every other window.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["color"]
+    },
+    "group.groupbar.col.locked_active": {
+      "$ref": "#/$defs/tab_colors",
+      "default": {"colors": ["#FF550066"]},
+      "title": "Window in use, locked group",
+      "description": "A locked group takes no more windows.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["color"],
+      "x-advanced": true
+    },
+    "group.groupbar.col.locked_inactive": {
+      "$ref": "#/$defs/tab_colors",
+      "default": {"colors": ["#77550066"]},
+      "title": "Other windows, locked group",
+      "description": "A locked group takes no more windows.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["color"],
+      "x-advanced": true
+    },
+    "group.groupbar.blur": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur behind the tabs",
+      "description": "Only seen through colors that are not solid.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["glass", "transparency"],
+      "x-advanced": true
+    },
+    "group.groupbar.indicator_height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "x-unit": "px",
+      "default": 3,
+      "title": "Thickness",
+      "description": "The line below each title.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["indicator"]
+    },
+    "group.groupbar.indicator_gap": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Distance to the title",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "group.groupbar.rounding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 1,
+      "title": "Corner radius",
+      "description": "0 makes the corners square.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["rounded"]
+    },
+    "group.groupbar.rounding_power": {
+      "type": "number",
+      "minimum": 2,
+      "maximum": 10,
+      "x-step": 0.1,
+      "default": 2,
+      "title": "Corner curve",
+      "description": "2 is part of a circle. Higher numbers make the corner closer to a square with soft edges.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.rounding", "notEquals": 0}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.round_only_edges": {
+      "type": "boolean",
+      "default": true,
+      "title": "Round only the outer corners",
+      "description": "Only the first and the last tab have round corners.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.rounding", "notEquals": 0}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.gradients": {
+      "type": "boolean",
+      "default": false,
+      "title": "Fill the tabs with color",
+      "description": "The background of each tab has its color too, not only the line.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["gradient"]
+    },
+    "group.groupbar.gradient_rounding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 2,
+      "title": "Corner radius",
+      "description": "0 makes the corners square.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.gradients", "equals": true}
+        ]
+      },
+      "x-keywords": ["rounded"]
+    },
+    "group.groupbar.gradient_rounding_power": {
+      "type": "number",
+      "minimum": 2,
+      "maximum": 10,
+      "x-step": 0.1,
+      "default": 2,
+      "title": "Corner curve",
+      "description": "2 is part of a circle. Higher numbers make the corner closer to a square with soft edges.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.gradients", "equals": true},
+          {"option": "group.groupbar.gradient_rounding", "notEquals": 0}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.gradient_round_only_edges": {
+      "type": "boolean",
+      "default": true,
+      "title": "Round only the outer corners",
+      "description": "Only the first and the last tab have round corners.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.gradients", "equals": true},
+          {"option": "group.groupbar.gradient_rounding", "notEquals": 0}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.render_titles": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show titles",
+      "description": "The title of the window on its tab.",
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-keywords": ["text"]
+    },
+    "group.groupbar.font_size": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 64,
+      "x-unit": "px",
+      "default": 8,
+      "title": "Text size",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-keywords": ["font"]
+    },
+    "group.groupbar.font_family": {
+      "type": "string",
+      "format": "font-family",
+      "minLength": 1,
+      "maxLength": 256,
+      "default": "Sans",
+      "title": "Font",
+      "description": "Until it is set, titles use the font of Hyprland's own messages.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-defaultFromTarget": true,
+      "x-keywords": ["typeface"]
+    },
+    "group.groupbar.font_weight_active": {
+      "type": "integer",
+      "enum": [100, 200, 300, 350, 380, 400, 500, 600, 700, 800, 900, 1000],
+      "x-enumLabels": [
+        "Thin",
+        "Extra light",
+        "Light",
+        "Semi-light",
+        "Book",
+        "Normal",
+        "Medium",
+        "Semi-bold",
+        "Bold",
+        "Extra bold",
+        "Heavy",
+        "Extra heavy"
+      ],
+      "default": 400,
+      "title": "Text weight, window in use",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.font_weight_inactive": {
+      "type": "integer",
+      "enum": [100, 200, 300, 350, 380, 400, 500, 600, 700, 800, 900, 1000],
+      "x-enumLabels": [
+        "Thin",
+        "Extra light",
+        "Light",
+        "Semi-light",
+        "Book",
+        "Normal",
+        "Medium",
+        "Semi-bold",
+        "Bold",
+        "Extra bold",
+        "Heavy",
+        "Extra heavy"
+      ],
+      "default": 400,
+      "title": "Text weight, other windows",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.text_color": {
+      "type": "string",
+      "format": "color",
+      "default": "#FFFFFFFF",
+      "title": "Text color",
+      "description": "Color of the title of the window in use.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      }
+    },
+    "group.groupbar.text_color_inactive": {
+      "type": "string",
+      "format": "color",
+      "default": "#FFFFFFFF",
+      "title": "Text color of other windows",
+      "description": "Same as the text color until it is set.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-defaultFromTarget": true
+    },
+    "group.groupbar.text_color_locked_active": {
+      "type": "string",
+      "format": "color",
+      "default": "#FFFFFFFF",
+      "title": "Text color, locked group",
+      "description": "Same as the text color until it is set.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-advanced": true,
+      "x-defaultFromTarget": true
+    },
+    "group.groupbar.text_color_locked_inactive": {
+      "type": "string",
+      "format": "color",
+      "default": "#FFFFFFFF",
+      "title": "Text color of other windows, locked group",
+      "description": "Same as the text color of other windows until it is set.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-advanced": true,
+      "x-defaultFromTarget": true
+    },
+    "group.groupbar.text_offset": {
+      "type": "integer",
+      "minimum": -20,
+      "maximum": 20,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Move the title up",
+      "description": "Numbers below 0 move it down.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
+      "x-advanced": true
+    },
+    "group.groupbar.text_padding": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 22,
+      "x-unit": "px",
+      "default": 0,
+      "title": "Free space beside the title",
+      "description": "Kept on the left and on the right.",
+      "x-when": {
+        "all": [
+          {"option": "group.groupbar.enabled", "equals": true},
+          {"option": "group.groupbar.render_titles", "equals": true}
+        ]
+      },
       "x-advanced": true
     },
     "decoration.rounding": {
@@ -1715,6 +2364,157 @@
       },
       "layout.single_window_aspect_ratio_tolerance": {
         "global": {"location": "config", "path": ["layout", "single_window_aspect_ratio_tolerance"]}
+      },
+      "group.auto_group": {"global": {"location": "config", "path": ["group", "auto_group"]}},
+      "group.insert_after_current": {
+        "global": {"location": "config", "path": ["group", "insert_after_current"]}
+      },
+      "group.group_on_movetoworkspace": {
+        "global": {"location": "config", "path": ["group", "group_on_movetoworkspace"]}
+      },
+      "group.focus_removed_window": {
+        "global": {"location": "config", "path": ["group", "focus_removed_window"]}
+      },
+      "group.drag_into_group": {
+        "global": {"location": "config", "path": ["group", "drag_into_group"]}
+      },
+      "group.merge_groups_on_drag": {
+        "global": {"location": "config", "path": ["group", "merge_groups_on_drag"]}
+      },
+      "group.merge_groups_on_groupbar": {
+        "global": {"location": "config", "path": ["group", "merge_groups_on_groupbar"]}
+      },
+      "group.merge_floated_into_tiled_on_groupbar": {
+        "global": {"location": "config", "path": ["group", "merge_floated_into_tiled_on_groupbar"]}
+      },
+      "group.col.border_active": {
+        "global": {"location": "config", "path": ["group", "col", "border_active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.col.border_inactive": {
+        "global": {"location": "config", "path": ["group", "col", "border_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.col.border_locked_active": {
+        "global": {"location": "config", "path": ["group", "col", "border_locked_active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.col.border_locked_inactive": {
+        "global": {"location": "config", "path": ["group", "col", "border_locked_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.enabled": {
+        "global": {"location": "config", "path": ["group", "groupbar", "enabled"]}
+      },
+      "group.groupbar.disable_when_only": {
+        "global": {"location": "config", "path": ["group", "groupbar", "disable_when_only"]}
+      },
+      "group.groupbar.stacked": {
+        "global": {"location": "config", "path": ["group", "groupbar", "stacked"]}
+      },
+      "group.groupbar.height": {
+        "global": {"location": "config", "path": ["group", "groupbar", "height"]}
+      },
+      "group.groupbar.gaps_in": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gaps_in"]}
+      },
+      "group.groupbar.gaps_out": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gaps_out"]}
+      },
+      "group.groupbar.keep_upper_gap": {
+        "global": {"location": "config", "path": ["group", "groupbar", "keep_upper_gap"]}
+      },
+      "group.groupbar.scrolling": {
+        "global": {"location": "config", "path": ["group", "groupbar", "scrolling"]}
+      },
+      "group.groupbar.middle_click_close": {
+        "global": {"location": "config", "path": ["group", "groupbar", "middle_click_close"]}
+      },
+      "group.groupbar.col.active": {
+        "global": {"location": "config", "path": ["group", "groupbar", "col", "active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.col.inactive": {
+        "global": {"location": "config", "path": ["group", "groupbar", "col", "inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.col.locked_active": {
+        "global": {"location": "config", "path": ["group", "groupbar", "col", "locked_active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.col.locked_inactive": {
+        "global": {"location": "config", "path": ["group", "groupbar", "col", "locked_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.blur": {
+        "global": {"location": "config", "path": ["group", "groupbar", "blur"]}
+      },
+      "group.groupbar.indicator_height": {
+        "global": {"location": "config", "path": ["group", "groupbar", "indicator_height"]}
+      },
+      "group.groupbar.indicator_gap": {
+        "global": {"location": "config", "path": ["group", "groupbar", "indicator_gap"]}
+      },
+      "group.groupbar.rounding": {
+        "global": {"location": "config", "path": ["group", "groupbar", "rounding"]}
+      },
+      "group.groupbar.rounding_power": {
+        "global": {"location": "config", "path": ["group", "groupbar", "rounding_power"]}
+      },
+      "group.groupbar.round_only_edges": {
+        "global": {"location": "config", "path": ["group", "groupbar", "round_only_edges"]}
+      },
+      "group.groupbar.gradients": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gradients"]}
+      },
+      "group.groupbar.gradient_rounding": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gradient_rounding"]}
+      },
+      "group.groupbar.gradient_rounding_power": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gradient_rounding_power"]}
+      },
+      "group.groupbar.gradient_round_only_edges": {
+        "global": {"location": "config", "path": ["group", "groupbar", "gradient_round_only_edges"]}
+      },
+      "group.groupbar.render_titles": {
+        "global": {"location": "config", "path": ["group", "groupbar", "render_titles"]}
+      },
+      "group.groupbar.font_size": {
+        "global": {"location": "config", "path": ["group", "groupbar", "font_size"]}
+      },
+      "group.groupbar.font_family": {
+        "global": {"location": "config", "path": ["group", "groupbar", "font_family"]}
+      },
+      "group.groupbar.font_weight_active": {
+        "global": {"location": "config", "path": ["group", "groupbar", "font_weight_active"]}
+      },
+      "group.groupbar.font_weight_inactive": {
+        "global": {"location": "config", "path": ["group", "groupbar", "font_weight_inactive"]}
+      },
+      "group.groupbar.text_color": {
+        "global": {"location": "config", "path": ["group", "groupbar", "text_color"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.text_color_inactive": {
+        "global": {"location": "config", "path": ["group", "groupbar", "text_color_inactive"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.text_color_locked_active": {
+        "global": {"location": "config", "path": ["group", "groupbar", "text_color_locked_active"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.text_color_locked_inactive": {
+        "global": {
+          "location": "config",
+          "path": ["group", "groupbar", "text_color_locked_inactive"]
+        },
+        "colorEncoding": "hypr_rgba"
+      },
+      "group.groupbar.text_offset": {
+        "global": {"location": "config", "path": ["group", "groupbar", "text_offset"]}
+      },
+      "group.groupbar.text_padding": {
+        "global": {"location": "config", "path": ["group", "groupbar", "text_padding"]}
       },
       "decoration.rounding": {"global": {"location": "config", "path": ["decoration", "rounding"]}},
       "decoration.rounding_power": {
