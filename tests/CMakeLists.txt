@@ -160,13 +160,19 @@ hyprconfig_set_compile_options(tst_schemamigrations)
 
 add_test(NAME schemamigrations COMMAND tst_schemamigrations)
 
+qt_add_executable(tst_schemaloader tst_schemaloader.cpp)
+target_link_libraries(tst_schemaloader PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schemaloader)
+
+add_test(NAME schemaloader COMMAND tst_schemaloader)
+
 qt_add_executable(tst_schemaconformance tst_schemaconformance.cpp)
 target_link_libraries(tst_schemaconformance PRIVATE hyprconfig_core Qt6::Test)
 # The cases shared with tools/check_schemas.py (tests/data/schemas/conformance/README.md), and the
 # schemas the app ships.
 target_compile_definitions(tst_schemaconformance PRIVATE
     HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-    HYPRCONFIG_SCHEMAS_DIR="${PROJECT_SOURCE_DIR}/schemas"
+    HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 hyprconfig_set_compile_options(tst_schemaconformance)
 
