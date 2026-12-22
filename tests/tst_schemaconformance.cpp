@@ -140,6 +140,9 @@ class TestSchemaConformance : public QObject
         QVERIFY(!node || defaultIsValid(*node));
     }
 
+    // Every option and `$defs` entry of the schemas in schemas/, as the app reads them.
+    void shippedSchemas();
+
     void value_data() { addRows(m_values); }
     void value()
     {
@@ -168,6 +171,43 @@ class TestSchemaConformance : public QObject
         QCOMPARE(found, expected);
     }
 };
+
+void TestSchemaConformance::shippedSchemas()
+{
+    std::size_t files = 0;
+    for (const auto &entry :
+         std::filesystem::recursive_directory_iterator(HYPRCONFIG_SCHEMAS_DIR)) {
+        const std::filesystem::path &path = entry.path();
+        if (path.extension() != ".json" || path.parent_path().filename() == "i18n") {
+            continue;
+        }
+        ++files;
+        const auto file = json::readFile(path, json::schemaFileLimits.maxBytes);
+        const auto *bytes = std::get_if<std::string>(&file);
+        QVERIFY2(bytes != nullptr, path.c_str());
+        const auto result = json::parse(*bytes, json::schemaFileLimits);
+        const auto *document = std::get_if<json::Value>(&result);
+        QVERIFY2(document != nullptr, path.c_str());
+
+        schema::Definitions definitions;
+        if (const json::Value *defs = document->find("$defs")) {
+            auto parsed = schema::parseDefinitions(*defs);
+            auto *read = std::get_if<schema::Definitions>(&parsed);
+            QVERIFY2(read != nullptr, path.c_str());
+            definitions = std::move(*read);
+        }
+        const json::Value *options = document->find("options");
+        QVERIFY2(options != nullptr && !options->members().empty(), path.c_str());
+        for (const json::Member &option : options->members()) {
+            const auto parsed =
+                schema::parseValueSchema(option.value, {.optionRoot = true}, definitions);
+            const auto *node = std::get_if<schema::ValueSchema>(&parsed);
+            QVERIFY2(node != nullptr, option.key.c_str());
+            QVERIFY2(defaultIsValid(*node), option.key.c_str());
+        }
+    }
+    QVERIFY(files > 0);
+}
 
 } // namespace
 
