@@ -460,6 +460,59 @@
       ]
     },
     {
+      "id": "utilities",
+      "title": "Utilities panel",
+      "description": "The panel in the bottom right corner with quick toggles, keep awake and the screen recorder, and the toasts above it.",
+      "sections": [
+        {
+          "id": "panel",
+          "title": "Panel",
+          "options": ["utilities.enabled", "utilities.showOnHover"]
+        },
+        {
+          "id": "cards",
+          "title": "Cards",
+          "options": [
+            "utilities.cards.quickToggles",
+            "utilities.quickToggles",
+            "utilities.cards.keepAwake",
+            "utilities.cards.recorder"
+          ]
+        },
+        {
+          "id": "toasts",
+          "title": "Toasts",
+          "description": "Short messages about changes, such as a new audio device or Caps Lock.",
+          "options": [
+            "utilities.maxToasts",
+            "utilities.toasts.fullscreen",
+            "utilities.toasts.configLoaded",
+            "utilities.toasts.chargingChanged",
+            "utilities.toasts.gameModeChanged",
+            "utilities.toasts.dndChanged",
+            "utilities.toasts.audioOutputChanged",
+            "utilities.toasts.audioInputChanged",
+            "utilities.toasts.capsLockChanged",
+            "utilities.toasts.numLockChanged",
+            "utilities.toasts.kbLayoutChanged",
+            "utilities.toasts.kbLimit",
+            "utilities.toasts.vpnChanged",
+            "utilities.toasts.nowPlaying"
+          ]
+        },
+        {
+          "id": "vpn",
+          "title": "VPN",
+          "options": ["utilities.vpn.provider", "utilities.vpn.enabled", "utilities.vpn.selectedProvider"]
+        },
+        {
+          "id": "gameMode",
+          "title": "Game mode",
+          "options": ["utilities.gameMode.options"]
+        }
+      ]
+    },
+    {
       "id": "paths",
       "title": "Files and pictures",
       "description": "Folders Caelestia reads, and the pictures and animations it shows.",
@@ -1883,7 +1936,7 @@
       "maxLength": 8,
       "default": "@",
       "title": "Search field prefix",
-      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description.",
+      "description": "Text that picks which app field to search, followed by a letter: i for the id, c for categories, d for the description, e for the command, w for the window class, g for the generic name, k for keywords. t lists only apps that run in a terminal.",
       "x-advanced": true,
       "$comment": "launcherconfig.hpp. Global only. See search() in launcher services Apps.qml. Length limits chosen by hand."
     },
@@ -2333,7 +2386,7 @@
       "type": "boolean",
       "default": false,
       "title": "Session buttons on the lock screen",
-      "description": "Show buttons to shut down or restart when the mouse is over the system stats on the lock screen.",
+      "description": "Show buttons to log out, shut down, hibernate and restart when the mouse is over the system stats on the lock screen.",
       "x-when": { "option": "lock.enabled", "equals": true },
       "$comment": "lockconfig.hpp. Global only. See lock Resources.qml."
     },
@@ -2575,6 +2628,281 @@
       "description": "Which kind of graphics card the system stats read.",
       "x-advanced": true,
       "$comment": "serviceconfig.hpp, enum GpuType. Global only."
+    },
+    "utilities.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the utilities panel",
+      "description": "Turn off to never open the utilities panel. Toasts still show.",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.showOnHover": {
+      "type": "boolean",
+      "default": true,
+      "title": "Open on hover",
+      "description": "Open the panel when the mouse reaches the bottom right corner of the screen.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "$comment": "utilitiesconfig.hpp. See Interactions.qml."
+    },
+    "utilities.cards.quickToggles": {
+      "type": "boolean",
+      "default": true,
+      "title": "Quick toggles",
+      "description": "Buttons for Wi-Fi, Bluetooth, do not disturb and more.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.quickToggles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": ["wifi", "bluetooth", "mic", "settings", "gameMode", "wallpaperPlaying", "dnd", "vpn"],
+            "x-enumLabels": [
+              "Wi-Fi",
+              "Bluetooth",
+              "Microphone",
+              "Settings",
+              "Game mode",
+              "Play video wallpaper",
+              "Do not disturb",
+              "VPN"
+            ],
+            "title": "Toggle"
+          },
+          "enabled": { "type": "boolean", "default": true, "title": "Shown" }
+        },
+        "x-order": ["id", "enabled"],
+        "required": ["id"]
+      },
+      "maxItems": 100,
+      "x-ordered": true,
+      "x-itemKey": "id",
+      "default": [
+        { "id": "wifi", "enabled": true },
+        { "id": "bluetooth", "enabled": true },
+        { "id": "mic", "enabled": true },
+        { "id": "settings", "enabled": true },
+        { "id": "gameMode", "enabled": true },
+        { "id": "wallpaperPlaying", "enabled": true },
+        { "id": "dnd", "enabled": true },
+        { "id": "vpn", "enabled": false }
+      ],
+      "title": "Toggles",
+      "description": "Which quick toggles are shown, in order.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": {
+        "all": [
+          { "option": "utilities.enabled", "equals": true },
+          { "option": "utilities.cards.quickToggles", "equals": true }
+        ]
+      },
+      "$comment": "utilitiesconfig.hpp, ListEntry in common.hpp. The ids are the ones Toggles.qml knows."
+    },
+    "utilities.cards.keepAwake": {
+      "type": "boolean",
+      "default": true,
+      "title": "Keep awake",
+      "description": "A card that stops the computer from going idle.",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "x-keywords": ["idle", "inhibit", "caffeine"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.cards.recorder": {
+      "type": "boolean",
+      "default": true,
+      "title": "Screen recorder",
+      "x-scopes": ["global", "monitor"],
+      "x-when": { "option": "utilities.enabled", "equals": true },
+      "x-keywords": ["record", "video"],
+      "$comment": "utilitiesconfig.hpp."
+    },
+    "utilities.maxToasts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "x-step": 1,
+      "default": 4,
+      "title": "Toasts shown at once",
+      "x-scopes": ["global", "monitor"],
+      "$comment": "utilitiesconfig.hpp. Limits from the Nexus slider."
+    },
+    "utilities.toasts.fullscreen": {
+      "type": "string",
+      "enum": ["off", "important", "all"],
+      "x-enumLabels": ["None", "Only warnings and errors", "All"],
+      "default": "off",
+      "title": "Toasts over fullscreen apps",
+      "description": "Which toasts show while an app is fullscreen.",
+      "$comment": "utilitiesconfig.hpp. Global only. A plain string in Caelestia, compared exactly in shouldShowToast() (Toasts.qml)."
+    },
+    "utilities.toasts.configLoaded": {
+      "type": "boolean",
+      "default": true,
+      "title": "Configuration loaded",
+      "description": "After Caelestia reads its configuration file, which also happens after every save from HyprConfig.",
+      "$comment": "utilitiesconfig.hpp. Global only. See rootnodes.cpp."
+    },
+    "utilities.toasts.chargingChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Charger plugged in or out",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.gameModeChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Game mode turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.dndChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Do not disturb turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.audioOutputChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Audio output changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.audioInputChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Audio input changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.capsLockChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Caps Lock turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.numLockChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Num Lock turned on or off",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.kbLayoutChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "Keyboard layout changed",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.kbLimit": {
+      "type": "boolean",
+      "default": true,
+      "title": "Too many keyboard layouts",
+      "description": "When more than 4 keyboard layouts are set up, which is the most that works at once.",
+      "$comment": "utilitiesconfig.hpp. Global only. See KbLayoutModel.qml."
+    },
+    "utilities.toasts.vpnChanged": {
+      "type": "boolean",
+      "default": true,
+      "title": "VPN connected or disconnected",
+      "$comment": "utilitiesconfig.hpp. Global only."
+    },
+    "utilities.toasts.nowPlaying": {
+      "type": "boolean",
+      "default": false,
+      "title": "New song playing",
+      "$comment": "utilitiesconfig.hpp. Global only. See Players.qml."
+    },
+    "utilities.vpn.provider": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "displayName": { "type": "string", "maxLength": 256, "title": "Shown as" },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "VPN program",
+            "description": "wireguard, warp, netbird or tailscale. Caelestia runs any other name as a program.",
+            "x-executes": true
+          },
+          "interface": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Network interface",
+            "description": "For example wg0. When empty, the program's usual interface is used. Caelestia puts it inside shell commands.",
+            "x-executes": true
+          },
+          "connectCmd": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 4096 },
+            "maxItems": 100,
+            "title": "Connect command",
+            "x-executes": true
+          },
+          "disconnectCmd": {
+            "type": "array",
+            "items": { "type": "string", "maxLength": 4096 },
+            "maxItems": 100,
+            "title": "Disconnect command",
+            "x-executes": true
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Id",
+            "description": "Set by Caelestia.",
+            "readOnly": true
+          }
+        },
+        "x-order": ["displayName", "name", "interface", "connectCmd", "disconnectCmd", "id"]
+      },
+      "maxItems": 100,
+      "default": [],
+      "title": "VPN connections",
+      "description": "The VPNs the VPN toggle can use. Caelestia runs their program, interface and commands, so only the name shown can be changed here, and connections can't be added or removed: use Nexus.",
+      "x-keywords": ["wireguard", "tailscale", "netbird", "warp"],
+      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. name and interface are commands too: VPN.qml starts an unknown name as a program (name up, name down), and pastes interface unescaped into two sh -c strings and passes it to pkexec wg-quick. The VPN service gives every entry an id when it starts (ensureProviderIds()), so id is read-only."
+    },
+    "utilities.vpn.enabled": {
+      "type": "boolean",
+      "default": false,
+      "title": "VPN on",
+      "description": "Caelestia sets this itself whenever a VPN connects or disconnects, so it is shown here but can't be changed.",
+      "readOnly": true,
+      "$comment": "utilitiesconfig.hpp. Global only. Written by the VPN service (Caelestia module design, section 9.6)."
+    },
+    "utilities.vpn.selectedProvider": {
+      "type": "string",
+      "maxLength": 256,
+      "default": "",
+      "title": "Selected VPN",
+      "description": "The id of the VPN the toggle uses. Caelestia keeps it up to date itself, so it is shown here but can't be changed.",
+      "readOnly": true,
+      "$comment": "utilitiesconfig.hpp. Global only. Written by the VPN service (ensureSelection() in VPN.qml)."
+    },
+    "utilities.gameMode.options": {
+      "type": "object",
+      "propertyNames": { "format": "hyprland-option" },
+      "additionalProperties": { "x-anyType": ["integer", "number", "boolean"], "title": "Value" },
+      "maxProperties": 100,
+      "default": {
+        "animations:enabled": 0,
+        "decoration:shadow:enabled": 0,
+        "decoration:blur:enabled": 0,
+        "general:gaps_in": 0,
+        "general:gaps_out": 0,
+        "general:border_size": 1,
+        "decoration:rounding": 0,
+        "general:allow_tearing": 1
+      },
+      "title": "Hyprland options in game mode",
+      "description": "The Hyprland options game mode changes, and the values it sets. Values can only be numbers or true and false, because Caelestia passes them to Hyprland as they are.",
+      "x-keywords": ["gaming", "performance", "animations"],
+      "$comment": "utilitiesconfig.hpp. Global only. Caelestia pastes keys and values into a Lua request without escaping (applyOptions() in hyprextras.cpp), so keys use format hyprland-option and string values are left out (contract section 13, rule 4)."
     },
     "paths.wallpaperDir": {
       "type": "string",
@@ -3351,6 +3679,85 @@
       },
       "services.gpuType": {
         "global": { "location": "main", "path": ["services", "gpuType"] }
+      },
+      "utilities.enabled": {
+        "global": { "location": "main", "path": ["utilities", "enabled"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "enabled"] }
+      },
+      "utilities.showOnHover": {
+        "global": { "location": "main", "path": ["utilities", "showOnHover"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "showOnHover"] }
+      },
+      "utilities.cards.quickToggles": {
+        "global": { "location": "main", "path": ["utilities", "cards", "quickToggles"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "quickToggles"] }
+      },
+      "utilities.quickToggles": {
+        "global": { "location": "main", "path": ["utilities", "quickToggles"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "quickToggles"] }
+      },
+      "utilities.cards.keepAwake": {
+        "global": { "location": "main", "path": ["utilities", "cards", "keepAwake"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "keepAwake"] }
+      },
+      "utilities.cards.recorder": {
+        "global": { "location": "main", "path": ["utilities", "cards", "recorder"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "cards", "recorder"] }
+      },
+      "utilities.maxToasts": {
+        "global": { "location": "main", "path": ["utilities", "maxToasts"] },
+        "monitor": { "location": "main_monitor", "path": ["utilities", "maxToasts"] }
+      },
+      "utilities.toasts.fullscreen": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "fullscreen"] }
+      },
+      "utilities.toasts.configLoaded": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "configLoaded"] }
+      },
+      "utilities.toasts.chargingChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "chargingChanged"] }
+      },
+      "utilities.toasts.gameModeChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "gameModeChanged"] }
+      },
+      "utilities.toasts.dndChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "dndChanged"] }
+      },
+      "utilities.toasts.audioOutputChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "audioOutputChanged"] }
+      },
+      "utilities.toasts.audioInputChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "audioInputChanged"] }
+      },
+      "utilities.toasts.capsLockChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "capsLockChanged"] }
+      },
+      "utilities.toasts.numLockChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "numLockChanged"] }
+      },
+      "utilities.toasts.kbLayoutChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "kbLayoutChanged"] }
+      },
+      "utilities.toasts.kbLimit": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "kbLimit"] }
+      },
+      "utilities.toasts.vpnChanged": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "vpnChanged"] }
+      },
+      "utilities.toasts.nowPlaying": {
+        "global": { "location": "main", "path": ["utilities", "toasts", "nowPlaying"] }
+      },
+      "utilities.vpn.provider": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "provider"] }
+      },
+      "utilities.vpn.enabled": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "enabled"] }
+      },
+      "utilities.vpn.selectedProvider": {
+        "global": { "location": "main", "path": ["utilities", "vpn", "selectedProvider"] }
+      },
+      "utilities.gameMode.options": {
+        "global": { "location": "main", "path": ["utilities", "gameMode", "options"] }
       }
     }
   }
