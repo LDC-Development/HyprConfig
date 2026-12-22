@@ -188,7 +188,6 @@ class ValueSchemaBridge : public QObject
     [[nodiscard]] std::unique_ptr<ValueSchemaBridge>
     makeChild(const core::schema::ValueSchema &node, std::string at, QString name = {},
               bool required = false);
-    [[nodiscard]] core::schema::NodeTexts texts() const;
     // The node's own value for strings: a string, or an x-anyType that holds some.
     [[nodiscard]] bool hasText() const;
     [[nodiscard]] QVariant newField(const ValueSchemaBridge &field) const;
