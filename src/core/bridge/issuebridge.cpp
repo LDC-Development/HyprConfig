@@ -14,7 +14,8 @@ using core::IssueCode;
 
 QString numberText(double number)
 {
-    return QLocale().toString(number, 'g', QLocale::FloatingPointShortest);
+    // 'g' would write 60000 as 6e+04 in most languages.
+    return QLocale().toString(number, 'f', QLocale::FloatingPointShortest);
 }
 
 QString numberText(const QVariant &bound)

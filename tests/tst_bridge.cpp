@@ -34,6 +34,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
 #include <QString>
@@ -129,7 +130,7 @@ constexpr std::string_view kSmallSchema = R"({
       "id": "page",
       "title": "Page",
       "sections": [
-        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any"] }
+        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any", "round"] }
       ]
     }
   ],
@@ -217,6 +218,9 @@ constexpr std::string_view kSmallSchema = R"({
       "title": "Command"
     },
     "any": { "type": "number", "default": 0, "title": "Any" },
+    "round": {
+      "type": "number", "minimum": 0.0001, "maximum": 60000, "default": 1, "title": "Round"
+    },
     "word": { "type": "string", "minLength": 3, "default": "abc", "title": "Word" },
     "pair": {
       "type": "object",
@@ -238,6 +242,7 @@ constexpr std::string_view kSmallSchema = R"({
       "cmd": { "global": { "location": "main", "path": ["cmd"] } },
       "word": { "global": { "location": "main", "path": ["word"] } },
       "any": { "global": { "location": "main", "path": ["any"] } },
+      "round": { "global": { "location": "main", "path": ["round"] } },
       "pair": { "global": { "location": "main", "path": ["pair"] } }
     },
     "migrations": []
@@ -366,6 +371,8 @@ class TestBridge : public QObject
     void editing();
     void messages_data();
     void messages();
+    void limitsAreWrittenOut_data();
+    void limitsAreWrittenOut();
     void messagesAreTranslated();
     void signalsTellEveryChange();
     void handlersSeeTheNewState();
@@ -957,6 +964,35 @@ void TestBridge::messages()
         run(engine, QStringLiteral("(r => [r.issues.length, r.issues[0].message])(%1)").arg(edit));
     QCOMPARE(result, QString::fromUtf8(
                          QJsonDocument(QJsonArray{1, message}).toJson(QJsonDocument::Compact)));
+}
+
+void TestBridge::limitsAreWrittenOut_data()
+{
+    QTest::addColumn<QLocale>("locale");
+    QTest::addColumn<QString>("maximum");
+    QTest::addColumn<QString>("minimum");
+    QTest::newRow("C") << QLocale::c() << "60000" << "0.0001";
+    QTest::newRow("English") << QLocale(QLocale::English, QLocale::UnitedStates) << "60,000"
+                             << "0.0001";
+    QTest::newRow("Portuguese") << QLocale(QLocale::Portuguese, QLocale::Brazil) << "60.000"
+                                << "0,0001";
+}
+
+// Not as 6e+04, which Qt writes in every locale but C.
+void TestBridge::limitsAreWrittenOut()
+{
+    QFETCH(const QLocale, locale);
+    QFETCH(const QString, maximum);
+    QFETCH(const QString, minimum);
+    const QLocale before;
+    const auto restore = qScopeGuard([&before] { QLocale::setDefault(before); });
+    QLocale::setDefault(locale);
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    OptionBridge *round = core->targets().at(1)->option(QStringLiteral("round"));
+    QCOMPARE(round->set(60001).issues.constFirst().message,
+             QStringLiteral("This number must be at most %1.").arg(maximum));
+    QCOMPARE(round->set(0).issues.constFirst().message,
+             QStringLiteral("This number must be at least %1.").arg(minimum));
 }
 
 void TestBridge::messagesAreTranslated()
