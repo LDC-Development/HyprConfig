@@ -2,7 +2,7 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations` and the most used of `input` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, and the layouts: `dwindle`, `master`, `scrolling` and `layout` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them: blur styles, wobble and `input.swallow_focus_click` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
@@ -32,12 +32,18 @@ A value the schema accepts must work in every version of its file.
 - **`general.gaps_in`, `general.gaps_out`, `input.follow_mouse_threshold`:** Hyprland sets no limits.
   The schema refuses negative numbers.
 - **`general.layout`:** layouts written in Lua are not listed, because their names are the user's.
+- **The options of each layout** do not depend on `general.layout` (`x-when`), because a workspace
+  rule can give a workspace another layout. The page says which ones have an effect.
+- **`master.mfact`:** 0.05 to 0.95, the limits Hyprland uses when the window is resized. It takes 0
+  to 1, which would leave a window with no size.
 - **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
 - **`input.touchpad.tap_button_map`:** the default is empty in Hyprland, which treats it as `lrm`.
 - **`decoration.shadow.scale`, `decoration.blur.ripple.duration`, `decoration.blur.fluid_jar.mass`
-  (0.57):** the minimum here is a little higher. From 0.57 on, Hyprland refuses values outside its
+  (0.57), `dwindle.default_split_ratio`, `dwindle.split_width_multiplier` and
+  `scrolling.column_width` (both files):** the minimum here is a little higher, and the maximum of
+  `dwindle.default_split_ratio` a little lower. From 0.57 on, Hyprland refuses values outside its
   limits, and it keeps those limits as 32-bit numbers. 0.05 and 0.1 become slightly larger there, so
   it refuses the very minimum it announces. For the shadow, the limit also changed between 0.57.1 and
   0.57.2. Look for this in every new limit that is not a whole number.
@@ -46,6 +52,7 @@ A value the schema accepts must work in every version of its file.
 
 `general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
 (0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`misc`, `binds`, `group`, `cursor`, the
-layouts, …). Animation curves, key bindings, monitors and window rules are not options (contract
-§17, item 5).
+touch screens, virtual keyboards, and every other category (`misc`, `binds`, `group`, `cursor`, …).
+`dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
+them. Animation curves, key bindings, monitors and window rules are not options (contract §17,
+item 5).
