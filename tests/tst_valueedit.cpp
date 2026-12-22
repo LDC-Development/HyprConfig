@@ -19,6 +19,7 @@
 #include <QByteArray>
 #include <QTest>
 #include <random>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -48,6 +49,13 @@ constexpr std::string_view kSchemas = R"j({
       "x-enumCaseInsensitive": true
     },
     "tint": { "type": "string", "format": "color" },
+    "paint": {
+      "type": "string",
+      "format": "color",
+      "enum": ["#FF0000", "#00FF0080", "#0000ffff"],
+      "x-enumLabels": ["Red", "Green", "Blue"]
+    },
+    "shortTint": { "type": "string", "format": "color", "maxLength": 7 },
     "command": { "type": "string", "x-executes": true },
     "fixed": { "type": "integer", "readOnly": true },
     "names": {
@@ -154,6 +162,74 @@ constexpr std::string_view kSchemas = R"j({
         }
       },
       "x-order": ["a", "b", "c", "d"]
+    },
+    "fixedItems": {
+      "type": "array",
+      "maxItems": 3,
+      "x-ordered": true,
+      "items": { "type": "integer", "readOnly": true, "default": 1 }
+    },
+    "fixedEntries": {
+      "type": "object",
+      "maxProperties": 3,
+      "additionalProperties": { "type": "integer", "readOnly": true, "default": 1 }
+    },
+    "fixedPaint": {
+      "type": "object",
+      "properties": {
+        "a": { "type": "integer" },
+        "b": {
+          "type": "string",
+          "enum": ["Fit", "Fill"],
+          "x-enumLabels": ["Fit", "Fill"],
+          "x-enumCaseInsensitive": true,
+          "readOnly": true
+        }
+      },
+      "x-order": ["a", "b"]
+    },
+    "fixedField": {
+      "type": "object",
+      "default": { "b": 7 },
+      "properties": { "a": { "type": "integer" }, "b": { "type": "integer", "readOnly": true } },
+      "x-order": ["a", "b"]
+    },
+    "fixedRows": {
+      "type": "object",
+      "maxProperties": 3,
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 3,
+        "items": { "type": "integer", "readOnly": true, "default": 1 },
+        "default": [5, 6]
+      }
+    },
+    "defaults": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "default": { "a": 1, "b": 7, "c": { "d": 8 } },
+        "properties": {
+          "a": { "type": "integer" },
+          "b": { "type": "integer", "readOnly": true },
+          "c": {
+            "type": "object",
+            "properties": { "d": { "type": "integer", "readOnly": true, "default": 9 } }
+          },
+          "e": {
+            "type": "object",
+            "properties": {
+              "f": { "type": "integer", "default": 3 },
+              "g": { "type": "integer" }
+            },
+            "x-order": ["f", "g"],
+            "readOnly": true
+          },
+          "h": { "type": "array", "maxItems": 3, "items": { "type": "integer" }, "readOnly": true }
+        },
+        "x-order": ["a", "b", "c", "e", "h"]
+      }
     },
     "lockedItems": {
       "type": "array",
@@ -340,6 +416,41 @@ std::string commandsIn(const ValueSchema &node, const json::Value &value)
     return commands;
 }
 
+// The read-only parts that `value` sets to something other than their default.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the nesting of the schemas above.
+void addReadOnly(const ValueSchema &node, const json::Value &value, std::multiset<std::string> &out)
+{
+    const ValueSchema &shape = resolved(node);
+    const Annotations own = annotations(node);
+    if (own.readOnly) {
+        if (own.defaultValue == nullptr || !(*own.defaultValue == value)) {
+            out.insert(textOf(value));
+        }
+    } else if (shape.kind == ValueSchema::Kind::List) {
+        for (const json::Value &item : value.items()) {
+            addReadOnly(*shape.items, item, out);
+        }
+    } else if (shape.kind != ValueSchema::Kind::Scalar) {
+        for (const json::Member &member : value.members()) {
+            const Field *field = shape.findField(member.key);
+            const ValueSchema *child = shape.entries.get();
+            if (field != nullptr) {
+                child = field->schema.get();
+            }
+            if (child != nullptr) {
+                addReadOnly(*child, member.value, out);
+            }
+        }
+    }
+}
+
+std::multiset<std::string> readOnlyIn(const ValueSchema &node, const json::Value &value)
+{
+    std::multiset<std::string> parts;
+    addReadOnly(node, value, parts);
+    return parts;
+}
+
 class TestValueEdit : public QObject
 {
     Q_OBJECT
@@ -384,6 +495,20 @@ void TestValueEdit::edits_data()
     row("not a color", "tint", R"("#ff0000")", R"(["set",[],"red"])", "BadFormat");
     row("the other colors of a list", "tints", R"(["#ff0000","#00ff00"])",
         R"(["set",[],["#FF0000FF","#0000FFFF"]])", R"(["#ff0000","#0000FFFF"])");
+
+    row("a listed color", "paint", R"("#FF0000")", R"(["set",[],"#00FF0080"])", R"("#00FF0080")");
+    row("a listed color, another form", "paint", R"("#00FF0080")", R"(["set",[],"#ff0000ff"])",
+        R"("#FF0000")");
+    row("a listed color, a shorter form", "paint", R"("#FF0000")", R"(["set",[],"#0000FF"])",
+        R"("#0000ffff")");
+    row("no listed color", "paint", R"("#FF0000")", R"(["set",[],"#00FF00FF"])", "NotAllowed");
+    row("the same color, not as listed", "paint", R"("#ff0000")", R"(["set",[],"#FF0000FF"])",
+        R"("#FF0000")");
+    row("a color with no room for alpha", "shortTint", R"("#FF0000")", R"(["set",[],"#00FF00FF"])",
+        R"("#00FF00")");
+    row("a short color", "shortTint", R"("#FF0000")", R"(["set",[],"#00FF00"])", R"("#00FF00")");
+    row("no room for alpha, which is there", "shortTint", R"("#FF0000")",
+        R"(["set",[],"#00FF0080"])", "TooLong");
 
     // Groups.
     row("a field", "margins", R"({"left":1,"x":[1],"top":2})", R"(["set",["top"],9])",
@@ -564,6 +689,55 @@ void TestValueEdit::edits_data()
         R"(["insert",[],0,{"a":1,"b":1}])", R"([{"a":1,"b":1}])");
     row("a new item with a changed read-only field", "lockedItems", "[]",
         R"(["insert",[],0,{"b":2}])", "ReadOnly /0/b");
+    row("a new item, its default", "defaults", "[]", R"(["insert",[],0,{"a":1,"b":7,"c":{"d":8}}])",
+        R"([{"a":1,"b":7,"c":{"d":8}}])");
+    row("a new item, part of its default", "defaults", "[]", R"(["insert",[],0,{"a":5,"b":7}])",
+        R"([{"a":5,"b":7}])");
+    row("a new item, not its default", "defaults", "[]", R"(["insert",[],0,{"a":1,"b":8}])",
+        "ReadOnly /0/b");
+    row("the default of the field itself", "defaults", "[]", R"(["insert",[],0,{"c":{"d":9}}])",
+        R"([{"c":{"d":9}}])");
+    row("the default of the whole value", "fixedField", R"({"a":1})", R"(["set",[],{"b":7}])",
+        R"({"b":7})");
+    row("no default at all", "defaults", "[]", R"(["insert",[],0,{"c":{"d":7}}])",
+        "ReadOnly /0/c/d");
+    row("the default of the list", "fixedRows", "{}", R"(["add",[],"p",[5,6]])", R"({"p":[5,6]})");
+    row("the default of the items", "fixedRows", "{}", R"(["add",[],"p",[1,1,1]])",
+        R"({"p":[1,1,1]})");
+    row("the default of another item", "fixedRows", "{}", R"(["add",[],"p",[6]])", "ReadOnly /p/0");
+    row("a new read-only group of defaults", "defaults", "[]", R"(["insert",[],0,{"e":{"f":3}}])",
+        R"([{"e":{"f":3}}])");
+    row("a new read-only group, another value", "defaults", "[]",
+        R"(["insert",[],0,{"e":{"f":4}}])", "ReadOnly /0/e");
+    row("a new read-only group, a value without a default", "defaults", "[]",
+        R"(["insert",[],0,{"e":{"f":3,"g":1}}])", "ReadOnly /0/e");
+    row("a new read-only list, empty", "defaults", "[]", R"(["insert",[],0,{"h":[]}])",
+        R"([{"h":[]}])");
+    row("a new read-only list, not empty", "defaults", "[]", R"(["insert",[],0,{"h":[1]}])",
+        "ReadOnly /0/h");
+
+    // Items and entries that are read-only themselves.
+    row("a new read-only item", "fixedItems", "[1,2]", R"(["insert",[],0,9])", "ReadOnly /0");
+    row("a new read-only item, its default", "fixedItems", "[1,2]", R"(["insert",[],0,1])",
+        "[1,1,2]");
+    row("moving a read-only item", "fixedItems", "[1,2]", R"(["move",[],0,1])", "[2,1]");
+    row("a list of read-only items", "fixedItems", "[1,2]", R"(["set",[],[1,2,1]])", "[1,2,1]");
+    row("a list of read-only items, changed", "fixedItems", "[1,2]", R"(["set",[],[1,1]])",
+        "ReadOnly /1");
+    row("a list of read-only items, shorter", "fixedItems", "[1,2]", R"(["set",[],[1]])",
+        "ReadOnly /1");
+    row("a new read-only entry", "fixedEntries", R"({"p":7})", R"(["add",[],"q",9])",
+        "ReadOnly /q");
+    row("a new read-only entry, its default", "fixedEntries", R"({"p":7})", R"(["add",[],"q",1])",
+        R"({"p":7,"q":1})");
+    row("renaming a read-only entry", "fixedEntries", R"({"p":7})", R"(["rename",[],"p","q"])",
+        "ReadOnly /p");
+    row("a map of read-only entries", "fixedEntries", R"({"p":7})", R"(["set",[],{"p":7,"q":1}])",
+        R"({"p":7,"q":1})");
+    row("a map without a read-only entry", "fixedEntries", R"({"p":7})", R"(["set",[],{}])",
+        "ReadOnly /p");
+    row("the text of a read-only field", "fixedPaint", R"({"b":"fILL"})",
+        R"(["set",[],{"a":1,"b":"Fill"}])", R"({"b":"fILL","a":1})");
     row("removing an item with a read-only field", "lockedItems", R"([{"b":2}])",
         R"(["remove",[0]])", "[]");
 }
@@ -690,7 +864,7 @@ void TestValueEdit::newValues()
 }
 
 // Random edits, one after another. Whatever happens, a valid value stays valid, commands stay as
-// they were, and a refused edit says why.
+// they were, no read-only part gets a new value, and a refused edit says why.
 void TestValueEdit::randomEdits()
 {
     const std::vector<std::pair<std::string, std::string>> starts{
@@ -705,8 +879,15 @@ void TestValueEdit::randomEdits()
         {"either", R"(["a"])"},
         {"locked", R"({"a":1,"b":2,"c":{"a":1}})"},
         {"lockedItems", R"([{"a":1,"b":2}])"},
+        {"fixedItems", "[7,8]"},
+        {"fixedEntries", R"({"p":7})"},
     };
     const std::vector<std::string> values{
+        "[7,8,1]",
+        "[8,7]",
+        "[1,9]",
+        R"({"p":7,"q":1})",
+        R"({"p":9})",
         R"({"args":["z"]})",
         "0",
         "1",
@@ -754,6 +935,7 @@ void TestValueEdit::randomEdits()
         const ValueSchema &schema = schemas().at(name);
         json::Value value = parsed(start);
         const std::string commands = commandsIn(schema, value);
+        const std::multiset<std::string> readOnly = readOnlyIn(schema, value);
         for (int i = 0; i < 8; ++i) {
             std::string path;
             for (auto length = random() % 4; length > 0; --length) {
@@ -781,6 +963,8 @@ void TestValueEdit::randomEdits()
             ++accepted[edit.substr(2, 3)];
             QVERIFY2(validateValue(schema, value).empty(), context.c_str());
             QVERIFY2(commandsIn(schema, value) == commands, context.c_str());
+            // Some can go, with the item they are in, but none is new.
+            QVERIFY2(std::ranges::includes(readOnly, readOnlyIn(schema, value)), context.c_str());
         }
     }
     QCOMPARE(accepted.size(), std::size_t{6}); // every kind of edit was accepted at times

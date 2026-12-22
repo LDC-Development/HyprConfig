@@ -54,7 +54,7 @@ struct AddEntry
     json::Value value;
 };
 
-// The entry stays where it is, with everything in it.
+// The entry stays where it is, with everything in it. A read-only entry keeps its key.
 struct RenameKey
 {
     ValuePath map;
@@ -88,7 +88,8 @@ struct CurrentValue
 // edit could break: a count, equal items, a required field. An item that was already wrong does not
 // stand in the way of the others.
 // - A field that a group does not list is refused (BadKey): the user cannot have seen it.
-// - A read-only field inside a given value must be what it was or, in a new part, its default.
+// - A read-only part inside a given value must be what it was, and stay there. A new one must be
+//   its default, or its place in the default of what is around it.
 //
 // When the scope does not set the option, editing a part of it makes a value there, from what it
 // inherits. That value has no unknown fields and is valid as a whole. It is refused (CommandInside)
@@ -97,7 +98,7 @@ struct CurrentValue
 //
 // What is kept of a part that the user gives anew (schema contract §5.4 and §12; ui-bridge §16):
 // - an enum value or a color that means the same as before stays as it was written; any other one
-//   gets the spelling of the schema, and a color the form #RRGGBBAA;
+//   gets the spelling of the schema, and a color the form #RRGGBBAA where the schema takes it;
 // - a group keeps its unknown fields, and a map those of the entries that keep their key;
 // - a list item keeps its own only where the item at the same position is still the same. To change
 //   an item without losing them, edit the item, not the list.

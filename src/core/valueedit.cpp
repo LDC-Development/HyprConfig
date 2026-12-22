@@ -163,10 +163,11 @@ json::Value onlyKnown(const ValueSchema &node, const json::Value &value)
     return value.clone();
 }
 
+constexpr std::size_t kOpaqueLength = 7; // #RRGGBB
+
 // A color with its alpha channel (§9.3).
 std::string fullColor(std::string_view color)
 {
-    constexpr std::size_t kOpaqueLength = 7; // #RRGGBB
     return std::string(color) + (color.size() == kOpaqueLength ? "FF" : "");
 }
 
@@ -229,45 +230,106 @@ bool sameMeaning(const ValueSchema &node, const json::Value &old, const json::Va
     return true;
 }
 
+// The values that the schema gives a part when it is new: its own default, and its place in the
+// default of each part around it.
+using Defaults = std::vector<const json::Value *>;
+
+Defaults defaultsBelow(const Defaults &around, const ValuePathStep &step, const ValueSchema &node)
+{
+    Defaults defaults;
+    if (const json::Value *own = annotations(node).defaultValue) {
+        defaults.push_back(own);
+    }
+    for (const json::Value *value : around) {
+        if (const json::Value *part = partAt(value, {&step, 1})) {
+            defaults.push_back(part);
+        }
+    }
+    return defaults;
+}
+
+// Whether the user chose nothing in `given`, a new part: it is one of its defaults or, when it has
+// none, it is empty or a group made of the defaults of its fields (ui-bridge §7, newValue()).
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+bool isDefault(const ValueSchema &node, const Defaults &defaults, const json::Value &given)
+{
+    if (!defaults.empty()) {
+        return std::ranges::any_of(defaults, [&node, &given](const json::Value *value) {
+            return sameMeaning(node, *value, given);
+        });
+    }
+    const ValueSchema &shape = resolved(node);
+    if (shape.kind != Kind::Group) {
+        return shape.kind != Kind::Scalar && given.items().empty() && given.members().empty();
+    }
+    for (const json::Member &member : given.members()) { // NOLINT(readability-use-anyofallof)
+        const ValueSchema *child = memberNode(shape, member.key);
+        if (child == nullptr ||
+            !isDefault(*child, defaultsBelow({}, member.key, *child), member.value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Makes the value to keep from the one the user gave. Whether it is valid is checked afterwards.
 class Builder
 {
   public:
-    // `path` is where the value is.
-    explicit Builder(ValuePath path) : m_path(std::move(path)) {}
-
-    // `old` is the value that `given` replaces, or null.
-    // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
-    json::Value build(const ValueSchema &node, const json::Value *old, const json::Value &given)
+    // Makes the part at `path`. `old` is the value that `given` replaces, or null.
+    json::Value make(const ValueSchema &node, ValuePath path, const json::Value *old,
+                     const json::Value &given)
     {
-        const ValueSchema &shape = resolved(node);
-        if (shape.kind == Kind::Scalar) {
-            return old != nullptr && sameScalar(shape.scalar, *old, given)
-                       ? old->clone()
-                       : asInSchema(shape.scalar, given);
+        m_path = std::move(path);
+        if (m_path.empty()) {
+            return build(node, old, defaultsBelow({}, {}, node), given);
         }
-        if (shape.kind == Kind::List && given.kind() == json::Kind::Array) {
-            return buildList(*shape.items, old, given.items());
-        }
-        if (isObject(shape) && given.kind() == json::Kind::Object) {
-            return buildObject(shape, old, given);
-        }
-        return given.clone();
+        ValuePathStep step = std::move(m_path.back());
+        m_path.pop_back();
+        return buildBelow(std::move(step), node, old, {}, given);
     }
 
     [[nodiscard]] Issues takeIssues() { return std::move(m_issues); }
 
   private:
-    // A new scalar: an enum value as the schema spells it, a color with its alpha channel.
+    // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+    json::Value build(const ValueSchema &node, const json::Value *old, const Defaults &defaults,
+                      const json::Value &given)
+    {
+        const ValueSchema &shape = resolved(node);
+        if (shape.kind == Kind::Scalar) {
+            const bool keep = old != nullptr && sameScalar(shape.scalar, *old, given) &&
+                              !checkValue(shape.scalar, *old);
+            return keep ? old->clone() : asInSchema(shape.scalar, given);
+        }
+        if (shape.kind == Kind::List && given.kind() == json::Kind::Array) {
+            return buildList(*shape.items, old, defaults, given.items());
+        }
+        if (isObject(shape) && given.kind() == json::Kind::Object) {
+            return buildObject(shape, old, defaults, given);
+        }
+        return given.clone();
+    }
+
+    // A new scalar: an enum value as the schema spells it, a color with its alpha channel unless
+    // the schema has no room for one.
     static json::Value asInSchema(const ScalarSchema &scalar, const json::Value &given)
     {
-        if (given.kind() == json::Kind::String && isColorNode(scalar)) {
-            return json::Value::fromString(fullColor(given.string()));
+        if (given.kind() != json::Kind::String) {
+            return given.clone();
         }
-        if (given.kind() == json::Kind::String && scalar.enumCaseInsensitive) {
-            for (const json::Value &value : scalar.enumValues) {
-                if (equalIgnoringAsciiCase(value.string(), given.string())) {
-                    return value.clone();
+        for (const json::Value &value : scalar.enumValues) {
+            if (sameScalar(scalar, value, given)) {
+                return value.clone();
+            }
+        }
+        if (isColorNode(scalar)) {
+            const std::string full = fullColor(given.string());
+            const std::string opaque = full.substr(0, kOpaqueLength);
+            for (const std::string &color : {full, opaque}) {
+                if (equalIgnoringAsciiCase(fullColor(color), full) &&
+                    !checkString(color, scalar.string)) {
+                    return json::Value::fromString(color);
                 }
             }
         }
@@ -275,16 +337,21 @@ class Builder
     }
 
     // NOLINTNEXTLINE(misc-no-recursion)
-    json::Value buildList(const ValueSchema &node, const json::Value *old,
+    json::Value buildList(const ValueSchema &node, const json::Value *old, const Defaults &defaults,
                           std::span<const json::Value> given)
     {
         const std::span<const json::Value> before =
             old != nullptr ? old->items() : std::span<const json::Value>{};
+        const bool readOnly = annotations(node).readOnly;
         std::vector<json::Value> items;
         items.reserve(given.size());
         for (std::size_t i = 0; i < given.size(); ++i) {
-            const bool same = i < before.size() && sameMeaning(node, before[i], given[i]);
-            items.push_back(buildBelow(i, node, same ? &before[i] : nullptr, given[i]));
+            const bool keeps =
+                i < before.size() && (readOnly || sameMeaning(node, before[i], given[i]));
+            items.push_back(buildBelow(i, node, keeps ? &before[i] : nullptr, defaults, given[i]));
+        }
+        for (std::size_t i = given.size(); readOnly && i < before.size(); ++i) {
+            report(IssueCode::ReadOnly, i);
         }
         return json::Value::fromItems(std::move(items));
     }
@@ -292,50 +359,54 @@ class Builder
     // What was there keeps its order; what is new comes after it.
     // NOLINTNEXTLINE(misc-no-recursion)
     json::Value buildObject(const ValueSchema &shape, const json::Value *old,
-                            const json::Value &given)
+                            const Defaults &defaults, const json::Value &given)
     {
         std::vector<json::Member> members;
+        const auto add = [&](const std::string &key, json::Value value) {
+            members.push_back({.key = key, .value = std::move(value)});
+        };
         const std::span<const json::Member> before =
             old != nullptr ? old->members() : std::span<const json::Member>{};
-        for (const json::Member &member : before) {
-            const ValueSchema *node = memberNode(shape, member.key);
-            const json::Value *value = given.find(member.key);
+        for (const auto &[key, was] : before) {
+            const ValueSchema *node = memberNode(shape, key);
+            const json::Value *value = given.find(key);
             if (node == nullptr) {
-                members.push_back({.key = member.key, .value = member.value.clone()});
+                add(key, was.clone());
             } else if (value != nullptr) {
-                members.push_back({
-                    .key = member.key,
-                    .value = buildBelow(member.key, *node, &member.value, *value),
-                });
-            } else if (shape.kind == Kind::Group && annotations(*node).readOnly) {
-                report(IssueCode::ReadOnly, member.key);
+                add(key, buildBelow(key, *node, &was, defaults, *value));
+            } else if (annotations(*node).readOnly) {
+                report(IssueCode::ReadOnly, key);
             }
         }
-        for (const json::Member &member : given.members()) {
-            const ValueSchema *node = memberNode(shape, member.key);
+        for (const auto &[key, value] : given.members()) {
+            const ValueSchema *node = memberNode(shape, key);
             if (node == nullptr) {
-                report(IssueCode::BadKey, member.key);
-            } else if (old == nullptr || old->find(member.key) == nullptr) {
-                members.push_back({
-                    .key = member.key,
-                    .value = buildBelow(member.key, *node, nullptr, member.value),
-                });
+                report(IssueCode::BadKey, key);
+            } else if (old == nullptr || old->find(key) == nullptr) {
+                add(key, buildBelow(key, *node, nullptr, defaults, value));
             }
         }
         return objectOf(std::move(members));
     }
 
+    // `around` holds the defaults of the list, group or map that the part is in.
     // NOLINTNEXTLINE(misc-no-recursion)
     json::Value buildBelow(ValuePathStep step, const ValueSchema &node, const json::Value *old,
-                           const json::Value &given)
+                           const Defaults &around, const json::Value &given)
     {
-        const Annotations own = annotations(node);
-        const json::Value *allowed = old != nullptr ? old : own.defaultValue;
-        if (own.readOnly && (allowed == nullptr || !sameMeaning(node, *allowed, given))) {
+        const bool readOnly = annotations(node).readOnly;
+        if (readOnly && old != nullptr) {
+            if (!sameMeaning(node, *old, given)) {
+                report(IssueCode::ReadOnly, std::move(step));
+            }
+            return old->clone();
+        }
+        const Defaults defaults = defaultsBelow(around, step, node);
+        if (readOnly && !isDefault(node, defaults, given)) {
             report(IssueCode::ReadOnly, step);
         }
         m_path.push_back(std::move(step));
-        json::Value value = build(node, old, given);
+        json::Value value = build(node, old, defaults, given);
         m_path.pop_back();
         return value;
     }
@@ -572,8 +643,12 @@ class Editor
         if (map == nullptr) {
             return refused(IssueCode::BadPath, edit.map);
         }
+        const ValuePath entry = below(edit.map, edit.oldKey);
         if (map->find(edit.oldKey) == nullptr) {
-            return refused(IssueCode::BadPath, below(edit.map, edit.oldKey));
+            return refused(IssueCode::BadPath, entry);
+        }
+        if (schemaAt(m_schema, entry).readOnly) { // the old key would lose its value
+            return refused(IssueCode::ReadOnly, entry);
         }
         std::vector<json::Member> members = copyOf(map->members());
         if (edit.newKey != edit.oldKey) {
@@ -620,8 +695,8 @@ class Editor
                     : IssueCode::WrongType;
             return code ? Result(refused(*code, path)) : Result(given.clone());
         }
-        Builder builder(path);
-        json::Value value = builder.build(*part.schema, old, given);
+        Builder builder;
+        json::Value value = builder.make(*part.schema, path, old, given);
         Issues issues = builder.takeIssues();
         for (Issue &issue : validateValue(*part.schema, value)) {
             issue.path.insert(issue.path.begin(), path.begin(), path.end());
