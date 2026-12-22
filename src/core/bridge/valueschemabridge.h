@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/issue.h"
+#include "core/schematranslation.h"
 #include "core/valueschema.h"
 
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <QVariant>
+#include <string>
 #include <vector>
 
 namespace hyprconfig::bridge {
@@ -18,7 +20,8 @@ namespace hyprconfig::bridge {
 // `ValueSchema` of the bridge (docs/contracts/ui-bridge.md §7): a node of a value's schema, with
 // `$ref` resolved, and the nodes below it.
 //
-// It reads from the core's node, which must outlive it.
+// It reads from the core's node, which must outlive it. The texts are in the language of the
+// translation it was made with.
 class ValueSchemaBridge : public QObject
 {
     Q_OBJECT
@@ -71,7 +74,8 @@ class ValueSchemaBridge : public QObject
     // What a node gets from where it is.
     struct Place
     {
-        QString name;          // of a group's field
+        std::string at; // of its texts (core/schematranslation.h): an option's id at the root
+        QString name;   // of a group's field
         bool required = false; // a group's field
         bool readOnly = false; // a node above says so
         bool executes = false; // a node above is a command field
@@ -118,7 +122,8 @@ class ValueSchemaBridge : public QObject
     Q_PROPERTY(QStringList anyTypes READ anyTypes CONSTANT)
 
   public:
-    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place, QObject *parent);
+    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place,
+                      const core::schema::Translation &translation, QObject *parent);
     ~ValueSchemaBridge() override;
     ValueSchemaBridge(const ValueSchemaBridge &) = delete;
     ValueSchemaBridge &operator=(const ValueSchemaBridge &) = delete;
@@ -128,16 +133,16 @@ class ValueSchemaBridge : public QObject
     [[nodiscard]] Kind kind() const;
     [[nodiscard]] QString name() const { return m_place.name; }
     [[nodiscard]] bool required() const { return m_place.required; }
-    [[nodiscard]] QString title() const;
-    [[nodiscard]] QString description() const;
+    [[nodiscard]] QString title() const { return m_title; }
+    [[nodiscard]] QString description() const { return m_description; }
     [[nodiscard]] QVariant defaultValue() const;
     [[nodiscard]] bool readOnly() const;
     [[nodiscard]] bool deprecated() const;
     [[nodiscard]] bool executes() const;
     [[nodiscard]] bool containsExecutes() const;
     [[nodiscard]] QVariantList enumValues() const;
-    [[nodiscard]] QStringList enumLabels() const;
-    [[nodiscard]] QStringList enumDescriptions() const;
+    [[nodiscard]] QStringList enumLabels() const { return m_enumLabels; }
+    [[nodiscard]] QStringList enumDescriptions() const { return m_enumDescriptions; }
     [[nodiscard]] bool enumCaseInsensitive() const;
     [[nodiscard]] Format format() const;
     [[nodiscard]] bool alpha() const;
@@ -177,7 +182,9 @@ class ValueSchemaBridge : public QObject
 
   private:
     [[nodiscard]] std::unique_ptr<ValueSchemaBridge>
-    makeChild(const core::schema::ValueSchema &node, QString name = {}, bool required = false);
+    makeChild(const core::schema::ValueSchema &node, std::string at,
+              const core::schema::Translation &translation, QString name = {},
+              bool required = false);
     // The node's own value for strings: a string, or an x-anyType that holds some.
     [[nodiscard]] bool hasText() const;
     [[nodiscard]] QVariant newField(const ValueSchemaBridge &field) const;
@@ -185,6 +192,10 @@ class ValueSchemaBridge : public QObject
     const core::schema::ValueSchema &m_node;  // with what is written next to a `$ref`
     const core::schema::ValueSchema &m_shape; // with the `$ref` resolved
     Place m_place;
+    QString m_title;
+    QString m_description;
+    QStringList m_enumLabels;
+    QStringList m_enumDescriptions;
     // The strings of an `array-of-string` have no node in the schema (schema contract §5.8), so one
     // is made for them.
     std::unique_ptr<const core::schema::ValueSchema> m_stringItem;

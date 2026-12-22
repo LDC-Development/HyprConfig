@@ -16,8 +16,8 @@ namespace hyprconfig::bridge {
 
 CoreBridge *CoreBridge::s_instance = nullptr;
 
-CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets)
-    : m_targets(std::move(targets))
+CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language)
+    : m_targets(std::move(targets)), m_language(std::move(language))
 {
     // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
     for (const auto &target : m_targets) {

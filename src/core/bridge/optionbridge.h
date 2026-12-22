@@ -3,6 +3,7 @@
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/valueschemabridge.h"
 #include "core/schemacatalog.h"
+#include "core/schematranslation.h"
 
 #include <cstdint>
 #include <QList>
@@ -110,7 +111,8 @@ class OptionBridge : public QObject
 
   public:
     // `option` is one of the options of `target`'s schema, which outlives this object.
-    OptionBridge(const core::schema::Option &option, TargetBridge *target);
+    OptionBridge(const core::schema::Option &option, const core::schema::Translation &translation,
+                 TargetBridge *target);
 
     // The section that lists the option. Called once, before QML sees the option.
     void setSection(OptionSectionBridge *section) { m_section = section; }
@@ -118,7 +120,7 @@ class OptionBridge : public QObject
     [[nodiscard]] QString id() const;
     [[nodiscard]] QString title() const { return m_schema.title(); }
     [[nodiscard]] QString description() const { return m_schema.description(); }
-    [[nodiscard]] QStringList keywords() const;
+    [[nodiscard]] QStringList keywords() const { return m_keywords; }
     [[nodiscard]] OptionPageBridge *page() const;
     [[nodiscard]] OptionSectionBridge *section() const { return m_section; }
     [[nodiscard]] TargetBridge *target() const { return m_target; }
@@ -132,7 +134,7 @@ class OptionBridge : public QObject
     [[nodiscard]] bool readOnly() const { return m_schema.readOnly(); }
     [[nodiscard]] bool executes() const { return m_schema.executes(); }
     [[nodiscard]] bool deprecated() const { return m_schema.deprecated(); }
-    [[nodiscard]] QString deprecationMessage() const;
+    [[nodiscard]] QString deprecationMessage() const { return m_deprecationMessage; }
     [[nodiscard]] OptionBridge *replacement() const;
     [[nodiscard]] QString since() const;
     [[nodiscard]] QString until() const;
@@ -188,6 +190,8 @@ class OptionBridge : public QObject
 
     const core::schema::Option &m_option;
     ValueSchemaBridge m_schema;
+    QStringList m_keywords;
+    QString m_deprecationMessage;
     TargetBridge *m_target;
     OptionSectionBridge *m_section = nullptr;
 };
