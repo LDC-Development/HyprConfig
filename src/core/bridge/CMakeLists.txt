@@ -12,6 +12,7 @@ qt_add_qml_module(hyprconfig_bridge
     SOURCES
         corebridge.cpp
         corebridge.h
+        issuebridge.cpp
         issuebridge.h
         optionbridge.cpp
         optionbridge.h

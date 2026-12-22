@@ -11,23 +11,36 @@
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/valueschemabridge.h"
 #include "core/issue.h"
+#include "core/json.h"
+#include "core/optionvalues.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schematranslation.h"
 #include "core/valuecheck.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <QColor>
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocale>
 #include <QMetaEnum>
+#include <QMetaProperty>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSignalSpy>
 #include <QString>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
+#include <QTranslator>
+#include <random>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -115,7 +128,7 @@ constexpr std::string_view kSmallSchema = R"({
       "id": "page",
       "title": "Page",
       "sections": [
-        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd"] }
+        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any"] }
       ]
     }
   ],
@@ -201,6 +214,15 @@ constexpr std::string_view kSmallSchema = R"({
       "readOnly": true,
       "default": "example",
       "title": "Command"
+    },
+    "any": { "type": "number", "default": 0, "title": "Any" },
+    "word": { "type": "string", "minLength": 3, "default": "abc", "title": "Word" },
+    "pair": {
+      "type": "object",
+      "properties": { "key": { "type": "integer" } },
+      "required": ["key"],
+      "default": { "key": 1 },
+      "title": "Pair"
     }
   },
   "storage": {
@@ -212,7 +234,10 @@ constexpr std::string_view kSmallSchema = R"({
       "tint": { "global": { "location": "main", "path": ["tint"] } },
       "free": { "global": { "location": "main", "path": ["free"] } },
       "mixed": { "global": { "location": "main", "path": ["mixed"] } },
-      "cmd": { "global": { "location": "main", "path": ["cmd"] } }
+      "cmd": { "global": { "location": "main", "path": ["cmd"] } },
+      "word": { "global": { "location": "main", "path": ["word"] } },
+      "any": { "global": { "location": "main", "path": ["any"] } },
+      "pair": { "global": { "location": "main", "path": ["pair"] } }
     },
     "migrations": []
   }
@@ -242,6 +267,50 @@ core::schema::Translation exampleTranslation()
     return std::move(*translation);
 }
 
+// The value `text` of an option in the user's files.
+core::schema::SavedValue savedValue(const core::schema::SchemaFile &file, std::string_view id,
+                                    std::string monitor, std::string_view text)
+{
+    auto read = core::json::parse(text, core::json::schemaFileLimits);
+    auto *value = std::get_if<core::json::Value>(&read);
+    const core::schema::Option *option = file.catalog.find(id);
+    if (value == nullptr || option == nullptr) {
+        qFatal("a saved value of the test is not valid");
+    }
+    return {
+        .option = static_cast<std::size_t>(option - file.catalog.options.data()),
+        .monitor = std::move(monitor),
+        .value = std::move(*value),
+    };
+}
+
+// The two schemas, with values in the files of the user.
+std::unique_ptr<CoreBridge> makeCoreWithFiles(std::uint32_t minor = 3)
+{
+    const core::schema::Version version{.major = 1, .minor = minor};
+    core::schema::SchemaFile example = exampleSchema();
+    std::vector<core::schema::SavedValue> saved;
+    const auto add = [&](std::string_view id, std::string monitor, std::string_view text) {
+        saved.push_back(savedValue(example, id, std::move(monitor), text));
+    };
+    add("panel.height", "", "40");
+    add("panel.height", "DP-1", "24");
+    add("panel.position", "HDMI-A-1", R"("left")");
+    add("panel.autohide", "", "true");
+    add("panel.accent", "", R"("#abcdef")");
+    add("panel.entries", "", R"([{"id":"clock","x":1},{"id":"tray","enabled":false}])");
+    add("panel.hidden_items", "", R"(["a","-",5])");
+    add("idle.timeout", "", R"("soon")");
+    add("idle.steps", "", R"([{"name":"dim","seconds":9,"action":["run","me"]}])");
+    add("wallpaper.fill_mode", "", R"("fit")");
+    add("weather.token", "", R"("hush")");
+    std::vector<std::unique_ptr<TargetBridge>> targets;
+    targets.push_back(std::make_unique<TargetBridge>(
+        std::move(example), version, core::schema::Translation{}, std::move(saved)));
+    targets.push_back(std::make_unique<TargetBridge>(smallSchema(), version));
+    return std::make_unique<CoreBridge>(std::move(targets));
+}
+
 std::unique_ptr<CoreBridge> makeCore(core::schema::Version version = {.major = 1, .minor = 3})
 {
     std::vector<std::unique_ptr<TargetBridge>> targets;
@@ -256,14 +325,22 @@ QString run(QQmlEngine &engine, const QString &expression)
 {
     QQmlComponent component(&engine);
     component.setData(
-        QStringLiteral("import QtQml\n"
-                       "import HyprConfig.Core\n"
-                       "QtObject {\n"
-                       "  function ex(id) { return Core.target('example_shell').option(id) }\n"
-                       "  function sm(id) { return Core.target('small').option(id) }\n"
-                       "  function ids(list) { return Array.from(list, o => o.id).join(' ') }\n"
-                       "  function run(): string { return String(JSON.stringify(%1)) }\n"
-                       "}\n")
+        QStringLiteral(
+            "import QtQml\n"
+            "import HyprConfig.Core\n"
+            "QtObject {\n"
+            "  function ex(id) { return Core.target('example_shell').option(id) }\n"
+            "  function sm(id) { return Core.target('small').option(id) }\n"
+            "  function ids(list) { return Array.from(list, o => o.id).join(' ') }\n"
+            "  function on(monitor) { return Core.targets[0].setScopeMonitor(monitor) }\n"
+            // The only issue of a refused edit: its code, by name, and its path.
+            "  function no(result, code) {\n"
+            "    return !result.ok && result.issues.length === 1\n"
+            "        && result.issues[0].code === Issue[code] ? result.issues[0].path\n"
+            "        : 'not ' + code\n"
+            "  }\n"
+            "  function run(): string { return String(JSON.stringify(%1)) }\n"
+            "}\n")
             .arg(expression)
             .toUtf8(),
         QUrl(QStringLiteral("test.qml")));
@@ -284,6 +361,15 @@ class TestBridge : public QObject
     void expressions_data();
     void expressions();
     void versions();
+    void editing_data();
+    void editing();
+    void messages_data();
+    void messages();
+    void messagesAreTranslated();
+    void signalsTellEveryChange();
+    void handlersSeeTheNewState();
+    void bindingsFollowEdits();
+    void wholeNumbersStayWhole();
     void translated_data();
     void translated();
     void everyTranslationIsShown();
@@ -573,6 +659,558 @@ void TestBridge::versions()
         QQmlEngine engine;
         QCOMPARE(run(engine, state), QString::fromLatin1(expected));
     }
+}
+
+void TestBridge::editing_data()
+{
+    QTest::addColumn<QString>("expression");
+    QTest::addColumn<QString>("expected");
+    const auto row = [](const char *name, const char *expression, const char *expected) {
+        QTest::newRow(name) << QString::fromUtf8(expression) << QString::fromUtf8(expected);
+    };
+
+    // §6.3: what the files set
+    row("set in the files",
+        "(o => [o.isSet, o.value, o.effectiveValue, o.savedValue, o.isModified, "
+        "o.effectiveSource === Option.FromScope])(ex('panel.height'))",
+        "[true,40,40,40,false,true]");
+    row("nothing is modified",
+        "[Core.hasUnsavedChanges, Core.targets[0].hasUnsavedChanges, "
+        "Core.targets[0].modifiedOptions.length]",
+        "[false,false,0]");
+    row("overriddenOn",
+        "[Array.from(ex('panel.height').overriddenOn), ex('panel.accent').overriddenOn.length]",
+        R"([["DP-1"],0])");
+    row("valueIn",
+        "(o => [o.valueIn(''), o.valueIn('DP-1'), o.valueIn('DP-2') === undefined, "
+        "o.savedValueIn('DP-1'), o.isSetIn('DP-1'), o.isSetIn('DP-2')])(ex('panel.height'))",
+        "[40,24,true,24,true,false]");
+    row("a color of the files", "ex('panel.accent').value", R"("#abcdefFF")");
+    row("unknown fields stay in the core", "ex('panel.entries').value",
+        R"([{"id":"clock"},{"enabled":false,"id":"tray"}])");
+    row("a deprecated option of the files is shown", "ex('panel.autohide').hidden", "false");
+    row("invalid values",
+        "(o => [o.invalid, o.value, Array.from(o.problems, p => [p.code === Issue.WrongType, "
+        "p.path, p.optionId])])(ex('idle.timeout'))",
+        R"([true,"soon",[[true,[],"idle.timeout"]]])");
+    row("parts that are invalid",
+        "Array.from(ex('panel.hidden_items').problems, p => [p.path, p.code === Issue.BadFormat])",
+        "[[[1],true],[[2],false]]");
+
+    // §5.4: the scope
+    row("scope of a monitor",
+        "[on('DP-1').ok, Core.targets[0].scopeMonitor, ex('panel.height').value, "
+        "ex('panel.accent').inScope, ex('panel.accent').lockReason === Option.NotInScope, "
+        "ex('workspaces.first').inScope, ex('workspaces.first').editable]",
+        R"([true,"DP-1",24,false,true,true,true])");
+    row("inherited from the global value",
+        "[on('DP-2').ok, (o => [o.isSet, o.value === undefined, o.effectiveValue, "
+        "o.effectiveSource === Option.FromGlobal])(ex('panel.height'))]",
+        "[true,[false,true,40,true]]");
+    row("a condition in the scope",
+        "[ex('panel.height').disabled, on('HDMI-A-1').ok, ex('panel.height').disabled, "
+        "ex('panel.height').ineffective]",
+        "[false,true,true,false]");
+    row("back to the global scope", "[on('DP-1').ok, on('').ok, ex('panel.height').value]",
+        "[true,true,40]");
+    row("a bad monitor name",
+        "[no(on('../x'), 'UnsupportedMonitor'), no(on('a\\ud800'), 'UnsupportedMonitor'), "
+        "Core.targets[0].scopeMonitor]",
+        R"([[],[],""])");
+    row("no monitor scope",
+        "(t => [no(t.setScopeMonitor('DP-1'), 'NoMonitorScope'), "
+        "t.setScopeMonitor('').ok])(Core.targets[1])",
+        "[[],true]");
+
+    // §6.7: the edits
+    row("set",
+        "(o => [o.set(50).ok, o.value, o.effectiveValue, o.savedValue, o.isModified, "
+        "Array.from(o.modifiedScopes)])(ex('panel.height'))",
+        R"([true,50,50,40,true,[""]])");
+    row("set, in a monitor scope",
+        "(o => [on('DP-2').ok, o.set(50).ok, o.value, o.valueIn(''), Array.from(o.overriddenOn), "
+        "Array.from(o.modifiedScopes), o.isModified, on('').ok, o.isModified, "
+        "o.isModifiedInAnyScope])(ex('panel.height'))",
+        R"([true,true,50,40,["DP-1","DP-2"],["DP-2"],true,true,false,true])");
+    row("an accepted edit has no issues", "ex('panel.height').set(50)",
+        R"({"ok":true,"issues":[]})");
+    row("refused",
+        "(o => [no(o.set(200), 'AboveMaximum'), o.value, o.isModified, "
+        "o.set(200).issues[0].optionId])(ex('panel.height'))",
+        R"([[],40,false,"panel.height"])");
+    row("back to the saved value",
+        "(o => [o.set(50).ok, o.set(40).ok, o.isModified, Core.hasUnsavedChanges])"
+        "(ex('panel.height'))",
+        "[true,true,false,false]");
+    row("back to the saved value, in the spelling of the schema",
+        "(o => [o.set('Fill').ok, o.set('Fit').ok, o.value, o.isModified])"
+        "(ex('wallpaper.fill_mode'))",
+        R"([true,true,"fit",false])");
+    row("unsaved changes",
+        "[ex('panel.height').set(50).ok, sm('mood').set('Loud').ok, "
+        "Core.targets.map(t => ids(t.modifiedOptions)), Core.targets.map(t => "
+        "t.hasUnsavedChanges), "
+        "Core.hasUnsavedChanges]",
+        R"([true,true,["panel.height","mood"],[true,true],true])");
+    row("a condition follows the edit",
+        "[ex('panel.enabled').set(false).ok, ex('panel.height').disabled, "
+        "ex('panel.height').ineffective, ex('panel.height').set(50).ok]",
+        "[true,true,true,true]");
+    row("setAt",
+        "(o => [o.setAt([1, 'id'], 'battery').ok, o.value[1], no(o.setAt([5, 'id'], 'clock'), "
+        "'BadPath'), no(o.setAt([0, 'id'], 'nope'), 'NotAllowed')])(ex('panel.entries'))",
+        R"([true,{"enabled":false,"id":"battery"},[5,"id"],[0,"id"]])");
+    row("setAt, a value that is not set",
+        "(o => [o.setAt(['top'], 9).ok, o.value])(ex('panel.margins'))",
+        R"([true,{"bottom":0,"left":8,"right":8,"top":9}])");
+    row("insertAt",
+        "(o => [o.insertAt([], 2, {id: 'spacer'}).ok, o.insertAt([], 0, "
+        "o.schema.items.newValue()).ok,"
+        " o.value.map(i => i.id), no(o.insertAt([], -1, {id: 'clock'}), 'BadPath'), "
+        "no(o.insertAt([], 9, {id: 'clock'}), 'BadPath')])(ex('panel.entries'))",
+        R"([true,true,["spacer","clock","tray","spacer"],[],[9]])");
+    row("removeAt",
+        "(o => [o.removeAt([0]).ok, o.value.map(i => i.id), no(o.removeAt([0]), 'TooFewItems')])"
+        "(ex('panel.entries'))",
+        R"([true,["tray"],[]])");
+    row("move",
+        "(o => [o.move([], 1, 0).ok, o.value.map(i => i.id), no(o.move([], 0, -1), 'BadPath'), "
+        "no(o.move([], -1, 0), 'BadPath')])(ex('panel.entries'))",
+        R"([true,["tray","clock"],[],[]])");
+    row("move, not ordered", "no(ex('panel.hidden_items').move([], 0, 1), 'NotOrdered')", "[]");
+    row("addEntry",
+        "(o => [o.addEntry([], 'tv', {label: 'TV'}).ok, o.value.tv, "
+        "no(o.addEntry([], 'tv', {label: 'TV'}), 'DuplicateKey'), "
+        "no(o.addEntry([], '?', {label: 'TV'}), 'BadKey')])(ex('media.players'))",
+        R"([true,{"label":"TV"},["tv"],["?"]])");
+    row("renameKey",
+        "(o => [o.renameKey([], 'music', 'songs').ok, o.value.songs.label, 'music' in o.value, "
+        "no(o.renameKey([], 'nope', 'x'), 'BadPath')])(ex('media.players'))",
+        R"([true,"Music",false,["nope"]])");
+    row("reset",
+        "(o => [o.resettable, o.reset().ok, o.isSet, o.effectiveValue, o.savedValue, o.isModified, "
+        "o.resettable, o.reset().ok])(ex('panel.height'))",
+        "[true,true,false,32,40,true,false,true]");
+    row("nothing to reset in the scope",
+        "(o => [on('DP-2').ok, o.resettable, o.reset().ok, o.isModifiedInAnyScope])"
+        "(ex('panel.height'))",
+        "[true,false,true,false]");
+    row("reset, an override",
+        "(o => [on('DP-1').ok, o.reset().ok, o.effectiveValue, o.overriddenOn.length])"
+        "(ex('panel.height'))",
+        "[true,true,40,0]");
+    row("reset, a value of the wrong type",
+        "(o => [o.resettable, o.reset().ok, o.invalid, o.effectiveValue])(ex('idle.timeout'))",
+        "[true,true,false,300000]");
+    row("revert", "(o => [o.set(50).ok, o.revert().ok, o.value, o.isModified])(ex('panel.height'))",
+        "[true,true,40,false]");
+    row("revert, only this scope",
+        "(o => [o.set(50).ok, on('DP-1').ok, o.set(60).ok, o.revert().ok, o.value, "
+        "Array.from(o.modifiedScopes)])(ex('panel.height'))",
+        R"([true,true,true,true,24,[""]])");
+    row("discardChanges",
+        "[ex('panel.height').set(50).ok, on('DP-1').ok, ex('panel.height').reset().ok, "
+        "Core.targets[0].discardChanges().ok, ex('panel.height').value, "
+        "ex('panel.height').valueIn(''), Core.hasUnsavedChanges]",
+        "[true,true,true,true,24,40,false]");
+
+    // §6.6: locked parts
+    row("a command",
+        "(o => [no(o.set(['x']), 'Command'), no(o.setAt([0], 'x'), 'Command'), "
+        "no(o.reset(), 'Command'), o.resettable])(ex('idle.lock_command'))",
+        "[[],[],[],false]");
+    row("commands inside",
+        "(o => [no(o.set([]), 'CommandInside'), no(o.reset(), 'CommandInside'), "
+        "no(o.removeAt([0]), 'CommandInside'), no(o.setAt([0, 'action'], 'x'), 'Command'), "
+        "o.resettable, o.editable, o.setAt([0, 'seconds'], 10).ok, o.value])(ex('idle.steps'))",
+        R"([[],[],[0],[0,"action"],false,true,true,)"
+        R"([{"action":["run","me"],"name":"dim","seconds":10}]])");
+    row("read only", "(o => [no(o.set(2), 'ReadOnly'), o.isSet])(ex('general.config_version'))",
+        "[[],false]");
+    row("monitors only", "no(ex('workspaces.first').set('2'), 'NotInScope')", "[]");
+
+    // §3: values from QML
+    row("numbers", "[3, 3.5, -0].map(v => (o => o.set(v).ok ? o.value : null)(sm('free')))",
+        "[3,3.5,null]");
+    row("large numbers",
+        "[1e30, -1e30, 9007199254740991].map(v => (o => o.set(v).ok ? o.value === v : null)"
+        "(sm('any')))",
+        "[true,true,true]");
+    row("not a number",
+        "[NaN, Infinity, -Infinity].map(v => no(ex('appearance.scale').set(v), 'NotFinite'))",
+        "[[],[],[]]");
+    row("not whole", "no(ex('panel.height').set(40.5), 'WrongType')", "[]");
+    row("beyond the whole numbers",
+        "no(sm('shared').setAt(['size'], 9007199254740992), 'AboveMaximum')", R"(["size"])");
+    row("no value",
+        "[undefined, null, () => 1, new Date(0), Core.toColor('#112233FF'), '3', true, [3], {}]"
+        ".map(v => no(ex('panel.height').set(v), 'WrongType'))",
+        "[[],[],[],[],[],[],[],[],[]]");
+    row("no value, in a list",
+        "[undefined, null].map(v => no(ex('panel.hidden_items').set(['a', v]), 'WrongType'))",
+        "[[1],[1]]");
+    row("half a character",
+        "[no(ex('weather.location').set('a\\ud800'), 'BadCharacter'), "
+        "no(ex('media.players').addEntry([], 'ab\\ud800', {label: 'x'}), 'BadKey').length, "
+        "ex('weather.location').set('\\ud83c\\udf27').ok, ex('weather.location').value]",
+        "[[],1,true,\"\U0001F327\"]");
+    row("too deep",
+        "(() => { let v = 1; for (let i = 0; i < 500; ++i) v = [v]; "
+        "return [no(ex('panel.hidden_items').set([v]), 'WrongType'), "
+        "no(ex('panel.margins').setAt(['top'], v), 'WrongType')] })()",
+        R"([[0],["top"]])");
+    row("a list of another option",
+        "(o => [o.set(o.defaultValue).ok, o.set(ex('panel.enabled').keywords).ok, o.value])"
+        "(ex('panel.hidden_items'))",
+        R"([true,true,["bar","taskbar"]])");
+    row("a bad step",
+        "[[-1], [0.5], [null], [{}]].map(p => no(ex('panel.entries').setAt(p, 1), "
+        "'BadPath').length)",
+        "[1,1,1,1]");
+    row("a text for an index", "no(ex('panel.entries').setAt(['0', 'id'], 'tray'), 'BadPath')",
+        R"(["0","id"])");
+}
+
+void TestBridge::editing()
+{
+    QFETCH(const QString, expression);
+    QFETCH(const QString, expected);
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    QQmlEngine engine;
+    QCOMPARE(run(engine, expression), expected);
+}
+
+void TestBridge::messages_data()
+{
+    QTest::addColumn<QString>("edit");
+    QTest::addColumn<QString>("message");
+    const auto row = [](const char *edit, const char *message) {
+        QTest::newRow(edit) << QString::fromUtf8(edit) << QString::fromUtf8(message);
+    };
+    row("ex('panel.height').set('x')", "This value has the wrong type.");
+    row("ex('panel.height').set(1)", "This number must be at least 16.");
+    row("ex('panel.height').set(97)", "This number must be at most 96.");
+    row("ex('appearance.scale').set(0)", "This number must be more than 0.");
+    row("sm('free').set(2.5)", "This number must be more than 2.5.");
+    row("sm('shared').setAt(['size'], -1e300)", "This number is too small.");
+    row("sm('shared').setAt(['size'], 1e300)", "This number is too large.");
+    row("ex('appearance.scale').set(NaN)", "This is not a finite number.");
+    row("ex('panel.position').set('up')", "This value is not one of the choices.");
+    row("ex('panel.accent').set('red')", "This text does not have the expected form.");
+    row("ex('weather.location').set('\\u0007')", "This text has a character that is not allowed.");
+    row("ex('media.players').setAt(['music', 'label'], '')", "This text can't be empty.");
+    row("ex('media.players').setAt(['music', 'label'], 'x'.repeat(65))",
+        "This text is too long. The maximum length is 64.");
+    row("ex('panel.entries').set([])", "There are too few items. The minimum is 1.");
+    row("ex('panel.hidden_items').set(Array(101).fill('a'))",
+        "There are too many items. The maximum is 100.");
+    row("ex('panel.hidden_items').set(['a', 'a'])", "This item is already in the list.");
+    row("ex('panel.entries').set([{}])", "The field \"Item\" is required.");
+    row("sm('pair').set({})", "The field \"key\" is required.");
+    row("sm('word').set('ab')", "This text is too short. The minimum length is 3.");
+    row("ex('panel.entries').setAt([0], {id: 'tray', size: 1})", "This name is not allowed here.");
+    row("ex('media.players').addEntry([], 'music', {label: 'x'})",
+        "There is already an entry with this name.");
+    row("ex('game_mode.options').set({})", "There are too few entries. The minimum is 1.");
+    row("ex('game_mode.options').set(Array.from({length: 101}).reduce((all, _, i) => "
+        "{ all['a' + i] = 1; return all }, {}))",
+        "There are too many entries. The maximum is 100.");
+    row("ex('general.config_version').set(2)", "This value can't be changed.");
+    row("ex('idle.lock_command').set([])",
+        "This is a command. It can only be changed in the program's own file.");
+    row("ex('idle.steps').reset()",
+        "This holds a command, which can only be changed in the program's own file.");
+    row("ex('workspaces.first').set('1')", "This option can't be set here.");
+    row("ex('general.legacy_mode').set(true)", "The installed version does not have this option.");
+    row("ex('panel.hidden_items').move([], 0, 1)", "The order of this list can't be changed.");
+    row("ex('panel.height').setAt(['x'], 1)", "This value has no such part.");
+    row("Core.targets[1].setScopeMonitor('DP-1')", "These settings can't be set for one monitor.");
+    row("on('..')", "The name of this monitor is not supported.");
+    // The value stays out of it, sensitive or not.
+    row("ex('weather.token').set('my-secret'.repeat(30))",
+        "This text is too long. The maximum length is 256.");
+}
+
+void TestBridge::messages()
+{
+    QFETCH(const QString, edit);
+    QFETCH(const QString, message);
+    // The bounds in a message are written for the locale of the user.
+    QLocale::setDefault(QLocale::c());
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles(5);
+    QQmlEngine engine;
+    const QString result =
+        run(engine, QStringLiteral("(r => [r.issues.length, r.issues[0].message])(%1)").arg(edit));
+    QCOMPARE(result, QString::fromUtf8(
+                         QJsonDocument(QJsonArray{1, message}).toJson(QJsonDocument::Compact)));
+}
+
+void TestBridge::messagesAreTranslated()
+{
+    class Translator : public QTranslator
+    {
+      public:
+        [[nodiscard]] bool isEmpty() const override { return false; }
+        [[nodiscard]] QString translate(const char *context, const char *sourceText,
+                                        const char * /*disambiguation*/, int /*n*/) const override
+        {
+            const bool known = std::string_view(context) == "Issue" &&
+                               std::string_view(sourceText) == "This number must be at least %1.";
+            return known ? QStringLiteral("O mínimo é %1.") : QString();
+        }
+    };
+    Translator translator;
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    OptionBridge *height = core->targets().constFirst()->option(QStringLiteral("panel.height"));
+    QCOMPARE(height->set(1).issues.constFirst().message, QStringLiteral("O mínimo é 16."));
+    QVERIFY(QCoreApplication::removeTranslator(&translator));
+}
+
+// Everything that can change on the bridge, and how often each signal was emitted.
+class Watch
+{
+  public:
+    explicit Watch(const CoreBridge &core)
+    {
+        add(core);
+        for (const TargetBridge *target : core.targets()) {
+            add(*target);
+            for (const OptionPageBridge *page : target->pages()) {
+                for (const OptionSectionBridge *section : page->sections()) {
+                    for (const OptionBridge *option : section->options()) {
+                        add(*option);
+                    }
+                }
+            }
+        }
+    }
+
+    // What is wrong with the signals since the last call: one that was not emitted once for a
+    // property that changed, or that was for none. Empty when nothing is.
+    QString check()
+    {
+        for (Signal &signal : m_signals) {
+            bool changed = false;
+            for (auto &[property, value] : signal.properties) {
+                const QVariant now = property.read(signal.object);
+                changed = changed || now != value;
+                value = now;
+            }
+            const qsizetype emitted = signal.spy->count();
+            signal.spy->clear();
+            if (emitted != (changed ? 1 : 0)) {
+                return QStringLiteral("%1 of %2: %3 times")
+                    .arg(QString::fromLatin1(signal.name), signal.object->property("id").toString())
+                    .arg(emitted);
+            }
+            if (changed) {
+                m_seen.insert(signal.name);
+            }
+        }
+        return {};
+    }
+
+    // The signals that were emitted for a change.
+    [[nodiscard]] QSet<QByteArray> seen() const { return m_seen; }
+
+  private:
+    struct Signal
+    {
+        const QObject *object;
+        QByteArray name;
+        std::unique_ptr<QSignalSpy> spy;
+        std::vector<std::pair<QMetaProperty, QVariant>> properties; // that it announces
+    };
+
+    void add(const QObject &object)
+    {
+        const std::size_t first = m_signals.size();
+        const QMetaObject *meta = object.metaObject();
+        for (int i = 0; i < meta->propertyCount(); ++i) {
+            const QMetaProperty property = meta->property(i);
+            if (!property.hasNotifySignal()) {
+                continue;
+            }
+            const QByteArray name = property.notifySignal().name();
+            auto signal = std::find_if(m_signals.begin() + static_cast<std::ptrdiff_t>(first),
+                                       m_signals.end(),
+                                       [&name](const Signal &other) { return other.name == name; });
+            if (signal == m_signals.end()) {
+                m_signals.push_back({
+                    .object = &object,
+                    .name = name,
+                    .spy = std::make_unique<QSignalSpy>(&object, property.notifySignal()),
+                    .properties = {},
+                });
+                signal = std::prev(m_signals.end());
+            }
+            signal->properties.emplace_back(property, property.read(&object));
+        }
+    }
+
+    std::vector<Signal> m_signals;
+    QSet<QByteArray> m_seen;
+};
+
+// §14: a property's signal is emitted when it changes, once, and only then. Random edits in random
+// scopes, some of them refused.
+void TestBridge::signalsTellEveryChange()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *example = core->targets().at(0);
+    const TargetBridge *small = core->targets().at(1);
+    const auto option = [example](const char *id) {
+        return example->option(QString::fromLatin1(id));
+    };
+    const std::vector<std::pair<OptionBridge *, QVariantList>> choices{
+        {option("panel.enabled"), {true, false}},
+        {option("panel.position"), {QStringLiteral("top"), QStringLiteral("left"), 3}},
+        {option("panel.height"), {24, 32, 40, 1000}},
+        {option("panel.autohide"), {true, false}},
+        {option("panel.accent"), {QStringLiteral("#ABCDEFFF"), QStringLiteral("#3366FFFF")}},
+        {option("panel.hidden_items"), {QVariantList{}, QStringList{QStringLiteral("a")}}},
+        {option("idle.timeout"), {300000, 5000}},
+        {option("osd.enabled"), {true, false}},
+        {option("wallpaper.directory"), {QStringLiteral("~"), QStringLiteral("/a")}},
+        {option("wallpaper.fill_mode"), {QStringLiteral("Fit"), QStringLiteral("Fill")}},
+        {option("workspaces.first"), {QStringLiteral("1"), QStringLiteral("2")}},
+        {small->option(QStringLiteral("mood")), {QStringLiteral("Calm"), QStringLiteral("Loud")}},
+    };
+    constexpr std::uint32_t seed = 20261222; // the same run every time
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
+    std::mt19937 random(seed);
+    const auto below = [&random](std::size_t count) {
+        return std::uniform_int_distribution<std::size_t>(0, count - 1)(random);
+    };
+    Watch watch(*core);
+    for (int step = 0; step < 600; ++step) {
+        const auto &[edited, values] = choices[below(choices.size())];
+        const std::size_t action = below(20);
+        if (action == 0) {
+            example->discardChanges();
+        } else if (action <= 3) {
+            const QStringList monitors{QString(), QStringLiteral("DP-1"), QStringLiteral("DP-2")};
+            example->setScopeMonitor(monitors.at(static_cast<qsizetype>(below(3))));
+        } else if (action <= 6) {
+            edited->reset();
+        } else if (action <= 8) {
+            edited->revert();
+        } else if (action == 9) {
+            option("panel.margins")->setAt({QStringLiteral("top")}, static_cast<int>(below(3)));
+        } else {
+            edited->set(
+                values.at(static_cast<qsizetype>(below(static_cast<std::size_t>(values.size())))));
+        }
+        const QString wrong = watch.check();
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+    }
+    // All that can change without a save is among them. `hidden` waits for the files.
+    QSet<QByteArray> expected{
+        "hasUnsavedChangesChanged",
+        "modifiedOptionsChanged",
+        "scopeMonitorChanged",
+    };
+    const QMetaObject &meta = OptionBridge::staticMetaObject;
+    for (int i = meta.propertyOffset(); i < meta.propertyCount(); ++i) {
+        if (meta.property(i).hasNotifySignal()) {
+            expected << meta.property(i).notifySignal().name();
+        }
+    }
+    expected.remove("hiddenChanged");
+    QCOMPARE(watch.seen(), expected);
+}
+
+// By the time the first signal is emitted, everything else has its new state too. A handler may
+// also edit.
+void TestBridge::handlersSeeTheNewState()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *target = core->targets().constFirst();
+    OptionBridge *enabled = target->option(QStringLiteral("panel.enabled"));
+    OptionBridge *height = target->option(QStringLiteral("panel.height"));
+    int calls = 0;
+    const auto whenEdited = [&] {
+        ++calls;
+        QCOMPARE(enabled->value(), QVariant(false));
+        QCOMPARE(enabled->isModified(), true);
+        QCOMPARE(height->disabled(), true);
+        QCOMPARE(target->modifiedOptions(), QList<OptionBridge *>{enabled});
+        QCOMPARE(target->hasUnsavedChanges(), true);
+        QCOMPARE(core->hasUnsavedChanges(), true);
+        QVERIFY(height->set(50).ok());
+    };
+    // Only for the edit: changing the scope changes `isSet` too.
+    connect(enabled, &OptionBridge::isSetChanged, this, whenEdited, Qt::SingleShotConnection);
+    const QSignalSpy modified(target, &TargetBridge::modifiedOptionsChanged);
+    QVERIFY(enabled->set(false).ok());
+    QCOMPARE(calls, 1);
+    QCOMPARE(height->value(), QVariant(50));
+    QCOMPARE(target->modifiedOptions(), (QList<OptionBridge *>{enabled, height}));
+    QVERIFY(!modified.isEmpty());
+
+    connect(target, &TargetBridge::scopeMonitorChanged, this, [&] {
+        ++calls;
+        QCOMPARE(target->scopeMonitor(), QStringLiteral("DP-1"));
+        QCOMPARE(height->value(), QVariant(24));
+    });
+    connect(height, &OptionBridge::valueChanged, this, [&] {
+        ++calls;
+        QCOMPARE(target->scopeMonitor(), QStringLiteral("DP-1"));
+    });
+    QVERIFY(target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+    QCOMPARE(calls, 3);
+}
+
+void TestBridge::bindingsFollowEdits()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQml
+        import HyprConfig.Core
+        QtObject {
+            required property Option option
+            readonly property Target target: option.target
+            readonly property var top: Core.valueAt(option.effectiveValue, ["top"])
+            readonly property string title: target.modifiedOptions.map(o => o.title).join()
+            readonly property bool saved: !Core.hasUnsavedChanges && !option.isModified
+        })",
+                      QUrl(QStringLiteral("test.qml")));
+    OptionBridge *margins = core->targets().constFirst()->option(QStringLiteral("panel.margins"));
+    const std::unique_ptr<QObject> object(component.createWithInitialProperties(
+        {{QStringLiteral("option"), QVariant::fromValue(margins)}}));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    const auto shown = [&object] {
+        return QVariantList{
+            object->property("top"),
+            object->property("title"),
+            object->property("saved"),
+        };
+    };
+    QCOMPARE(shown(), (QVariantList{4.0, QString(), true}));
+    QVERIFY(margins->setAt({QStringLiteral("top")}, 9).ok());
+    QCOMPARE(shown(), (QVariantList{9.0, QStringLiteral("Margins"), false}));
+    QVERIFY(margins->revert().ok());
+    QCOMPARE(shown(), (QVariantList{4.0, QString(), true}));
+}
+
+// Every number of JavaScript is a double, but a file must get 50 and not 50.0.
+void TestBridge::wholeNumbersStayWhole()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *target = core->targets().constFirst();
+    const core::schema::SchemaFile schema = exampleSchema(); // the same options as in the target
+    const auto kindOf = [target, &schema](const char *id, const QVariant &value) {
+        const core::schema::Option *found = schema.catalog.find(id);
+        const auto index = static_cast<std::size_t>(found - schema.catalog.options.data());
+        [&] { QVERIFY(target->option(QString::fromLatin1(id))->set(value).ok()); }();
+        return target->values().value(index, {})->kind();
+    };
+    QCOMPARE(kindOf("panel.height", 50.0), core::json::Kind::Integer);
+    QCOMPARE(kindOf("appearance.scale", 2.0), core::json::Kind::Integer);
+    QCOMPARE(kindOf("appearance.scale", 1.25), core::json::Kind::Number);
 }
 
 void TestBridge::translated_data()

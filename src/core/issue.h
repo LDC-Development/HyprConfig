@@ -101,6 +101,8 @@ struct Issue
     std::vector<ValuePathStep> path;
     // The option the issue is about, or empty.
     std::string optionId;
+
+    friend bool operator==(const Issue &, const Issue &) = default;
 };
 
 } // namespace hyprconfig::core
