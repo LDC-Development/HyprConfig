@@ -1,0 +1,56 @@
+# HyprConfig is not released yet: this package stays in the repository and is not on the AUR.
+# How to build it: packaging/arch/README.md
+
+pkgname=hyprconfig-git
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='Graphical configurator for Hyprland and its desktop shells (development version)'
+arch=('x86_64')
+url='https://github.com/LDC-Development/HyprConfig'
+license=('GPL-3.0-or-later')
+depends=(
+  'glibc'
+  'libgcc'
+  'libstdc++'
+  'qt6-base'
+  'qt6-declarative'
+)
+makedepends=(
+  'cmake'
+  'git'
+  'ninja'
+)
+# Without Lua the test that reads the generated Lua back is skipped.
+checkdepends=('lua')
+optdepends=(
+  'hyprland: the compositor HyprConfig configures'
+  'caelestia-shell: a desktop shell HyprConfig configures'
+)
+provides=('hyprconfig')
+conflicts=('hyprconfig')
+source=("hyprconfig::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd hyprconfig
+  # There are no release tags yet, so the version comes from CMakeLists.txt.
+  local version
+  version=$(sed -n 's/^project(HyprConfig VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+  printf '%s.r%s.g%s' "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cmake -B build -S hyprconfig -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_SKIP_INSTALL_RPATH=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}
