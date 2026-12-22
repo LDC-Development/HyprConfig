@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/nullzeiger507/HyprConfig/issues/11)). The example schema stays valid. |
+| **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -665,7 +665,12 @@ of a file, or a set of files (one per monitor, for example).
 
 - Locations are defined **by the module, in C++**, and documented in the module's own docs.
   Each has an id (§3), a file format (`json`, `toml` or `lua`), a scope (`global` or
-  `monitor`) and a path root.
+  `monitor`) and a path root. A location of the `monitor` scope also says how it keeps the
+  monitors apart:
+  - `files`: each monitor has a file of its own, or a separate part of one, and the module
+    picks it by the monitor's name.
+  - `keys`: all monitors are in one file, in one tree of keys, and the path names the monitor
+    with `{monitor}` (§9.2).
 - The **path root** is an id (§3) that names the point in a file where the location's paths
   start. Locations whose paths start at the same point of the same file MUST have the same
   path root, even when their scopes differ, so the overlap rule (§9.2) sees all of them
@@ -676,7 +681,8 @@ of a file, or a set of files (one per monitor, for example).
   inside another one's tree (for example one at the file root and one at its `panel` table)
   uses that location's path root instead, with longer paths. A location that shares its paths
   with no other location uses its own id as its path root. Module docs list every path root,
-  so the schema checker (§17, item 6) can apply the same rule.
+  and `files` or `keys` for every `monitor` location, so the schema checker (§17, item 6) can
+  apply the same rules.
 - **Schemas refer to locations only by id. A schema never contains a file path.** If schemas
   could hold paths, a bad schema could point the writer at `hyprland.lua`, at a file that
   `hyprland.lua` requires, or at `~/.bashrc`.
@@ -684,13 +690,13 @@ of a file, or a set of files (one per monitor, for example).
 
 Non-normative examples of what module docs could define:
 
-| Module | Location id | Format | Scope | Path root | Meaning |
-|---|---|---|---|---|---|
-| hyprland | `config` | lua | global | `config` | The `hl.config` table in the generated `hyprconfig.lua` |
-| a shell | `main` | json | global | `main` | The shell's main config file |
-| a shell | `main_monitor` | json | monitor | `main_monitor` | The shell's per-monitor config files |
-| a shell | `extras` | lua | global | `extras` | A Lua file the shell reads |
-| a shell | `extras_monitor` | lua | monitor | `extras` | The same Lua file: per-monitor values in its `monitors` table |
+| Module | Location id | Format | Scope | Monitors in | Path root | Meaning |
+|---|---|---|---|---|---|---|
+| hyprland | `config` | lua | global | | `config` | The `hl.config` table in the generated `hyprconfig.lua` |
+| a shell | `main` | json | global | | `main` | The shell's main config file |
+| a shell | `main_monitor` | json | monitor | `files` | `main_monitor` | The shell's per-monitor config files |
+| a shell | `extras` | lua | global | | `extras` | A Lua file the shell reads |
+| a shell | `extras_monitor` | lua | monitor | `keys` | `extras` | The same Lua file: per-monitor values in its `monitors` table |
 
 ### 9.2 Bindings
 
@@ -712,15 +718,18 @@ Non-normative examples of what module docs could define:
 - Every option MUST have exactly one binding, with one entry for each of its scopes and no
   others. A binding for an id that is not in `options` is an error.
 - `location` MUST be a location of the matching scope.
-- `path` is an array of key segments inside the location. Each segment starts with an ASCII
-  letter or `_`, followed by ASCII letters, digits, `_` or `-`, at most 64 characters.
+- `path` is an array of 1 to 16 key segments inside the location. Each segment starts with an
+  ASCII letter or `_`, followed by ASCII letters, digits, `_` or `-`, at most 64 characters.
+  (Lua refuses a file whose tables are nested almost 200 levels deep, so a path without a limit
+  could give a file that does not load.)
 - For `lua` locations, segments MUST also be valid Lua names and not Lua reserved words.
   The Lua writer then never has to quote a key it got from a schema.
-- A path MAY contain one placeholder segment, `{monitor}`, only in a binding for the
-  `monitor` scope. It is how targets that keep overrides inside the same file (for example a
-  `monitor.<name>` table) are described. The core replaces it with the monitor name, which
-  MUST first pass the `monitor` format check. In Lua it is written as an escaped string key,
-  never as a bare name.
+- In a location that keeps its monitors in `keys` (§9.1), every binding path MUST contain the
+  placeholder segment `{monitor}` exactly once. Without it, every monitor would write to the
+  same key. No other path may contain it. It is how targets that keep overrides inside the
+  same file (for example a `monitor.<name>` table) are described. The core replaces it with
+  the monitor name, which MUST first pass the `monitor` format check. In Lua it is written as
+  an escaped string key, never as a bare name.
 - Paths never contain list indexes: a list is always read and written as one value.
 - Among all the locations with the same path root (§9.1), no binding path may equal another,
   or be the start of another (for example `["panel"]` and `["panel", "height"]`). Otherwise
@@ -971,10 +980,21 @@ Rules:
 - Every migration has a unique `id` (§3), an `in` version (the first target version that reads
   the new form) and an `op`. `note` is optional plain text.
 - Paths in `from`, `to` and `at` follow the path rules of §9.2, but MUST NOT contain
-  `{monitor}` in format version 1.
-- In `rename_value`, `values` is an object whose keys and values are strings. When a binding
-  entry of any scope has the same location and path as `at`, that option MUST have a string
-  `enum`, and every new value MUST be one of its `enum` values.
+  `{monitor}` in format version 1. For the same reason, their locations MUST NOT be ones that
+  keep their monitors in `keys` (§9.1).
+- In a `rename`, the locations of `from` and `to` MUST have the same scope: between a global
+  value and a per-monitor one, nothing says which monitor is meant. Between two `monitor`
+  locations, each monitor's value stays with that monitor.
+- In a `rename`, `from` and `to` MUST NOT overlap (§9.2). With `["panel"]` and
+  `["panel", "height"]`, or with two equal paths, `from` would still exist afterwards, and the
+  migration would apply again.
+- In `rename_value`, `values` is an object whose keys and values are strings. Every new value
+  MUST be a valid string value (§5.2), since it is written to the user's file. The same schema
+  file MUST store an option there: a binding entry, of any scope, with the same path root and
+  path as `at`. That option MUST have a string `enum`, and every new value MUST be one of its
+  `enum` values. So a `rename_value` never writes the schema's own text to a key that no option
+  describes, such as the old key of a command that an older version still runs. Other files of
+  the target do not count here: an older file can still list the old values.
 - **Migrations never run on their own.** The core finds the migrations that apply to the user's
   files and the UI shows them, with notes. Only after the user confirms does the core make a
   backup and apply them.
@@ -987,12 +1007,23 @@ Rules:
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
-- A migration **holds a command field** when the path in any of its `from`, `to` or `at`
-  overlaps the binding path of an option whose schema has `x-executes` anywhere, after `$ref`
-  is resolved. Overlap is as in §9.2: the same path root, with `{monitor}` matching as
-  described there. Such a migration MAY only be a `rename` without `convert`, or a `remove`.
-  Never `retype`, `rename_value` or a converting `rename`: converting a command could change
-  what it runs. A `rename` moves the value exactly as it was read (§13, rule 4).
+- **Migrations leave commands alone.** A migration MUST be a `remove` when the path in any of
+  its `from`, `to` or `at` overlaps any binding path, global or per-monitor, of an option whose
+  schema has `x-executes` anywhere, after `$ref` is resolved. Overlap is as in §9.2: the same
+  path root, with `{monitor}` matching as described there. The versions in `in` make no
+  difference.
+  - Why: commands are read-only in format version 1 (§13, rule 4). Converting one could change
+    what it runs. Even a plain `rename` to one could carry text from the schema into it: a value
+    that a `rename_value` wrote at the old key, or one that the user picked from the `enum` of an
+    option stored there.
+  - When a target moves a command to another key, the schema describes the old key with a
+    `remove`, and its `note` says where the command goes now. The user copies it by hand
+    before deleting the old key.
+- The rule above is about **all the files of a target together**, because the core runs
+  migrations from every one of them: a migration of one file MUST respect the commands of all.
+  CI checks this. The core checks each file when it loads it, and all of them together before it
+  offers any migration. When the files break the rule together, or when one of them cannot be
+  loaded, the core offers no migrations and says why.
 
 ---
 
@@ -1074,8 +1105,8 @@ every PR that touches `schemas/` or this contract.
    value whose schema has `"x-executes": true`, at any nesting level, is a command field.
    - The UI shows its current value and a note that it can only be changed by editing the
      target's file. Other fields next to it, in the same group or list item, stay editable.
-   - The core MUST NOT write, reset or convert a command field, apart from `rename` and
-     `remove` migrations the user confirmed (§11.3). It never fills one from a `default`.
+   - The core MUST NOT write, reset, move or convert a command field, apart from deleting one
+     with a `remove` migration the user confirmed (§11.3). It never fills one from a `default`.
    - When the core rewrites a value that contains command fields (for example a list whose
      items each hold a command, which is written whole under §12, rule 4), it MUST copy each
      command field **byte for byte** from what it read: the same JSON type, the same UTF-8
@@ -1119,6 +1150,7 @@ every PR that touches `schemas/` or this contract.
 | JSON nesting depth in a schema file | 32. Every object and array on the path from the root counts one level; the root object is level 1. |
 | Lists, groups and maps inside one another | 3 levels, counted after `$ref` is resolved (§5.5) |
 | Options per file | 5000 |
+| Segments in a path | 16 |
 | Values in an `enum` | 256 |
 | `maxItems`, `maxProperties` | at most 1000 |
 | Strings in values | 4096 characters (`maxLength` can only lower it). All lengths are in code points (§2). |
@@ -1423,7 +1455,8 @@ These are not decided by this contract:
    values, and the UI offers only the scopes the loaded schema uses (§7).
 2. **Per-device options** (Hyprland input settings per device) could become a `device` scope.
 3. **Editing `x-executes` fields**, including adding, removing and reordering list items or
-   map entries that hold them (§13, rule 4). This is the first item for format version 2:
+   map entries that hold them (§13, rule 4), and moving them to another key with a migration
+   (§11.3). This is the first item for format version 2:
    version 1 freezes real lists such as Caelestia's idle timeouts, launcher actions and VPN
    providers.
 4. **A shared catalog** of options common to several shells. Not in version 1: the same idea
@@ -1443,3 +1476,12 @@ These are not decided by this contract:
    `monitors.default` next to per-monitor values in `monitors.<name>` cannot be described in
    format version 1, because the table that holds `{monitor}` holds only monitors (§9.2). No
    version-1 target uses one; Caelestia keeps per-monitor values in separate files.
+10. **Migrations of per-monitor values in one shared file**, and of a value that moves into a
+    table at its own old key (`panel` to `panel.height`). Format version 1 cannot describe
+    either (§11.3).
+11. **A key that becomes a command.** When a new version of a target starts to run a key that
+    was a plain option before, a value the user picked earlier is still there after the update.
+    No migration is involved, and format version 1 has no rule for it. The checker prints a
+    warning when a binding path of an option without `x-executes` anywhere in its schema (after
+    `$ref` is resolved) overlaps one of an option that has it, in another file of the target.
+    Both maintainers then decide what to do with the old option.

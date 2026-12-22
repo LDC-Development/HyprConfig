@@ -1,4 +1,8 @@
 qt_add_library(hyprconfig_core STATIC
+    atomicfile.cpp
+    atomicfile.h
+    backupstore.cpp
+    backupstore.h
     characters.h
     duplicates.cpp
     duplicates.h
@@ -18,6 +22,8 @@ qt_add_library(hyprconfig_core STATIC
     schemabindings.h
     schemacatalog.cpp
     schemacatalog.h
+    schemachoice.cpp
+    schemachoice.h
     schemakeywords.cpp
     schemakeywords.h
     schemaloader.cpp
@@ -34,6 +40,8 @@ qt_add_library(hyprconfig_core STATIC
     valuecheck.h
     valueschema.cpp
     valueschema.h
+    versiondetect.cpp
+    versiondetect.h
 )
 
 # Headers are included as "core/<file>.h".
