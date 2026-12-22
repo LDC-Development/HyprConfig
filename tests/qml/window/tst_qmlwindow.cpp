@@ -8,11 +8,13 @@
 #include "core/schemaloader.h"
 
 #include <memory>
+#include <QCoreApplication>
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
+#include <QTranslator>
 #include <QVariantList>
 #include <QVariantMap>
 #include <string_view>
@@ -106,7 +108,10 @@ constexpr std::string_view kOtherSchema = R"({
     {
       "id": "last",
       "title": "Last",
-      "sections": [{ "id": "main", "options": ["last.plain"] }]
+      "sections": [
+        { "id": "main", "options": ["last.plain"] },
+        { "id": "three", "title": "Three", "options": ["last.one", "last.two", "last.three"] }
+      ]
     }
   ],
   "options": {
@@ -119,7 +124,10 @@ constexpr std::string_view kOtherSchema = R"({
     "mixed.newer_expert": {
       "type": "boolean", "default": false, "title": "Newer", "x-since": "2.0.0", "x-advanced": true
     },
-    "last.plain": { "type": "boolean", "default": false, "title": "Plain" }
+    "last.plain": { "type": "boolean", "default": false, "title": "Plain" },
+    "last.one": { "type": "boolean", "default": false, "title": "One", "x-advanced": true },
+    "last.two": { "type": "boolean", "default": false, "title": "Two", "x-advanced": true },
+    "last.three": { "type": "boolean", "default": false, "title": "Three", "x-advanced": true }
   },
   "storage": {
     "bindings": {
@@ -128,7 +136,10 @@ constexpr std::string_view kOtherSchema = R"({
       "mixed.newer_advanced": { "global": { "location": "main", "path": ["newerAdvanced"] } },
       "mixed.expert": { "global": { "location": "main", "path": ["expert"] } },
       "mixed.newer_expert": { "global": { "location": "main", "path": ["newerExpert"] } },
-      "last.plain": { "global": { "location": "main", "path": ["plain"] } }
+      "last.plain": { "global": { "location": "main", "path": ["plain"] } },
+      "last.one": { "global": { "location": "main", "path": ["one"] } },
+      "last.two": { "global": { "location": "main", "path": ["two"] } },
+      "last.three": { "global": { "location": "main", "path": ["three"] } }
     },
     "migrations": []
   }
@@ -194,8 +205,8 @@ class TargetInAnyState : public TargetBridge
     bool m_unsaved = false;
 };
 
-// Makes the one Core that the tests get as a singleton, before any QML is loaded (ui-bridge.md
-// §2.1).
+// Loads the English singular and plural of the counted texts, as main() does in the app, and makes
+// the one Core that the tests get as a singleton, before any QML is loaded (ui-bridge.md §2.1).
 class WindowTestSetup : public QObject
 {
     Q_OBJECT
@@ -203,6 +214,11 @@ class WindowTestSetup : public QObject
   public slots:
     void applicationAvailable()
     {
+        if (!m_english.load(QStringLiteral(":/i18n/hyprconfig_en.qm"))) {
+            qFatal("the English plurals do not load");
+        }
+        QCoreApplication::installTranslator(&m_english);
+
         const core::schema::Version version{.major = 1, .minor = 1};
         std::vector<std::unique_ptr<TargetBridge>> targets;
         targets.push_back(std::make_unique<TargetBridge>(exampleSchema(), version));
@@ -211,6 +227,7 @@ class WindowTestSetup : public QObject
     }
 
   private:
+    QTranslator m_english;
     std::unique_ptr<CoreBridge> m_core;
 };
 

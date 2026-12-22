@@ -9,7 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(HYPRCONFIG_SANITIZE "Build with address and undefined-behaviour sanitizers" OFF)
 option(HYPRCONFIG_BUILD_TESTS "Build the automated tests" ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
+# 6.7 for the options of qt_add_translations() used below.
+find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui LinguistTools Qml Quick QuickControls2)
 # REQUIRES 6.5 turns on the Qt policy that puts QML modules under :/qt/qml, where the engine looks
 # for them. Without it the app only starts from the build tree, next to the generated qmldir.
 qt_standard_project_setup(REQUIRES 6.5)
@@ -70,6 +71,22 @@ if(HYPRCONFIG_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1"
     )
 endif()
+
+# The English singular and plural of the counted texts (docs/ui-design.md §13), embedded as
+# :/i18n/hyprconfig_en.qm in the app and in the tests that read these texts. The build only reads the
+# .ts file; the target update_translations adds the new counted texts to it. An entry without its
+# English texts stops the build.
+set(english_targets hyprconfig)
+if(HYPRCONFIG_BUILD_TESTS)
+    list(APPEND english_targets tst_qmlcontrols tst_qmlwindow)
+endif()
+qt_add_translations(
+    TARGETS ${english_targets}
+    SOURCE_TARGETS hyprconfig hyprconfig_controls hyprconfig_window
+    PLURALS_TS_FILE qml/translations/hyprconfig_en.ts
+    LUPDATE_OPTIONS -no-obsolete -locations none
+    LRELEASE_OPTIONS -fail-on-unfinished
+)
 
 include(GNUInstallDirs)
 install(TARGETS hyprconfig RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
