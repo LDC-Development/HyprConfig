@@ -1,15 +1,12 @@
 #include "core/valueschema.h"
 
+#include "core/duplicates.h"
 #include "core/schemakeywords.h"
 #include "core/schemasyntax.h"
 
 #include <algorithm>
-#include <cmath>
-#include <compare>
-#include <cstdint>
 #include <functional>
 #include <numeric>
-#include <span>
 #include <string_view>
 #include <utility>
 
@@ -187,11 +184,6 @@ std::optional<SchemaError> readBounds(const Members &members, Keyword min, Keywo
         return error(SchemaErrorCode::NoValidValue);
     }
     return std::nullopt;
-}
-
-bool listsArrayOfString(const ScalarSchema &scalar)
-{
-    return std::ranges::find(scalar.anyTypes, AnyTypeName::ArrayOfString) != scalar.anyTypes.end();
 }
 
 // §5.5: how many lists, groups and maps a node holds on its deepest path, itself included. Bounded
@@ -440,112 +432,6 @@ std::optional<Fault> fault(IssueCode code)
     return Fault{code};
 }
 
-// An exact order on the scalar values of a list with `uniqueItems`: booleans, then numbers by
-// mathematical value, then strings by bytes (the same order as code points). Values that are
-// equal as in §5.2 compare equal, so a sort puts duplicates next to each other.
-int scalarClass(const json::Value &value)
-{
-    switch (value.kind()) {
-    case json::Kind::Boolean:
-        return 0;
-    case json::Kind::Integer:
-    case json::Kind::Number:
-        return 1;
-    case json::Kind::String:
-        return 2;
-    case json::Kind::Null:
-    case json::Kind::Array:
-    case json::Kind::Object:
-        break;
-    }
-    return 3; // never in a checked list of scalars
-}
-
-// Compares an integer with a double exactly, without rounding the integer to a double.
-std::strong_ordering compareExact(std::int64_t integer, double number)
-{
-    constexpr double edge = 9223372036854775808.0; // 2^63
-    if (number >= edge) {
-        return std::strong_ordering::less;
-    }
-    if (number < -edge) {
-        return std::strong_ordering::greater;
-    }
-    const double whole = std::trunc(number);
-    const auto wholeInteger = static_cast<std::int64_t>(whole); // exact: |whole| < 2^63
-    if (integer != wholeInteger) {
-        return integer <=> wholeInteger;
-    }
-    const double fraction = number - whole;
-    if (fraction > 0) {
-        return std::strong_ordering::less;
-    }
-    return fraction < 0 ? std::strong_ordering::greater : std::strong_ordering::equal;
-}
-
-std::strong_ordering compareNumbers(const json::Value &lhs, const json::Value &rhs)
-{
-    const bool lhsInteger = lhs.kind() == json::Kind::Integer;
-    const bool rhsInteger = rhs.kind() == json::Kind::Integer;
-    if (lhsInteger && rhsInteger) {
-        return lhs.integer().value_or(0) <=> rhs.integer().value_or(0);
-    }
-    if (lhsInteger) {
-        return compareExact(lhs.integer().value_or(0), rhs.number());
-    }
-    if (rhsInteger) {
-        const std::strong_ordering reversed = compareExact(rhs.integer().value_or(0), lhs.number());
-        if (std::is_lt(reversed)) {
-            return std::strong_ordering::greater;
-        }
-        return std::is_gt(reversed) ? std::strong_ordering::less : std::strong_ordering::equal;
-    }
-    // Finite doubles (the item check refused anything else); -0.0 and 0.0 are equal.
-    const double a = lhs.number();
-    const double b = rhs.number();
-    if (a < b) {
-        return std::strong_ordering::less;
-    }
-    return a > b ? std::strong_ordering::greater : std::strong_ordering::equal;
-}
-
-bool scalarLess(const json::Value *lhs, const json::Value *rhs)
-{
-    const int lhsClass = scalarClass(*lhs);
-    const int rhsClass = scalarClass(*rhs);
-    if (lhsClass != rhsClass) {
-        return lhsClass < rhsClass;
-    }
-    switch (lhsClass) {
-    case 0:
-        return !lhs->boolean() && rhs->boolean();
-    case 1:
-        return std::is_lt(compareNumbers(*lhs, *rhs));
-    case 2:
-        return lhs->string() < rhs->string();
-    default:
-        return false;
-    }
-}
-
-// Whether two items of a checked list of scalars are equal (§5.2). Sorting keeps this
-// O(n log n), however many lists a value holds.
-bool hasDuplicate(std::span<const json::Value> items)
-{
-    std::vector<const json::Value *> sorted;
-    sorted.reserve(items.size());
-    for (const json::Value &item : items) {
-        sorted.push_back(&item);
-    }
-    std::ranges::sort(sorted, scalarLess);
-    for (std::size_t i = 1; i < sorted.size(); ++i) {
-        if (*sorted[i - 1] == *sorted[i]) {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::optional<Fault> checkDefault(const ValueSchema &schema, const json::Value &value);
 
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -567,7 +453,7 @@ std::optional<Fault> checkList(const ValueSchema &schema, const json::Value &val
             return failure;
         }
     }
-    if (schema.uniqueItems && hasDuplicate(items)) {
+    if (schema.uniqueItems && !duplicateItems(items).empty()) {
         return fault(IssueCode::DuplicateItem);
     }
     return std::nullopt;
@@ -582,15 +468,14 @@ std::optional<Fault> checkGroup(const ValueSchema &schema, const json::Value &va
     // Keys are unique (the JSON reader refuses duplicates), so each member is a different field.
     std::size_t requiredSeen = 0;
     for (const json::Member &member : value.members()) {
-        const std::optional<std::size_t> index = fieldIndex(schema, member.key);
-        if (!index) {
+        const Field *field = schema.findField(member.key);
+        if (field == nullptr) {
             return Fault{std::nullopt};
         }
-        const Field &field = schema.fields[*index];
-        if (auto failure = checkDefault(*field.schema, member.value)) {
+        if (auto failure = checkDefault(*field->schema, member.value)) {
             return failure;
         }
-        requiredSeen += field.required ? 1 : 0;
+        requiredSeen += field->required ? 1 : 0;
     }
     if (requiredSeen < schema.requiredFields) {
         return fault(IssueCode::MissingField);
@@ -928,6 +813,12 @@ const ValueSchema &resolved(const ValueSchema &schema)
 {
     // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
     return schema.kind == Kind::Ref ? *schema.definition : schema;
+}
+
+const Field *ValueSchema::findField(std::string_view name) const
+{
+    const std::optional<std::size_t> index = fieldIndex(*this, name);
+    return index ? &fields[*index] : nullptr;
 }
 
 const Definition *Definitions::find(std::string_view name) const

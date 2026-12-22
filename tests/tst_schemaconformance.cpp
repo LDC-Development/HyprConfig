@@ -1,19 +1,27 @@
+#include "core/issue.h"
 #include "core/json.h"
+#include "core/valuecheck.h"
 #include "core/valueschema.h"
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <QTest>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 // The conformance cases the core shares with tools/check_schemas.py
 // (tests/data/schemas/conformance/README.md): both must give the same answers.
 
 namespace json = hyprconfig::core::json;
 namespace schema = hyprconfig::core::schema;
+using hyprconfig::core::Issue;
+using hyprconfig::core::issueCodeName;
+using hyprconfig::core::ValuePathStep;
 
 namespace {
 
@@ -46,21 +54,44 @@ bool flagOf(const json::Value &object, std::string_view key)
     return value != nullptr && value->boolean();
 }
 
-// Whether the core accepts the case's `node`, with its `defs`.
-bool acceptsNode(const json::Value &testCase)
+// The case's `node`, read with its `defs`; nothing when the core refuses either.
+std::optional<schema::ValueSchema> readNode(const json::Value &testCase)
 {
     schema::Definitions definitions;
     if (const json::Value *defs = testCase.find("defs")) {
         auto parsed = schema::parseDefinitions(*defs);
         auto *read = std::get_if<schema::Definitions>(&parsed);
         if (read == nullptr) {
-            return false;
+            return std::nullopt;
         }
         definitions = std::move(*read);
     }
     const schema::NodeContext context{.optionRoot = flagOf(testCase, "root")};
-    const auto parsed = schema::parseValueSchema(*testCase.find("node"), context, definitions);
-    return std::holds_alternative<schema::ValueSchema>(parsed);
+    auto parsed = schema::parseValueSchema(*testCase.find("node"), context, definitions);
+    auto *node = std::get_if<schema::ValueSchema>(&parsed);
+    return node != nullptr ? std::optional(std::move(*node)) : std::nullopt;
+}
+
+// Whether the node's default, if it has one, passes validateValue(). The parser has checked it on
+// its own, so both checks must agree.
+bool defaultIsValid(const schema::ValueSchema &node)
+{
+    // A scalar keeps its annotations in `scalar`.
+    const std::optional<json::Value> &value = node.kind == schema::ValueSchema::Kind::Scalar
+                                                  ? node.scalar.defaultValue
+                                                  : node.defaultValue;
+    return !value || schema::validateValue(node, *value).empty();
+}
+
+// "/a/2: WrongType", one per line: the issues as text, so a failure shows what differs.
+std::string line(std::span<const ValuePathStep> path, std::string_view code)
+{
+    std::string text;
+    for (const ValuePathStep &step : path) {
+        const auto *key = std::get_if<std::string>(&step);
+        text += '/' + (key != nullptr ? *key : std::to_string(std::get<std::size_t>(step)));
+    }
+    return text + ": " + std::string(code) + '\n';
 }
 
 class TestSchemaConformance : public QObject
@@ -69,6 +100,7 @@ class TestSchemaConformance : public QObject
 
     json::Value m_json = readCases("json.json");
     json::Value m_nodes = readCases("nodes.json");
+    json::Value m_values = readCases("values.json");
 
     // One row per case, with its index: a json::Value cannot be copied into a test column.
     static void addRows(const json::Value &file)
@@ -103,7 +135,37 @@ class TestSchemaConformance : public QObject
     {
         const json::Value &testCase = currentCase(m_nodes);
         QVERIFY(testCase.find("node") != nullptr);
-        QCOMPARE(acceptsNode(testCase), flagOf(testCase, "valid"));
+        const std::optional<schema::ValueSchema> node = readNode(testCase);
+        QCOMPARE(node.has_value(), flagOf(testCase, "valid"));
+        QVERIFY(!node || defaultIsValid(*node));
+    }
+
+    void value_data() { addRows(m_values); }
+    void value()
+    {
+        const json::Value &testCase = currentCase(m_values);
+        const std::optional<schema::ValueSchema> node = readNode(testCase);
+        if (!node) {
+            QFAIL("the case's node is not valid");
+        }
+        std::string found;
+        for (const Issue &issue : schema::validateValue(*node, *testCase.find("value"))) {
+            QVERIFY(issue.optionId.empty());
+            found += line(issue.path, issueCodeName(issue.code));
+        }
+        std::string expected;
+        for (const json::Value &issue : testCase.find("issues")->items()) {
+            std::vector<ValuePathStep> path;
+            for (const json::Value &step : issue.find("path")->items()) {
+                if (const auto index = step.integer()) {
+                    path.emplace_back(static_cast<std::size_t>(*index));
+                } else {
+                    path.emplace_back(std::string(step.string()));
+                }
+            }
+            expected += line(path, textOf(issue, "code"));
+        }
+        QCOMPARE(found, expected);
     }
 };
 
