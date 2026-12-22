@@ -406,13 +406,20 @@ Failure readReferences(const json::Value &options, Catalog &catalog)
     return std::nullopt;
 }
 
+// §3: an id that is not one of the words that translation keys start with (§10). `target:title`
+// could be the title of the target or of that option.
+bool isOptionId(std::string_view text)
+{
+    return isId(text) && text != "target" && text != "group";
+}
+
 // Reads every option but the keywords that name other options. Errors are in the `options` object.
 Failure readOptions(const json::Value &options, Catalog &catalog)
 {
     const auto all = options.members();
     catalog.options.reserve(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
-        if (!isId(all[i].key)) {
+        if (!isOptionId(all[i].key)) {
             return error(SchemaErrorCode::BadKeywordValue, i);
         }
         auto parsed =
