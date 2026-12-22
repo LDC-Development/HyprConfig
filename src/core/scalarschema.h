@@ -133,7 +133,8 @@ enum class SchemaErrorCode : std::uint8_t
     BadConditionValue,  // a condition with a value of another type, or not in the option's `enum`
     ConditionCycle,     // conditions that depend on each other
 
-    // Only from parseBindings() (core/schemabindings.h).
+    // Only from parseBindings() (core/schemabindings.h), and those about names and locations from
+    // parseMigrations() too.
     MissingBinding,     // an option without a binding
     WrongScopes,        // a binding whose entries are not exactly the option's scopes
     UnknownLocation,    // a location the target's module does not define
@@ -141,6 +142,11 @@ enum class SchemaErrorCode : std::uint8_t
     NotALuaName,        // a path segment, or a field name inside the option's value, that cannot be
                         // a bare key in a `lua` location
     OverlappingPaths,   // a path that meets another one with the same path root (§9.2)
+
+    // Only from parseMigrations() (core/schemamigrations.h).
+    ConvertsCommand,  // a migration that would convert a value holding a command (§11.3)
+    BadRenamedValues, // `values` that use a value both as an old and as a new one, or with a new
+                      // value the option stored there cannot have
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

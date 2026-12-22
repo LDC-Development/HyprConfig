@@ -60,6 +60,51 @@ std::optional<SchemaError> checkObject(const json::Value &node, std::span<const 
     return std::nullopt;
 }
 
+std::optional<SchemaError> readText(const json::Value &object, std::string_view name, TextKind kind,
+                                    std::string &out)
+{
+    const json::Value *value = object.find(name);
+    if (value == nullptr) {
+        return std::nullopt;
+    }
+    if (checkText(value->string(), kind)) {
+        return error(SchemaErrorCode::BadText, memberIndex(object, name));
+    }
+    out = std::string(value->string());
+    return std::nullopt;
+}
+
+std::optional<SchemaError> readName(const json::Value &object, std::string_view name,
+                                    bool (*valid)(std::string_view), std::string &out)
+{
+    const json::Value *value = object.find(name);
+    if (value == nullptr) {
+        return std::nullopt;
+    }
+    if (!valid(value->string())) {
+        return error(SchemaErrorCode::BadKeywordValue, memberIndex(object, name));
+    }
+    out = std::string(value->string());
+    return std::nullopt;
+}
+
+std::optional<SchemaError> readVersion(const json::Value &object, std::string_view name,
+                                       std::optional<Version> &out)
+{
+    const json::Value *value = object.find(name);
+    if (value == nullptr) {
+        return std::nullopt;
+    }
+    if (value->kind() != json::Kind::String) {
+        return error(SchemaErrorCode::WrongKeywordType, memberIndex(object, name));
+    }
+    out = parseVersion(value->string());
+    if (!out) {
+        return error(SchemaErrorCode::BadKeywordValue, memberIndex(object, name));
+    }
+    return std::nullopt;
+}
+
 std::optional<SchemaError> readBoolean(const Members &members, Keyword keyword, bool &out)
 {
     if (const json::Value *value = members.value(keyword)) {

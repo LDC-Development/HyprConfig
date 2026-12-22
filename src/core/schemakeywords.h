@@ -2,6 +2,7 @@
 
 #include "core/json.h"
 #include "core/scalarschema.h"
+#include "core/schemasyntax.h"
 #include "core/schematext.h"
 
 #include <array>
@@ -13,8 +14,8 @@
 #include <string_view>
 #include <utility>
 
-// Internal to the schema readers (scalarschema.cpp, valueschema.cpp, schemacatalog.cpp and
-// schemabindings.cpp): the closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5,
+// Internal to the schema readers (scalarschema.cpp, valueschema.cpp, schemacatalog.cpp and the
+// readers of `storage`): the closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5,
 // §5.7, §5.8) and small helpers that read a keyword's value or check the fields of an object. Not
 // part of the core's interface. The node readers share this one list, so a keyword is known to all
 // node kinds or to none.
@@ -178,6 +179,16 @@ struct FieldRule
 // ones.
 [[nodiscard]] std::optional<SchemaError> checkObject(const json::Value &node,
                                                      std::span<const FieldRule> rules);
+
+// Read one field of such an object into `out`; `out` is left as it is when the field is absent.
+// readText() and readName() take a field that checkObject() has found to be a string.
+[[nodiscard]] std::optional<SchemaError> readText(const json::Value &object, std::string_view name,
+                                                  TextKind kind, std::string &out);
+[[nodiscard]] std::optional<SchemaError> readName(const json::Value &object, std::string_view name,
+                                                  bool (*valid)(std::string_view),
+                                                  std::string &out);
+[[nodiscard]] std::optional<SchemaError>
+readVersion(const json::Value &object, std::string_view name, std::optional<Version> &out);
 
 // Read a keyword's value into `out` when the node has the keyword; `out` is left as it is when it
 // does not. A value of the wrong JSON type is WrongKeywordType.

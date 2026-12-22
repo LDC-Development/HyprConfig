@@ -24,6 +24,10 @@ qt_add_library(hyprconfig_core STATIC
     schemachoice.h
     schemakeywords.cpp
     schemakeywords.h
+    schemamigrations.cpp
+    schemamigrations.h
+    schemastorage.cpp
+    schemastorage.h
     schemasyntax.cpp
     schemasyntax.h
     schematext.cpp

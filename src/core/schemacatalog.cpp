@@ -21,54 +21,11 @@ using detail::error;
 using detail::FieldRule;
 using detail::inChild;
 using detail::memberIndex;
+using detail::readName;
+using detail::readText;
+using detail::readVersion;
 
 using Failure = std::optional<SchemaError>;
-
-// The readers below take an object whose fields checkObject() has checked, or the root of an
-// option, and read one field into `out`. They leave `out` as it is when the field is absent.
-
-Failure readText(const json::Value &object, std::string_view name, TextKind kind, std::string &out)
-{
-    const json::Value *value = object.find(name);
-    if (value == nullptr) {
-        return std::nullopt;
-    }
-    if (checkText(value->string(), kind)) {
-        return error(SchemaErrorCode::BadText, memberIndex(object, name));
-    }
-    out = std::string(value->string());
-    return std::nullopt;
-}
-
-Failure readName(const json::Value &object, std::string_view name, bool (*valid)(std::string_view),
-                 std::string &out)
-{
-    const json::Value *value = object.find(name);
-    if (value == nullptr) {
-        return std::nullopt;
-    }
-    if (!valid(value->string())) {
-        return error(SchemaErrorCode::BadKeywordValue, memberIndex(object, name));
-    }
-    out = std::string(value->string());
-    return std::nullopt;
-}
-
-Failure readVersion(const json::Value &object, std::string_view name, std::optional<Version> &out)
-{
-    const json::Value *value = object.find(name);
-    if (value == nullptr) {
-        return std::nullopt;
-    }
-    if (value->kind() != json::Kind::String) {
-        return error(SchemaErrorCode::WrongKeywordType, memberIndex(object, name));
-    }
-    out = parseVersion(value->string());
-    if (!out) {
-        return error(SchemaErrorCode::BadKeywordValue, memberIndex(object, name));
-    }
-    return std::nullopt;
-}
 
 Failure readFlag(const json::Value &object, std::string_view name, bool &out)
 {
