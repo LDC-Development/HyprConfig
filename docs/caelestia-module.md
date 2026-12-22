@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Research notes and a proposal. Not a contract. Owner: Cmos (`docs/team.md`). |
 | **Issues** | #21 (module), #22 (first schema). Input for #13 (version detection), #15 (Lua writer) and #17 (schema draft script). |
-| **Based on** | Caelestia shell `v2.6.0` (commit `6fd40ab8527d`, released 2026-12-13), Caelestia CLI `v1.1.4`, the Caelestia dotfiles at commit `0cbe0a172f9a`, and the AUR packages `caelestia-shell` and `caelestia-shell-git`. Read on 2026-12-18. |
+| **Based on** | Caelestia shell `v2.6.0` (commit `6fd40ab8527d`, released 2026-12-13), Caelestia CLI `v1.1.4`, the Caelestia dotfiles at commit `0cbe0a172f9a`, and the AUR packages `caelestia-shell` and `caelestia-shell-git`. Read on 2026-12-18. §8.2 also covers the shell's `main` branch at commit `5eed782b5e25`, read on 2026-12-22. |
 
 Everything below comes from Caelestia's public source code and docs (links in §14). Nothing was
 tested on a real install yet. Points marked **(lab)** must be confirmed in the test lab before
@@ -41,13 +41,12 @@ not offer, §13 lists it as an open question; this file changes no contract.
    README lists them, but the list is behind the code; the code is the source of truth.
 8. **Every minor release has broken the config so far.** 2.5.0 and 2.6.0 each renamed,
    removed or retyped options. One schema file per minor version (`2.6.x` first).
-9. **Version detection is easy**: Caelestia installs a small program,
-   `/usr/lib/caelestia/version`, that prints its version and who built it.
+9. **The version comes from Caelestia itself**: up to 2.6.0 from a small program,
+   `/usr/lib/caelestia/version`, and after it from a small file, `caelestia-shell.ini` (§8.2).
 10. **The Caelestia dotfiles own `~/.config/hypr/`.** This matters for the Hyprland module
     (§11): with those dotfiles, the `require("hyprconfig")` line goes in
-    `~/.config/caelestia/hypr-user.lua`, not in `hyprland.lua`. Nullzeiger agreed in #38; the
-    `CLAUDE.md` change is #45. Caelestia 2.6.0 is also made for Hyprland 0.57 (still open in
-    #38).
+    `~/.config/caelestia/hypr-user.lua`, not in `hyprland.lua` (`CLAUDE.md`). Caelestia 2.6.0
+    is also made for Hyprland 0.57, which has its own schema file (#73).
 
 ---
 
@@ -296,7 +295,9 @@ Caelestia has no migrations of its own. After an update, a renamed or removed op
 becomes an unknown option: it stays in the file and is ignored. A retyped option keeps its old
 value in quarantine and uses the default. The user gets "Config loaded with N issues" and has
 to fix it by hand. HyprConfig's migrations (schema contract §11.3) can do this for them, with
-their confirmation.
+their confirmation. Commands are the exception: when a release moves one to another key, the
+migration only reports the old key and says where the command goes now, and the user copies it by
+hand.
 
 The C++ settings code that 2.6.0 uses arrived in 2.4.0. Older versions behave differently and
 are out of scope.
@@ -306,31 +307,52 @@ are out of scope.
 
 ### 8.2 Detecting the version
 
-These facts are input for #13 (core, Nullzeiger):
+The detection is in the core (`src/core/versiondetect.*`, Nullzeiger). Caelestia has two ways to
+tell its version:
 
-- **The version helper.** The shell installs a small program, `version`, in its library folder:
-  `/usr/lib/caelestia/version`. Manual installs to another prefix put it elsewhere and tell
-  the shell with `$CAELESTIA_LIB_DIR`. With `-t` it prints four lines: project name
-  (`caelestia-shell`), version (`2.6.0`), git revision, and distributor. The CLI's own
-  `caelestia --version` calls the fixed `/usr/lib/caelestia/version -s`.
+| Caelestia | Where the version is |
+|---|---|
+| 2.6.0 and older | A small program, `/usr/lib/caelestia/version`. |
+| `-git` builds after 2026-12-20, and the next release | A small file, `/usr/share/caelestia/components/caelestia-shell.ini` **(lab)**. |
+
+- **The program.** With `-t` it prints four lines: project name (`caelestia-shell`), version
+  (`2.6.0`), git revision, and distributor. The CLI's own `caelestia --version` (v1.1.4) calls the
+  fixed `/usr/lib/caelestia/version -s`. Manual installs to another prefix put it elsewhere and
+  tell the shell with `$CAELESTIA_LIB_DIR`. Commit `d80556bc2e37` removed the program and that
+  variable.
+- **The file.** The macro `caelestia_setup()` of `caelestia-dots/lib` writes it when the shell is
+  built, and installs it in `caelestia/components/` under CMake's data folder:
+
+  ```ini
+  [Component]
+  Version=2.6.0
+  Distributor=AUR (package: caelestia-shell-git)
+  GitRevision=<commit>
+  ```
+
+  The path in the table is worked out from the AUR packages, which build with
+  `CMAKE_INSTALL_PREFIX=/`: CMake then uses `/usr/share` as the data folder. A manual build with
+  another prefix puts the file elsewhere.
 - **Distributor.** The AUR packages set it to `AUR (package: caelestia-shell)` or
   `AUR (package: caelestia-shell-git)`. A manual build says `Unset` unless the builder sets it.
-- **`-git` builds report the last tag.** `caelestia-shell-git` gets its version from
-  `git describe --tags --abbrev=0`, so a build made after 2.6.0 says `2.6.0` but may contain
-  newer options. The distributor line tells the two apart.
-- **Package database.** `caelestia-shell` or `caelestia-shell-git` (which provides
-  `caelestia-shell`) can also be read with libalpm, as Phase 2 does anyway.
+- **`-git` builds report the last tag.** Without a version from the packager, the build uses
+  `git describe --tags --abbrev=0`, so a build made after 2.6.0 says `2.6.0` but may contain newer
+  options. The distributor tells the two apart.
 
-**Proposal:**
+**Decided** (#59, #76; the file is not read yet):
 
-- Read the package database with libalpm first. It starts no process.
-- Only when no package is found, run the helper from the fixed path
-  `/usr/lib/caelestia/version` with `-t`, as an argument list (never through a shell,
-  `CLAUDE.md` rule 5). Running it is a new process launch, which reviewers check.
-- Never take the helper's location from `$CAELESTIA_LIB_DIR`: that variable comes from
-  HyprConfig's own environment and would choose which program HyprConfig runs. A manual
-  install in another prefix is then simply "not detected".
-- Tests use a fake helper (`docs/testing.md`).
+- Read the file first. Run the program only when the file is not there.
+- Caelestia counts as not installed only when both are missing.
+- The file is untrusted text, with a size limit and the same version checks as the program's
+  output.
+- The program runs from its fixed path with `-t`, as an argument list (never through a shell,
+  `CLAUDE.md` rule 5).
+- Both paths are fixed. They never come from `$CAELESTIA_LIB_DIR` or any other variable: it would
+  choose which program HyprConfig runs. A manual install in another prefix is then simply not
+  detected.
+- No package database in Phase 1. libalpm comes with the system analysis in Phase 2.
+- Tests use a fake program (`docs/testing.md`) and, once the file is read, files in a temporary
+  folder.
 
 A `-git` build that reports `2.6.0` is `exact` under schema contract §11.1, although it may
 contain newer options. Whether to warn about it is a contract question (§13).
@@ -343,10 +365,10 @@ contain newer options. Whether to warn about it is a contract question (§13).
 
 Locations are defined by the module in C++ (schema contract §9.1). Version 1 needs two:
 
-| Location id | Format | Scope | Path root | File |
-|---|---|---|---|---|
-| `main` | json | global | `main` | `<config>/caelestia/shell.json` |
-| `main_monitor` | json | monitor | `main_monitor` | `<config>/caelestia/monitors/<monitor>/shell.json` |
+| Location id | Format | Scope | Monitors in | Path root | File |
+|---|---|---|---|---|---|
+| `main` | json | global | | `main` | `<config>/caelestia/shell.json` |
+| `main_monitor` | json | monitor | `files` | `main_monitor` | `<config>/caelestia/monitors/<monitor>/shell.json` |
 
 - An option's monitor binding uses the same path as its global binding, from the root of each
   file: `bar.persistent` is `["bar", "persistent"]` in both.
@@ -477,15 +499,15 @@ Caelestia reports should also show up in HyprConfig:
 
 ## 11. Notes for the Hyprland module (Nullzeiger's area)
 
-These concern #15 and #16 and are for the Hyprland module's owner to decide. They went to
-#38. Point 2 is agreed there, and the `CLAUDE.md` change is #45; points 1, 3 and 4 are still
-open.
+These concern #15 and #16 and are for the Hyprland module's owner to decide. All four were
+answered in #38; each answer is at the end of its point. The lab still has to confirm points 2
+and 3.
 
 1. **Caelestia 2.6.0 is made for Hyprland 0.57.** Its release notes say "update for Hyprland
    0.57": it now uses workspace addresses from Hyprland 0.57 instead of ids, and it dropped
    hyprlang support. Whether it still runs on 0.56 was not checked **(lab)**. Hyprland 0.57.2
-   was released on 2026-11-09. A Caelestia user on the current release most likely runs 0.57.x,
-   while #16 plans schemas for 0.56.2.
+   was released on 2026-11-09. A Caelestia user on the current release most likely runs 0.57.x.
+   **Answer:** both, with one schema file for 0.56 and one for 0.57 (#73).
 2. **The Caelestia dotfiles own `~/.config/hypr/`.** The CLI copies the dotfiles' `hypr/`
    folder there and records each file. Their README says never to edit files in
    `~/.config/hypr/`. When the user has changed a file there and the dotfiles change it too,
@@ -498,12 +520,16 @@ open.
    - a new file such as `~/.config/hypr/hyprconfig.lua` is not one the CLI recorded, so updates
      leave it alone, and `require("hyprconfig")` finds it, because the dotfiles load their
      own files from `~/.config/hypr/` with `require`. **(lab)**
+
+   **Answer:** the line goes in `hypr-user.lua` (`CLAUDE.md`).
 3. The older installer (`install.fish`, which the CLI now calls "legacy") made `~/.config/hypr`
    a **symlink** into a git clone of the dotfiles. On such a system, a file written to
-   `~/.config/hypr/` lands inside that git clone.
+   `~/.config/hypr/` lands inside that git clone. **Answer:** HyprConfig writes through the link,
+   with no warning. **(lab)**
 4. The dotfiles also set many Hyprland options through `hypr-vars.lua` (borders, blur, gaps).
    With the `require` in `hypr-user.lua`, HyprConfig's values win, and a user who later edits
-   `hypr-vars.lua` may not see their change. The UI could warn about this one day.
+   `hypr-vars.lua` may not see their change. **Answer:** one sentence next to the `require` line,
+   only for people with these dotfiles, says that values saved in HyprConfig win.
 
 ---
 
@@ -523,7 +549,8 @@ Each test works in a temporary home (`docs/testing.md`), with hand-written files
 - Outside changes: the file replaced by a rename while open; changed between read and save
   (merge and conflicts); changed right after a save with one saved value put back (§9.4).
 - Monitor names: valid names, names failing the check, a folder for a disconnected monitor.
-- Version: fake `version` helper for stable, `-git` and unknown; missing helper.
+- Version: fake `version` program for stable, `-git` and unknown; the version file, valid, broken
+  and too large; both missing.
 
 ### 12.2 In the lab (manual, Caelestia 2.6.0 installed)
 
@@ -544,6 +571,9 @@ Each test works in a temporary home (`docs/testing.md`), with hand-written files
    (spread over several sessions; record results in the PR, `docs/testing.md`).
 8. With the Caelestia dotfiles: `require("hyprconfig")` in `hypr-user.lua` works, and
    `caelestia update` leaves `hyprconfig.lua` and `hypr-user.lua` alone.
+9. The same with `~/.config/hypr` as a symlink (§11, point 3).
+10. Where the version is, with `caelestia-shell` 2.6.0 and with a current `caelestia-shell-git`
+    (§8.2).
 
 ---
 
@@ -576,7 +606,7 @@ For both maintainers. None of them blocks the start of #21.
 8. **`-git` builds** (contract, §8.2). Schema contract §11.1 calls them `exact`. Keep that, or
    warn? Recommendation: keep `exact`, which needs no contract change, and put the build in
    `reportedVersion` (for example `2.6.0 (caelestia-shell-git)`), so it shows on screen and in
-   bug reports.
+   bug reports. The core already keeps the distributor, for bug reports only (#59).
 9. **File states the bridge does not have** (contract, §9.2):
    - a read-only state for one file (a symlink into the Nix store, or no write permission),
      with an issue code or lock reason;
@@ -601,7 +631,8 @@ Caelestia shell, tag `v2.6.0` unless noted:
 - [`Config/rootnodes.cpp`](https://github.com/caelestia-dots/shell/blob/v2.6.0/plugin/src/Caelestia/Config/rootnodes.cpp), [`Config/common.cpp`](https://github.com/caelestia-dots/shell/blob/v2.6.0/plugin/src/Caelestia/Config/common.cpp), [`State/rootnodes.cpp`](https://github.com/caelestia-dots/shell/blob/v2.6.0/plugin/src/Caelestia/State/rootnodes.cpp): file names and folders
 - [`Config/`](https://github.com/caelestia-dots/shell/tree/v2.6.0/plugin/src/Caelestia/Config): every option, its type, default and scope
 - [`services/VPN.qml`](https://github.com/caelestia-dots/shell/blob/v2.6.0/services/VPN.qml), [`modules/nexus/`](https://github.com/caelestia-dots/shell/tree/v2.6.0/modules/nexus): writers of `shell.json`
-- [`extras/version.cpp`](https://github.com/caelestia-dots/shell/blob/v2.6.0/extras/version.cpp), [`CMakeLists.txt`](https://github.com/caelestia-dots/shell/blob/v2.6.0/CMakeLists.txt): version helper and install paths
+- [`extras/version.cpp`](https://github.com/caelestia-dots/shell/blob/v2.6.0/extras/version.cpp), [`CMakeLists.txt`](https://github.com/caelestia-dots/shell/blob/v2.6.0/CMakeLists.txt): version program and install paths
+- [Commit `d80556bc2e37`](https://github.com/caelestia-dots/shell/commit/d80556bc2e37e6aaabce57157a8723ba38d82289) removes the version program; [`caelestiaSetup.cmake`](https://github.com/caelestia-dots/lib/blob/3bef83509c339ae7dde8614fea28d3a3d9de7f84/cmake/caelestiaSetup.cmake) of `caelestia-dots/lib` writes the version file
 - [Release notes](https://github.com/caelestia-dots/shell/releases) for 2.0.0 to 2.6.0, and [PR #2260](https://github.com/caelestia-dots/shell/pull/2260) (Hyprland 0.57)
 
 Caelestia CLI, tag `v1.1.4`:
