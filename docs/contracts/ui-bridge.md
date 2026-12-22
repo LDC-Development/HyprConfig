@@ -398,7 +398,7 @@ for each option in `Target.modifiedOptions`, it lists the scopes in `modifiedSco
 
 | Property | Type | Meaning |
 |---|---|---|
-| `editable` | `bool` | Some part of the value can be changed in the current scope. `false` when `lockReason` is not `NotLocked`. Nested fields can still be locked one by one (§7: `readOnly`, `executes`). |
+| `editable` | `bool` | The option itself is not locked in the current scope. `false` when `lockReason` is not `NotLocked`. Nested fields can still be locked one by one (§7: `readOnly`, `executes`). |
 | `lockReason` | `Option.LockReason` | Why the option cannot be edited: `NotLocked`, `ReadOnly`, `Command` (the option is a command field), `NotInScope`, `NotAvailable` (hidden by the version range, §6.5), `TargetNotReady`. The UI turns it into an explanation on screen. Schema contract §13, rule 4 requires one for commands. |
 | `resettable` | `bool` | `reset()` would be accepted: the option is set, editable, and holds no command field anywhere (`schema.containsExecutes` is `false`; schema contract §13, rule 4). |
 
