@@ -209,28 +209,36 @@ A test starts an external program with an argument list (`QProcess`), never thro
 
 ## QML tests
 
-The UI controls in `qml/controls/` (#18) are tested with Qt Quick Test, following
-`docs/contracts/ui-bridge.md` §2.1: a control receives the `Option` it edits as a required
-property, so any control can be tested with any option.
+The UI is tested with Qt Quick Test. The folders of `tests/qml/` mirror those of `qml/`, and each
+has its own executable, because the two use a different bridge for now:
 
-- **Files.** `tests/qml/controls/tst_*.qml`, one `TestCase` per group of controls, run by one executable,
-  `tst_qmlcontrols` (ctest name `qmlcontrols`), built from `tests/qml/controls/tst_qmlcontrols.cpp`.
-- **The bridge in tests.** The real bridge (`HyprConfig.Core`) is not written yet, so the tests
-  use a stand-in in `tests/fakes/bridge/`, in the same QML module. It builds each option from
-  a schema node with the real core readers (`core/valueschema.h`) and checks every edit with
-  the core's own value checks, so a value is refused the way the core refuses it. It has one
-  global scope and keeps values in memory: no files, saving, monitors or migrations. Its
-  `FakeBridge` singleton is the tests' way in (`makeOption()` from a schema node written in
-  the test, `exampleOption()` from `tests/data/schemas/example_shell/1.0.json`, `setBusy()`);
-  controls never use it. When the real bridge exists, the tests point `Core` at a core built
-  on a test schema with a fake module, in a temporary `HOME` and with a fake `hyprctl`, and
-  the stand-in goes away.
+| Folder | What it tests | Executable | ctest name | Bridge |
+|---|---|---|---|---|
+| `tests/qml/controls/` | the controls in `qml/controls/` (#18) | `tst_qmlcontrols` | `qmlcontrols` | the fake one |
+| `tests/qml/window/` | the main window in `qml/window/` (#91) | `tst_qmlwindow` | `qmlwindow` | the real one |
+
+A control receives the `Option` it edits as a required property (`docs/contracts/ui-bridge.md`
+§2.1), and the window its targets, so both can be tested with any of them.
+
+- **The real bridge in tests.** `tst_qmlwindow.cpp` makes the one `Core` before any QML is loaded,
+  with a target on `tests/data/schemas/example_shell/1.0.json` and one on a small schema written
+  there. The second can be put in any state from a test (`become(Target.Failed, …)`), because the
+  bridge itself only makes targets that are ready until #85.
+- **The fake bridge.** The real one can't edit yet (#90), so the tests of the controls use a
+  stand-in in `tests/fakes/bridge/`, in the same QML module, and a second copy of the controls
+  compiled against it. It builds each option from a schema node with the real core readers
+  (`core/valueschema.h`) and checks every edit with the core's own value checks, so a value is
+  refused the way the core refuses it. It has one global scope and keeps values in memory: no
+  files, saving, monitors or migrations. Its `FakeBridge` singleton is the tests' way in
+  (`makeOption()` from a schema node written in the test, `exampleOption()` from
+  `tests/data/schemas/example_shell/1.0.json`, `setBusy()`); controls never use it. It goes away
+  once #90 is merged, and these tests move to the real bridge.
 - **No display.** ctest runs the QML tests with `QT_QPA_PLATFORM=offscreen` and the software
   renderer, in the Fusion style. To run them by hand:
 
   ```sh
   QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Fusion \
-      ./build/tests/tst_qmlcontrols
+      ./build/tests/tst_qmlwindow
   ```
 
 - **Clicks after a change.** Buttons that just became visible are laid out on the next polish.
@@ -239,8 +247,15 @@ property, so any control can be tested with any option.
 - **Texts after a redraw.** An editable `ComboBox` changes its text again when it is drawn, so a
   test that reads it at once can pass on a text the user never sees. Let the window draw first
   (`settle()` in `tst_controlvalues.qml`).
-- **Lint.** `cmake --build build --target hyprconfig_controls_qmllint` checks the controls with
-  `qmllint`, against the bridge's types.
+- **Lint.** These targets check the QML files with `qmllint`, against the bridge's types:
+
+  ```sh
+  cmake --build build --target hyprconfig_qmllint hyprconfig_window_qmllint \
+      hyprconfig_fakecontrols_qmllint
+  ```
+
+  `hyprconfig_controls_qmllint` checks the controls against the real bridge. Until #90 it warns
+  about the edit methods, and about nothing else.
 
 ## Manual tests and the test lab
 

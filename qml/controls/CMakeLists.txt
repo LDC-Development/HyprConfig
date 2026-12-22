@@ -1,18 +1,22 @@
 # The controls that render one option from its schema type (#18). Built as a QML module of its
 # own, HyprConfig.Controls, so the app and the tests load the same files.
 #
-# For now only the tests build it, against the fake bridge in tests/fakes/bridge/, because the
-# real bridge (HyprConfig.Core) is not written yet. When it is, the app links this module too,
-# and the add_subdirectory() moves from tests/CMakeLists.txt to the top-level CMakeLists.txt.
+# The top-level CMakeLists.txt builds it for the app, against the real bridge. That bridge can't
+# edit yet (#90), so tests/CMakeLists.txt builds it a second time, against the fake bridge in
+# tests/fakes/bridge/, and names the targets of that copy with these two variables. They go away
+# with the fake bridge.
+if(NOT DEFINED HYPRCONFIG_CONTROLS_TARGET)
+    set(HYPRCONFIG_CONTROLS_TARGET hyprconfig_controls)
+    set(HYPRCONFIG_CONTROLS_BRIDGE hyprconfig_bridge)
+endif()
 
-qt_add_library(hyprconfig_controls STATIC)
+qt_add_library(${HYPRCONFIG_CONTROLS_TARGET} STATIC)
 
 set_source_files_properties(ControlUtil.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-qt_add_qml_module(hyprconfig_controls
+qt_add_qml_module(${HYPRCONFIG_CONTROLS_TARGET}
     URI HyprConfig.Controls
     VERSION 1.0
-    # The bridge module, whichever provides it: the fake in tests, the real one in the app.
     DEPENDENCIES HyprConfig.Core
     QML_FILES
         BoolControl.qml
@@ -36,4 +40,6 @@ qt_add_qml_module(hyprconfig_controls
         TextControl.qml
 )
 
-target_link_libraries(hyprconfig_controls PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(${HYPRCONFIG_CONTROLS_TARGET} PRIVATE Qt6::Quick Qt6::QuickControls2)
+# The controls are compiled against the bridge's types, so those come first.
+add_dependencies(${HYPRCONFIG_CONTROLS_TARGET} ${HYPRCONFIG_CONTROLS_BRIDGE})
