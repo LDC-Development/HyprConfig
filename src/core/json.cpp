@@ -52,6 +52,73 @@ Value Value::clone() const // NOLINT(misc-no-recursion)
     return copy;
 }
 
+Value Value::fromBoolean(bool value)
+{
+    Value result;
+    result.data_ = value;
+    return result;
+}
+
+Value Value::fromInteger(std::int64_t value)
+{
+    Value result;
+    result.data_ = value;
+    return result;
+}
+
+Value Value::fromNumber(double value)
+{
+    Value result;
+    result.data_ = value;
+    return result;
+}
+
+Value Value::fromString(std::string value)
+{
+    Value result;
+    result.data_ = std::move(value);
+    return result;
+}
+
+Value Value::fromItems(std::vector<Value> items)
+{
+    Value result;
+    result.data_ = std::move(items);
+    return result;
+}
+
+namespace {
+
+// The indexes of `members`, sorted by key; equal keys stay in the order of `members`.
+std::vector<std::size_t> sortedByKey(const std::vector<Member> &members)
+{
+    std::vector<std::size_t> order(members.size());
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        order[i] = i;
+    }
+    std::ranges::stable_sort(order, std::less<>{}, [&members](std::size_t i) -> std::string_view {
+        return members[i].key;
+    });
+    return order;
+}
+
+} // namespace
+
+std::optional<Value> Value::fromMembers(std::vector<Member> members)
+{
+    Object object{.members = std::move(members), .byKey = {}};
+    object.byKey = sortedByKey(object.members);
+    const auto sameKey = [&object](std::size_t a, std::size_t b) {
+        return object.members[a].key == object.members[b].key;
+    };
+    if (std::ranges::adjacent_find(object.byKey, sameKey) != object.byKey.end()) {
+        return std::nullopt;
+    }
+    Value result;
+    result.data_ = std::move(object);
+    return result;
+}
+
 Kind Value::kind() const
 {
     switch (data_.index()) {
@@ -603,13 +670,7 @@ class JsonParser
     bool indexKeys(Value::Object &object, const std::vector<std::size_t> &keyOffsets)
     {
         const std::vector<Member> &members = object.members;
-        object.byKey.resize(members.size());
-        for (std::size_t i = 0; i < members.size(); ++i) {
-            object.byKey[i] = i;
-        }
-        std::ranges::stable_sort(
-            object.byKey, std::less<>{},
-            [&members](std::size_t i) -> std::string_view { return members[i].key; });
+        object.byKey = sortedByKey(members);
         std::optional<std::size_t> firstDuplicate;
         for (std::size_t i = 1; i < object.byKey.size(); ++i) {
             const std::size_t previous = object.byKey[i - 1];
