@@ -1,28 +1,23 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
+import HyprConfig.Core
+import HyprConfig.Window
 
 ApplicationWindow {
     id: window
-    width: 960
-    height: 640
+
+    // In characters and lines, so the window follows the user's font size (docs/ui-design.md §3).
+    width: metrics.averageCharacterWidth * 150
+    height: metrics.height * 42
+    minimumWidth: metrics.averageCharacterWidth * 100
+    minimumHeight: metrics.height * 20
     visible: true
     title: qsTr("HyprConfig")
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        spacing: 12
+    FontMetrics { id: metrics }
 
-        Label {
-            text: qsTr("HyprConfig")
-            font.pixelSize: 32
-            Layout.alignment: Qt.AlignHCenter
-        }
-
-        Label {
-            text: qsTr("Early development — nothing to configure yet.")
-            opacity: 0.7
-            Layout.alignment: Qt.AlignHCenter
-        }
+    MainView {
+        anchors.fill: parent
+        targets: Core.targets
     }
 }

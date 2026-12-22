@@ -6,6 +6,8 @@
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(HyprConfig_CorePlugin)
+Q_IMPORT_QML_PLUGIN(HyprConfig_ControlsPlugin)
+Q_IMPORT_QML_PLUGIN(HyprConfig_WindowPlugin)
 
 int main(int argc, char *argv[])
 {

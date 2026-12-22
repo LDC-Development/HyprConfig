@@ -27,8 +27,16 @@ function(hyprconfig_set_compile_options target)
     endif()
 endfunction()
 
+# QML modules land in one folder of the build tree, by their URI, where the build finds the types of
+# the modules that another one imports.
+set(QT_QML_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+
 # The core is a library separate from the UI, so a CLI can reuse it later.
 add_subdirectory(src/core)
+
+# The UI, in QML modules that the app and the tests share.
+add_subdirectory(qml/controls)
+add_subdirectory(qml/window)
 
 qt_add_executable(hyprconfig
     src/main.cpp
@@ -43,9 +51,12 @@ qt_add_qml_module(hyprconfig
 
 target_link_libraries(hyprconfig PRIVATE
     hyprconfig_core hyprconfig_bridge hyprconfig_bridgeplugin
+    hyprconfig_controlsplugin hyprconfig_windowplugin
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
 hyprconfig_set_compile_options(hyprconfig)
+# Main.qml is compiled against the types of the window module.
+add_dependencies(hyprconfig hyprconfig_window)
 
 if(HYPRCONFIG_BUILD_TESTS)
     add_subdirectory(tests)
