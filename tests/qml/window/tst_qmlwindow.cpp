@@ -173,6 +173,8 @@ class TargetInAnyState : public TargetBridge
 
     [[nodiscard]] Status status() const { return m_status; }
     [[nodiscard]] QList<IssueValue> problems() const { return m_problems; }
+    // Takes the place of the one in TargetBridge on purpose, like the two above.
+    // NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method)
     [[nodiscard]] bool hasUnsavedChanges() const { return m_unsaved; }
     void setUnsaved(bool unsaved)
     {
