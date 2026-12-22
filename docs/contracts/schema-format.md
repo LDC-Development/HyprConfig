@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -573,7 +573,12 @@ each section lists option ids in display order.
 
 - `x-scopes` MUST NOT be empty. An option MAY omit `global` when it only exists per monitor.
 - **Inheritance:** the effective value is the first one present in this order: monitor,
-  global, `default` (or, with `x-defaultFromTarget`, whatever the target works out; §8).
+  global, set outside HyprConfig (below), `default` (or, with `x-defaultFromTarget`, whatever
+  the target works out; §8).
+- **Set outside HyprConfig.** Some targets can also be configured in files the app never reads,
+  such as the user's own `hyprland.lua`. The core asks the running target which options are set
+  there, and never reads those files to find out. When it cannot tell, `default` stands in as
+  the effective value, and the UI does not present it as the value in use (ui-bridge.md §6.8).
 - **Presence matters.** An override that equals the inherited value is still an override; the
   UI MUST show it as one. "Reset" at the monitor scope removes the override, so the value is
   inherited again.
@@ -1064,8 +1069,8 @@ They apply in two ways:
    it must be valid as a whole: if an inherited part is not, the edit is refused. When nothing is
    inherited (`x-defaultFromTarget`), only the whole value can be set.
 2. **Reset removes.** Resetting an option deletes its key (global scope) or its override
-   (narrower scope). A parent object left empty by a reset MAY be removed, only if its path is
-   part of a binding.
+   (narrower scope). What applies then follows §7, so it is not always the `default`. A parent
+   object left empty by a reset MAY be removed, only if its path is part of a binding.
 3. **Unknown content is preserved.** Keys the schema does not describe stay as they are.
    Unknown fields inside groups, including groups inside lists, are kept. To keep them in
    lists, the core matches each item it writes with the item it read **by original
