@@ -806,7 +806,7 @@ This implements schema contract §11.3. Migrations never run on their own.
 | `option` | `Option` | The option whose binding the migration's new key belongs to, or `null` (a removed key has none). |
 | `files` | `list<string>` | Display names of the files it changes. One migration can apply to several per-monitor files. |
 | `conflict` | `bool` | A `rename` that found values at both the old and the new key. The user chooses. |
-| `movesCommand` | `bool` | It moves a command field. The UI says so. |
+| `movesCommand` | `bool` | It moves a command field. The UI says so. Always `false` with schema format version 1, where migrations do not move commands (schema contract §11.3). |
 
 `choices` is an array of `{ id: string, choice: Migration.Choice }`:
 
