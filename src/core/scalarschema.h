@@ -147,6 +147,10 @@ enum class SchemaErrorCode : std::uint8_t
     ConvertsCommand,  // a migration that would convert a value holding a command (§11.3)
     BadRenamedValues, // `values` that use a value both as an old and as a new one, or with a new
                       // value the option stored there cannot have
+
+    // Only from the loader (core/schemaloader.h).
+    WrongTarget,         // `target` is not the name of the folder the file is in
+    OverlappingVersions, // `versions` that overlap those of another file of the target
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

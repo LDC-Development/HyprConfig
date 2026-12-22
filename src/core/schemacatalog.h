@@ -20,9 +20,10 @@
 // The format is closed (§13, rule 1): one unknown field, or one option that breaks a rule, makes
 // the whole file invalid.
 //
-// This is one step of the loader, not a way to load a file. Not here: `storage`, of which only the
-// presence is checked (core/schemabindings.h and core/schemamigrations.h). Not here yet: the rules
-// about the file itself, such as the target being the name of its folder (loader).
+// This is one step of the loader (core/schemaloader.h), not a way to load a file. Not here:
+// `storage`, of which only the presence is checked (core/schemabindings.h and
+// core/schemamigrations.h), and the rules about the file itself, such as the target being the name
+// of its folder (the loader).
 namespace hyprconfig::core::schema {
 
 // §2: the format version this core reads.
