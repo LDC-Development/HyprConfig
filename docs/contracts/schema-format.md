@@ -1059,6 +1059,10 @@ They apply in two ways:
    the scope, the edit starts from what the scope inherits (§7), and the whole value is written:
    the part the user changed, and the inherited values of the others, which can be defaults. The
    core refuses the edit when that would write a command (§13, rule 4).
+
+   That value holds only fields the schema knows, because an unknown one could be a command, and
+   it must be valid as a whole: if an inherited part is not, the edit is refused. When nothing is
+   inherited (`x-defaultFromTarget`), only the whole value can be set.
 2. **Reset removes.** Resetting an option deletes its key (global scope) or its override
    (narrower scope). A parent object left empty by a reset MAY be removed, only if its path is
    part of a binding.
@@ -1123,7 +1127,8 @@ every PR that touches `schemas/` or this contract.
    value whose schema has `"x-executes": true`, at any nesting level, is a command field.
    - The UI shows its current value and a note that it can only be changed by editing the
      target's file. Other fields next to it, in the same group or list item, stay editable when
-     the option is set in that scope (ui-bridge §6.6).
+     the option is set in that scope, or when the inherited value holds no command (ui-bridge
+     §6.6).
    - The core MUST NOT write, reset, move or convert a command field, apart from deleting one
      with a `remove` migration the user confirmed (§11.3). It never fills one from a `default`.
    - When the core rewrites a value that contains command fields (for example a list whose
