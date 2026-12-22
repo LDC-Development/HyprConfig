@@ -1,0 +1,94 @@
+#include "core/bridge/corebridge.h"
+
+#include "core/bridge/qmlvalue.h"
+#include "core/issue.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <QJSEngine>
+#include <QVariantMap>
+#include <string>
+#include <utility>
+#include <variant>
+
+namespace hyprconfig::bridge {
+
+CoreBridge *CoreBridge::s_instance = nullptr;
+
+CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets)
+    : m_targets(std::move(targets))
+{
+    // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
+    for (const auto &target : m_targets) {
+        target->setParent(this);
+    }
+    s_instance = this;
+}
+
+CoreBridge::~CoreBridge()
+{
+    if (s_instance == this) {
+        s_instance = nullptr;
+    }
+}
+
+CoreBridge *CoreBridge::create(QQmlEngine * /*engine*/, QJSEngine * /*scriptEngine*/)
+{
+    if (s_instance != nullptr) {
+        QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
+    }
+    return s_instance;
+}
+
+QList<TargetBridge *> CoreBridge::targets() const
+{
+    QList<TargetBridge *> targets;
+    targets.reserve(static_cast<qsizetype>(m_targets.size()));
+    for (const auto &target : m_targets) {
+        targets.append(target.get());
+    }
+    return targets;
+}
+
+TargetBridge *CoreBridge::target(const QString &id) const
+{
+    const auto found = std::ranges::find(m_targets, id, &TargetBridge::id);
+    return found != m_targets.end() ? found->get() : nullptr;
+}
+
+QVariant CoreBridge::valueAt(const QVariant &value, const QVariantList &path)
+{
+    QVariant part = fromQml(value);
+    for (const QVariant &at : path) {
+        const std::optional<core::ValuePathStep> step = toStep(at);
+        if (!step) {
+            return {};
+        }
+        // An index past the end, a missing key, or a part of another kind gives an invalid value.
+        if (const auto *key = std::get_if<std::string>(&*step)) {
+            part = part.toMap().value(QString::fromStdString(*key));
+        } else {
+            part = part.toList().value(static_cast<qsizetype>(std::get<std::size_t>(*step)));
+        }
+    }
+    return part;
+}
+
+QColor CoreBridge::toColor(const QString &value)
+{
+    constexpr qsizetype kLength = 9; // #RRGGBBAA
+    if (value.size() != kLength || !value.startsWith(u'#')) {
+        return {};
+    }
+    // Qt puts the alpha channel first.
+    return QColor::fromString(QString(u'#' + value.sliced(7) + value.sliced(1, 6)));
+}
+
+QString CoreBridge::fromColor(const QColor &c, bool alpha)
+{
+    const QString argb = c.name(QColor::HexArgb).toUpper(); // #AARRGGBB
+    return u'#' + argb.sliced(3) + (alpha ? argb.sliced(1, 2) : QStringLiteral("FF"));
+}
+
+} // namespace hyprconfig::bridge

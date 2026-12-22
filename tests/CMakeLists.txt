@@ -206,3 +206,19 @@ add_test(NAME qmlcontrols COMMAND tst_qmlcontrols)
 set_tests_properties(qmlcontrols PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
 )
+
+qt_add_executable(tst_optionrules tst_optionrules.cpp)
+target_link_libraries(tst_optionrules PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_optionrules)
+
+add_test(NAME optionrules COMMAND tst_optionrules)
+
+qt_add_executable(tst_bridge tst_bridge.cpp)
+target_link_libraries(tst_bridge PRIVATE hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test)
+# The example schema (tests/data/schemas/README.md).
+target_compile_definitions(tst_bridge PRIVATE
+    HYPRCONFIG_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
+hyprconfig_set_compile_options(tst_bridge)
+
+add_test(NAME bridge COMMAND tst_bridge)

@@ -1,0 +1,78 @@
+#pragma once
+
+#include "core/bridge/targetbridge.h"
+
+#include <memory>
+#include <QColor>
+#include <QList>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QtQml/qqmlregistration.h>
+#include <QVariant>
+#include <QVariantList>
+#include <vector>
+
+class QJSEngine;
+class QQmlEngine;
+
+namespace hyprconfig::bridge {
+
+// `Core` of the bridge (docs/contracts/ui-bridge.md §4), the singleton through which QML reaches
+// everything else.
+class CoreBridge : public QObject
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(Core)
+    QML_SINGLETON
+    Q_PROPERTY(int bridgeVersion READ bridgeVersion CONSTANT)
+    Q_PROPERTY(QList<hyprconfig::bridge::TargetBridge *> targets READ targets CONSTANT)
+    Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QStringList connectedMonitors READ connectedMonitors NOTIFY connectedMonitorsChanged)
+    Q_PROPERTY(bool monitorsKnown READ monitorsKnown NOTIFY monitorsKnownChanged)
+    Q_PROPERTY(QString language READ language CONSTANT)
+
+  public:
+    // The one Core that QML gets while it exists (§2.1). It must be made before any QML is loaded,
+    // and outlive the engine. `targets` are in the order the UI shows them.
+    explicit CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets);
+    ~CoreBridge() override;
+    CoreBridge(const CoreBridge &) = delete;
+    CoreBridge &operator=(const CoreBridge &) = delete;
+    CoreBridge(CoreBridge &&) = delete;
+    CoreBridge &operator=(CoreBridge &&) = delete;
+
+    // Called by the QML engine.
+    static CoreBridge *create(QQmlEngine *engine, QJSEngine *scriptEngine);
+
+    [[nodiscard]] static int bridgeVersion() { return 1; }
+    [[nodiscard]] QList<TargetBridge *> targets() const;
+    [[nodiscard]] static bool hasUnsavedChanges() { return false; }
+    [[nodiscard]] static bool busy() { return false; }
+    // The core does not ask Hyprland anything yet.
+    [[nodiscard]] static QStringList connectedMonitors() { return {}; }
+    [[nodiscard]] static bool monitorsKnown() { return false; }
+    // No translation is loaded yet, so every text is in English.
+    [[nodiscard]] static QString language() { return {}; }
+
+    Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::TargetBridge *target(const QString &id) const;
+    Q_INVOKABLE [[nodiscard]] static QVariant valueAt(const QVariant &value,
+                                                      const QVariantList &path);
+    // An invalid color for a text that is not #RRGGBBAA.
+    Q_INVOKABLE [[nodiscard]] static QColor toColor(const QString &value);
+    Q_INVOKABLE [[nodiscard]] static QString fromColor(const QColor &c, bool alpha);
+
+  signals:
+    void hasUnsavedChangesChanged();
+    void busyChanged();
+    void connectedMonitorsChanged();
+    void monitorsKnownChanged();
+
+  private:
+    static CoreBridge *s_instance;
+
+    std::vector<std::unique_ptr<TargetBridge>> m_targets;
+};
+
+} // namespace hyprconfig::bridge

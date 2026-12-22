@@ -1,6 +1,11 @@
+#include "core/bridge/corebridge.h"
+
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(HyprConfig_CorePlugin)
 
 int main(int argc, char *argv[])
 {
@@ -13,6 +18,10 @@ int main(int argc, char *argv[])
     if (QQuickStyle::name().isEmpty()) {
         QQuickStyle::setStyle(QStringLiteral("Fusion"));
     }
+
+    // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1). No module is part of the app yet,
+    // so it has no target. Made before the engine, so it is also deleted after it.
+    const hyprconfig::bridge::CoreBridge core({});
 
     QQmlApplicationEngine engine;
     QObject::connect(

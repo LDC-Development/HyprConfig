@@ -41,7 +41,10 @@ qt_add_qml_module(hyprconfig
         qml/Main.qml
 )
 
-target_link_libraries(hyprconfig PRIVATE hyprconfig_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(hyprconfig PRIVATE
+    hyprconfig_core hyprconfig_bridge hyprconfig_bridgeplugin
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
+)
 hyprconfig_set_compile_options(hyprconfig)
 
 if(HYPRCONFIG_BUILD_TESTS)
