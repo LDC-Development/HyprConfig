@@ -19,6 +19,9 @@ inline constexpr std::size_t kMaxTitleLength = 80;
 inline constexpr std::size_t kMaxDescriptionLength = 1000;
 inline constexpr std::size_t kMaxSearchWordLength = 32;
 
+// §13: the most search words an option has, in each language.
+inline constexpr std::size_t kMaxSearchWords = 16;
+
 enum class TextKind : std::uint8_t
 {
     Title,       // a title or an enum label

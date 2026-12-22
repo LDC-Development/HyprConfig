@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/issue.h"
+#include "core/schematranslation.h"
 #include "core/valueschema.h"
 
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <QVariant>
+#include <string>
 #include <vector>
 
 namespace hyprconfig::bridge {
@@ -18,7 +20,9 @@ namespace hyprconfig::bridge {
 // `ValueSchema` of the bridge (docs/contracts/ui-bridge.md §7): a node of a value's schema, with
 // `$ref` resolved, and the nodes below it.
 //
-// It reads from the core's node, which must outlive it.
+// It reads from the core's node and from the translation, which must both outlive it. The texts are
+// read when asked for, not copied: many options may use one definition of `$defs`, and a copy of
+// its texts in each of them adds up.
 class ValueSchemaBridge : public QObject
 {
     Q_OBJECT
@@ -71,7 +75,8 @@ class ValueSchemaBridge : public QObject
     // What a node gets from where it is.
     struct Place
     {
-        QString name;          // of a group's field
+        std::string at; // of its texts (core/schematranslation.h): an option's id at the root
+        QString name;   // of a group's field
         bool required = false; // a group's field
         bool readOnly = false; // a node above says so
         bool executes = false; // a node above is a command field
@@ -118,7 +123,11 @@ class ValueSchemaBridge : public QObject
     Q_PROPERTY(QStringList anyTypes READ anyTypes CONSTANT)
 
   public:
-    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place, QObject *parent);
+    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place,
+                      const core::schema::Translation &translation, QObject *parent);
+    // The translation must not be a temporary.
+    ValueSchemaBridge(const core::schema::ValueSchema &node, Place place,
+                      core::schema::Translation &&translation, QObject *parent) = delete;
     ~ValueSchemaBridge() override;
     ValueSchemaBridge(const ValueSchemaBridge &) = delete;
     ValueSchemaBridge &operator=(const ValueSchemaBridge &) = delete;
@@ -177,13 +186,16 @@ class ValueSchemaBridge : public QObject
 
   private:
     [[nodiscard]] std::unique_ptr<ValueSchemaBridge>
-    makeChild(const core::schema::ValueSchema &node, QString name = {}, bool required = false);
+    makeChild(const core::schema::ValueSchema &node, std::string at, QString name = {},
+              bool required = false);
+    [[nodiscard]] core::schema::NodeTexts texts() const;
     // The node's own value for strings: a string, or an x-anyType that holds some.
     [[nodiscard]] bool hasText() const;
     [[nodiscard]] QVariant newField(const ValueSchemaBridge &field) const;
 
     const core::schema::ValueSchema &m_node;  // with what is written next to a `$ref`
     const core::schema::ValueSchema &m_shape; // with the `$ref` resolved
+    const core::schema::Translation &m_translation;
     Place m_place;
     // The strings of an `array-of-string` have no node in the schema (schema contract §5.8), so one
     // is made for them.

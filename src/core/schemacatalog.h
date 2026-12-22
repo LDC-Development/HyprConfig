@@ -31,7 +31,6 @@ inline constexpr int kFormatVersion = 1;
 
 // §13: the limits of the catalog.
 inline constexpr std::size_t kMaxOptions = 5000;
-inline constexpr std::size_t kMaxSearchWords = 16;
 inline constexpr std::size_t kMaxConditionLevels = 3; // a lone leaf is 1 level
 
 // `x-when` (§8): when the option it is on has an effect. A leaf compares the effective value of

@@ -36,6 +36,8 @@ qt_add_library(hyprconfig_core STATIC
     schemasyntax.h
     schematext.cpp
     schematext.h
+    schematranslation.cpp
+    schematranslation.h
     valuecheck.cpp
     valuecheck.h
     valueschema.cpp

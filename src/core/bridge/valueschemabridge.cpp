@@ -138,35 +138,41 @@ QVariant startingValue(const schema::ScalarSchema &scalar)
 } // namespace
 
 // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
-ValueSchemaBridge::ValueSchemaBridge(const schema::ValueSchema &node, Place place, QObject *parent)
-    : QObject(parent), m_node(node), m_shape(schema::resolved(node)), m_place(std::move(place))
+ValueSchemaBridge::ValueSchemaBridge(const schema::ValueSchema &node, Place place,
+                                     const schema::Translation &translation, QObject *parent)
+    : QObject(parent), m_node(node), m_shape(schema::resolved(node)), m_translation(translation),
+      m_place(std::move(place))
 {
+    const std::string &at = m_place.at;
     if (m_shape.kind == Shape::Scalar && schema::listsArrayOfString(m_shape.scalar)) {
         auto item = std::make_unique<schema::ValueSchema>();
         item->scalar.type = schema::ScalarType::String;
         item->scalar.string.minLength = m_shape.scalar.string.minLength;
         item->scalar.string.maxLength = m_shape.scalar.string.maxLength;
         m_stringItem = std::move(item);
-        m_items = makeChild(*m_stringItem);
+        m_items = makeChild(*m_stringItem, schema::itemsPlace(m_node, at));
     }
     if (m_shape.items) {
-        m_items = makeChild(*m_shape.items);
+        m_items = makeChild(*m_shape.items, schema::itemsPlace(m_node, at));
     }
     for (const schema::Field &field : m_shape.fields) {
-        m_fields.push_back(makeChild(*field.schema, toQString(field.name), field.required));
+        m_fields.push_back(makeChild(*field.schema, schema::fieldPlace(m_node, at, field.name),
+                                     toQString(field.name), field.required));
     }
     if (m_shape.entries) {
-        m_entries = makeChild(*m_shape.entries);
+        m_entries = makeChild(*m_shape.entries, schema::entriesPlace(m_node, at));
     }
 }
 
 ValueSchemaBridge::~ValueSchemaBridge() = default;
 
+std::unique_ptr<ValueSchemaBridge>
 // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
-std::unique_ptr<ValueSchemaBridge> ValueSchemaBridge::makeChild(const schema::ValueSchema &node,
-                                                                QString name, bool required)
+ValueSchemaBridge::makeChild(const schema::ValueSchema &node, std::string at, QString name,
+                             bool required)
 {
     Place place{
+        .at = std::move(at),
         .name = std::move(name),
         .required = required,
         .readOnly = readOnly(),
@@ -174,7 +180,8 @@ std::unique_ptr<ValueSchemaBridge> ValueSchemaBridge::makeChild(const schema::Va
     };
     // Not std::make_unique: it would be part of the recursion, inside the standard library.
     // NOLINTNEXTLINE(modernize-make-unique)
-    return std::unique_ptr<ValueSchemaBridge>(new ValueSchemaBridge(node, std::move(place), this));
+    return std::unique_ptr<ValueSchemaBridge>(
+        new ValueSchemaBridge(node, std::move(place), m_translation, this));
 }
 
 ValueSchemaBridge::Kind ValueSchemaBridge::kind() const
@@ -206,14 +213,29 @@ ValueSchemaBridge::Kind ValueSchemaBridge::kind() const
     return String;
 }
 
+schema::NodeTexts ValueSchemaBridge::texts() const
+{
+    return schema::nodeTexts(m_node, m_place.at, m_translation);
+}
+
 QString ValueSchemaBridge::title() const
 {
-    return toQString(schema::annotations(m_node).title);
+    return toQString(texts().title);
 }
 
 QString ValueSchemaBridge::description() const
 {
-    return toQString(schema::annotations(m_node).description);
+    return toQString(texts().description);
+}
+
+QStringList ValueSchemaBridge::enumLabels() const
+{
+    return toQStringList(texts().enumLabels);
+}
+
+QStringList ValueSchemaBridge::enumDescriptions() const
+{
+    return toQStringList(texts().enumDescriptions);
 }
 
 QVariant ValueSchemaBridge::defaultValue() const
@@ -261,16 +283,6 @@ QVariantList ValueSchemaBridge::enumValues() const
         values.append(toQml(m_shape, value));
     }
     return values;
-}
-
-QStringList ValueSchemaBridge::enumLabels() const
-{
-    return toQStringList(m_shape.scalar.enumLabels);
-}
-
-QStringList ValueSchemaBridge::enumDescriptions() const
-{
-    return toQStringList(m_shape.scalar.enumDescriptions);
 }
 
 bool ValueSchemaBridge::enumCaseInsensitive() const

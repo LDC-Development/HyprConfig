@@ -13,19 +13,21 @@ namespace hyprconfig::bridge {
 
 namespace schema = core::schema;
 
-OptionBridge::OptionBridge(const schema::Option &option, TargetBridge *target)
-    : QObject(target), m_option(option), m_schema(option.value, {}, this), m_target(target)
+OptionBridge::OptionBridge(const schema::Option &option, const schema::Translation &translation,
+                           TargetBridge *target)
+    : QObject(target), m_option(option),
+      m_schema(option.value, {.at = option.id, .name = {}}, translation, this),
+      m_keywords(toQStringList(schema::searchWords(option, translation))), m_target(target)
 {
+    if (option.deprecation) {
+        m_deprecationMessage =
+            toQString(translation.text(option.id, "deprecation", option.deprecation->message));
+    }
 }
 
 QString OptionBridge::id() const
 {
     return toQString(m_option.id);
-}
-
-QStringList OptionBridge::keywords() const
-{
-    return toQStringList(m_option.searchWords);
 }
 
 OptionPageBridge *OptionBridge::page() const
@@ -56,11 +58,6 @@ OptionBridge::Apply OptionBridge::applyMode() const
         break;
     }
     return Restart;
-}
-
-QString OptionBridge::deprecationMessage() const
-{
-    return m_option.deprecation ? toQString(m_option.deprecation->message) : QString();
 }
 
 OptionBridge *OptionBridge::replacement() const

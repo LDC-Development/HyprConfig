@@ -5,12 +5,19 @@
 #include "core/bridge/targetbridge.h"
 
 #include <cstddef>
+#include <string>
 
 namespace hyprconfig::bridge {
 
-OptionSectionBridge::OptionSectionBridge(const core::schema::Section &section,
+namespace schema = core::schema;
+
+OptionSectionBridge::OptionSectionBridge(const schema::Section &section, std::string_view place,
+                                         const schema::Translation &translation,
                                          const TargetBridge &target, OptionPageBridge *page)
-    : QObject(page), m_section(section), m_page(page)
+    : QObject(page), m_section(section),
+      m_title(toQString(translation.text(place, "title", section.title))),
+      m_description(toQString(translation.text(place, "description", section.description))),
+      m_page(page)
 {
     for (const std::size_t index : section.options) {
         OptionBridge *option = target.optionAt(index);
@@ -24,37 +31,22 @@ QString OptionSectionBridge::id() const
     return toQString(m_section.id);
 }
 
-QString OptionSectionBridge::title() const
-{
-    return toQString(m_section.title);
-}
-
-QString OptionSectionBridge::description() const
-{
-    return toQString(m_section.description);
-}
-
-OptionPageBridge::OptionPageBridge(const core::schema::Page &page, TargetBridge *target)
+OptionPageBridge::OptionPageBridge(const schema::Page &page, const schema::Translation &translation,
+                                   TargetBridge *target)
     : QObject(target), m_page(page)
 {
-    for (const core::schema::Section &section : page.sections) {
-        m_sections.push_back(std::make_unique<OptionSectionBridge>(section, *target, this));
+    const std::string place = schema::placeOf(page);
+    m_title = toQString(translation.text(place, "title", page.title));
+    m_description = toQString(translation.text(place, "description", page.description));
+    for (const schema::Section &section : page.sections) {
+        m_sections.push_back(std::make_unique<OptionSectionBridge>(
+            section, schema::placeOf(page, section), translation, *target, this));
     }
 }
 
 QString OptionPageBridge::id() const
 {
     return toQString(m_page.id);
-}
-
-QString OptionPageBridge::title() const
-{
-    return toQString(m_page.title);
-}
-
-QString OptionPageBridge::description() const
-{
-    return toQString(m_page.description);
 }
 
 QString OptionPageBridge::icon() const

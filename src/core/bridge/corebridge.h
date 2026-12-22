@@ -35,8 +35,9 @@ class CoreBridge : public QObject
 
   public:
     // The one Core that QML gets while it exists (§2.1). It must be made before any QML is loaded,
-    // and outlive the engine. `targets` are in the order the UI shows them.
-    explicit CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets);
+    // and outlive the engine. `targets` are in the order the UI shows them. `language` is the
+    // locale of the translations they were made with, such as "pt_BR"; empty for English.
+    explicit CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language = {});
     ~CoreBridge() override;
     CoreBridge(const CoreBridge &) = delete;
     CoreBridge &operator=(const CoreBridge &) = delete;
@@ -53,8 +54,7 @@ class CoreBridge : public QObject
     // The core does not ask Hyprland anything yet.
     [[nodiscard]] static QStringList connectedMonitors() { return {}; }
     [[nodiscard]] static bool monitorsKnown() { return false; }
-    // No translation is loaded yet, so every text is in English.
-    [[nodiscard]] static QString language() { return {}; }
+    [[nodiscard]] QString language() const { return m_language; }
 
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::TargetBridge *target(const QString &id) const;
     Q_INVOKABLE [[nodiscard]] static QVariant valueAt(const QVariant &value,
@@ -73,6 +73,7 @@ class CoreBridge : public QObject
     static CoreBridge *s_instance;
 
     std::vector<std::unique_ptr<TargetBridge>> m_targets;
+    QString m_language;
 };
 
 } // namespace hyprconfig::bridge

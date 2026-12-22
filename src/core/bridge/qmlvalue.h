@@ -9,7 +9,6 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -18,7 +17,7 @@
 namespace hyprconfig::bridge {
 
 [[nodiscard]] QString toQString(std::string_view text);
-[[nodiscard]] QStringList toQStringList(const std::vector<std::string> &texts);
+[[nodiscard]] QStringList toQStringList(const std::vector<std::string_view> &texts);
 [[nodiscard]] QString toQString(core::schema::Version version);
 
 // `value`, of the node `schema`, as QML gets it: a number is a double, a list a QVariantList, and a

@@ -123,7 +123,8 @@ enum class SchemaErrorCode : std::uint8_t
                          // instead of parseValueSchema()
 
     // Only from parseCatalog() (core/schemacatalog.h).
-    UnsupportedFormat,  // `hyprconfigSchema` is not the format version this core reads
+    UnsupportedFormat,  // `hyprconfigSchema` is not the format version this core reads; also
+                        // `hyprconfigTranslation`, from parseTranslation()
     UnknownOption,      // a section, a condition or a replacement names no option of the file
     Repeated,           // a repeated page or section id, scope or `in` value, or an option that is
                         // already in a section
@@ -151,6 +152,9 @@ enum class SchemaErrorCode : std::uint8_t
     // Only from the loader (core/schemaloader.h).
     WrongTarget,         // `target` is not the name of the folder the file is in
     OverlappingVersions, // `versions` that overlap those of another file of the target
+
+    // Only from parseTranslation() (core/schematranslation.h).
+    WrongLocale, // `locale` is not the name of the file
 };
 
 inline constexpr std::size_t kNoMember = static_cast<std::size_t>(-1);

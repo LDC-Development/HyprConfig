@@ -7,11 +7,13 @@
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/optionbridge.h"
+#include "core/bridge/pagebridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/valueschemabridge.h"
 #include "core/issue.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
+#include "core/schematranslation.h"
 #include "core/valuecheck.h"
 
 #include <cstddef>
@@ -22,6 +24,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
@@ -228,6 +231,17 @@ core::schema::SchemaFile smallSchema()
     return std::move(*file);
 }
 
+core::schema::Translation exampleTranslation()
+{
+    auto loaded = core::schema::loadTranslation(HYPRCONFIG_TEST_DATA_DIR "/schemas",
+                                                "example_shell", "pt_BR");
+    auto *translation = std::get_if<core::schema::Translation>(&loaded);
+    if (translation == nullptr || translation->locale != "pt_BR") {
+        qFatal("the example translation does not load");
+    }
+    return std::move(*translation);
+}
+
 std::unique_ptr<CoreBridge> makeCore(core::schema::Version version = {.major = 1, .minor = 3})
 {
     std::vector<std::unique_ptr<TargetBridge>> targets;
@@ -270,6 +284,9 @@ class TestBridge : public QObject
     void expressions_data();
     void expressions();
     void versions();
+    void translated_data();
+    void translated();
+    void everyTranslationIsShown();
     void binding();
     void colors();
     void objectsBelongToCpp();
@@ -558,6 +575,110 @@ void TestBridge::versions()
     }
 }
 
+void TestBridge::translated_data()
+{
+    QTest::addColumn<QString>("expression");
+    QTest::addColumn<QString>("expected");
+    const auto row = [](const char *name, const char *expression, const char *expected) {
+        QTest::newRow(name) << QString::fromUtf8(expression) << QString::fromUtf8(expected);
+    };
+    row("language", "Core.language", R"("pt_BR")");
+    row("target", "Core.targets[0].title", R"j("Shell de exemplo (exemplo de desenvolvimento)")j");
+    row("page", "(p => [p.id, p.title, p.description])(Core.targets[0].pages[0])",
+        R"(["panel","Painel","A barra na borda da tela."])");
+    row("section", "(s => [s.id, s.title, s.description])(Core.targets[0].pages[0].sections[1])",
+        R"(["content","Conteúdo","O que o painel mostra, do início ao fim."])");
+    row("option", "(o => [o.title, o.description, o.schema.title])(ex('panel.position'))",
+        R"(["Posição","Borda da tela onde o painel fica.","Posição"])");
+    row("the translated words, then the English ones", "Array.from(ex('panel.enabled').keywords)",
+        R"(["barra","barra de tarefas","bar","taskbar"])");
+    row("deprecated", "ex('panel.autohide').deprecationMessage",
+        R"("Substituída por Visibilidade. Por enquanto, o shell ainda lê esta opção.")");
+    row("enum",
+        "(s => [Array.from(s.enumValues), Array.from(s.enumLabels)])(ex('panel.position').schema)",
+        R"([["top","bottom","left","right"],["Em cima","Embaixo","À esquerda","À direita"]])");
+    row("enum of numbers", "Array.from(ex('pointer.focus_mode').schema.enumDescriptions)[1]",
+        R"("Um popup pega o foco quando o ponteiro entra nele.")");
+    row("field", "ex('panel.margins').schema.field('left').title", R"("À esquerda")");
+    row("field of an item", "ex('idle.steps').schemaAt([0, 'seconds']).title", R"("Depois de")");
+    row("value of a map", "ex('game_mode.options').schema.entries.title", R"("Valor")");
+    row("$ref",
+        "(o => [o.title, o.description, o.schema.field('colors').title])(ex('panel.border'))",
+        R"(["Borda","Cores misturadas ao longo de um ângulo.","Cores"])");
+}
+
+void TestBridge::translated()
+{
+    QFETCH(const QString, expression);
+    QFETCH(const QString, expected);
+    std::vector<std::unique_ptr<TargetBridge>> targets;
+    targets.push_back(std::make_unique<TargetBridge>(
+        exampleSchema(), core::schema::Version{.major = 1, .minor = 3}, exampleTranslation()));
+    const CoreBridge core(std::move(targets), QStringLiteral("pt_BR"));
+    QQmlEngine engine;
+    QCOMPARE(run(engine, expression), expected);
+}
+
+namespace {
+
+// Adds the texts of `node` and of every node below it to `shown`.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the nesting limit of a schema.
+void addTexts(const ValueSchemaBridge &node, QSet<QString> &shown)
+{
+    shown << node.title() << node.description();
+    for (const QString &text : node.enumLabels() + node.enumDescriptions()) {
+        shown << text;
+    }
+    if (node.items() != nullptr) {
+        addTexts(*node.items(), shown);
+    }
+    if (node.entries() != nullptr) {
+        addTexts(*node.entries(), shown);
+    }
+    for (const ValueSchemaBridge *field : node.fields()) {
+        addTexts(*field, shown);
+    }
+}
+
+} // namespace
+
+// With each text replaced by its own key, every key of the example's translation is on some object.
+// The checker makes sure that each of them matches a text (tools/tests/test_check_schemas.py), so
+// the two agree on what the keys are.
+void TestBridge::everyTranslationIsShown()
+{
+    core::schema::Translation translation = exampleTranslation();
+    QSet<QString> missing;
+    for (auto &[key, text] : translation.texts) {
+        text = key;
+        missing << QString::fromStdString(key);
+    }
+    for (auto &[key, words] : translation.searchWords) {
+        words = {key};
+        missing << QString::fromStdString(key);
+    }
+    QVERIFY(missing.size() > 100);
+
+    const TargetBridge target(exampleSchema(), {.major = 1, .minor = 3}, std::move(translation));
+    QSet<QString> shown{target.title()};
+    for (const OptionPageBridge *page : target.pages()) {
+        shown << page->title() << page->description();
+        for (const OptionSectionBridge *section : page->sections()) {
+            shown << section->title() << section->description();
+            for (OptionBridge *option : section->options()) {
+                shown << option->deprecationMessage();
+                for (const QString &word : option->keywords()) {
+                    shown << word;
+                }
+                addTexts(*option->schema(), shown);
+            }
+        }
+    }
+    missing.subtract(shown);
+    // Migrations are not on the bridge yet.
+    QCOMPARE(missing, QSet<QString>{QStringLiteral("migration/weather_token_moved:note")});
+}
+
 // The lists work as models, with their types, and every property can be in a binding.
 void TestBridge::binding()
 {
@@ -679,10 +800,11 @@ std::optional<int> compareLocks(const core::schema::ValueSchema &root,
 void TestBridge::locksAsInTheCore()
 {
     int nodes = 0;
+    const core::schema::Translation english;
     for (const auto &make : {exampleSchema, smallSchema}) {
         const core::schema::SchemaFile file = make();
         for (const core::schema::Option &option : file.catalog.options) {
-            const ValueSchemaBridge node(option.value, {}, nullptr);
+            const ValueSchemaBridge node(option.value, {}, english, nullptr);
             const std::optional<int> compared = compareLocks(option.value, node, {});
             QVERIFY2(compared.has_value(), option.id.c_str());
             nodes += compared.value_or(0);

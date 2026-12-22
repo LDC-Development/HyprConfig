@@ -71,11 +71,11 @@ QString toQString(std::string_view text)
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
-QStringList toQStringList(const std::vector<std::string> &texts)
+QStringList toQStringList(const std::vector<std::string_view> &texts)
 {
     QStringList list;
     list.reserve(static_cast<qsizetype>(texts.size()));
-    for (const std::string &text : texts) {
+    for (const std::string_view text : texts) {
         list.append(toQString(text));
     }
     return list;

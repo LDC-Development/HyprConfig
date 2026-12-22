@@ -4,6 +4,7 @@
 #include "core/schemacatalog.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
+#include "core/schematranslation.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -57,9 +58,10 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
 
   public:
-    // `version` is the installed version of the program, which `schema` describes.
+    // `version` is the installed version of the program, which `schema` describes. Every text is in
+    // the language of `translation`, or in English where it has none.
     TargetBridge(core::schema::SchemaFile schema, core::schema::Version version,
-                 QObject *parent = nullptr);
+                 core::schema::Translation translation = {}, QObject *parent = nullptr);
     ~TargetBridge() override;
     TargetBridge(const TargetBridge &) = delete;
     TargetBridge &operator=(const TargetBridge &) = delete;
@@ -67,7 +69,7 @@ class TargetBridge : public QObject
     TargetBridge &operator=(TargetBridge &&) = delete;
 
     [[nodiscard]] QString id() const;
-    [[nodiscard]] QString title() const;
+    [[nodiscard]] QString title() const { return m_title; }
     [[nodiscard]] static Status status() { return Ready; }
     [[nodiscard]] static QList<IssueValue> problems() { return {}; }
     [[nodiscard]] static QList<IssueValue> notices() { return {}; }
@@ -98,9 +100,11 @@ class TargetBridge : public QObject
   private:
     [[nodiscard]] const core::schema::Catalog &catalog() const { return m_schema.catalog; }
 
-    // First, so the objects that read from it are gone before it is.
+    // First, so the objects that read from them are gone before they are.
     core::schema::SchemaFile m_schema;
+    core::schema::Translation m_translation;
     core::schema::Version m_version;
+    QString m_title;
     std::vector<std::unique_ptr<OptionBridge>> m_options; // as in Catalog::options
     std::vector<std::unique_ptr<OptionPageBridge>> m_pages;
 };

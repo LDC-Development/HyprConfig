@@ -283,6 +283,7 @@ class TestSchemaConformance : public QObject
     json::Value m_nodes = readCases("nodes.json");
     json::Value m_values = readCases("values.json");
     json::Value m_documents = readCases("documents.json");
+    json::Value m_translations = readCases("translations.json");
 
     // One row per case, with its index: a json::Value cannot be copied into a test column.
     static void addRows(const json::Value &file)
@@ -301,6 +302,21 @@ class TestSchemaConformance : public QObject
     {
         QFETCH(const qsizetype, index);
         return file.find("cases")->items()[static_cast<std::size_t>(index)];
+    }
+
+    // The app can load every translation of `target` it ships.
+    static void checkTranslations(const std::filesystem::path &root, const std::string &target)
+    {
+        const std::filesystem::path folder = root / target / "i18n";
+        if (!std::filesystem::is_directory(folder)) {
+            return;
+        }
+        for (const auto &entry : std::filesystem::directory_iterator(folder)) {
+            const std::string locale = entry.path().stem().string();
+            const auto loaded = schema::loadTranslation(root, target, locale);
+            const auto *translation = std::get_if<schema::Translation>(&loaded);
+            QVERIFY2(translation != nullptr && translation->locale == locale, entry.path().c_str());
+        }
     }
 
   private slots:
@@ -378,6 +394,22 @@ class TestSchemaConformance : public QObject
         QCOMPARE(found, expected);
     }
 
+    void translation_data() { addRows(m_translations); }
+    void translation()
+    {
+        const json::Value &testCase = currentCase(m_translations);
+        const std::string text = Changed(testCase).write(*m_translations.find("base"), "");
+        const auto read = schema::parseTranslationFile(text, "pt_BR");
+        std::string found = "none";
+        if (const auto *failure = std::get_if<schema::FileError>(&read)) {
+            const auto *error = std::get_if<schema::DocumentError>(failure);
+            QVERIFY2(error != nullptr, "the document is not JSON");
+            found = error->where;
+        }
+        const bool valid = flagOf(testCase, "valid");
+        QCOMPARE(found, valid ? "none" : std::string(textOf(testCase, "where")));
+    }
+
     void example()
     {
         const std::optional<schema::Locations> locations =
@@ -394,6 +426,7 @@ class TestSchemaConformance : public QObject
         QVERIFY(!file.catalog.options.empty());
         QCOMPARE(file.bindings.size(), file.catalog.options.size());
         QVERIFY(!file.migrations.empty());
+        checkTranslations(testSchemas(), "example_shell");
     }
 
     // The app can load every schema it ships. The locations are the list the checker uses, until
@@ -416,6 +449,7 @@ class TestSchemaConformance : public QObject
                 QFAIL(at.c_str());
             }
             QVERIFY(!std::get<std::vector<schema::SchemaFile>>(loaded).empty());
+            checkTranslations(root, target);
         }
     }
 };
