@@ -12,10 +12,10 @@
 #include <string_view>
 #include <utility>
 
-// Internal to the schema node readers (scalarschema.cpp and valueschema.cpp): the closed list of
-// keywords (docs/contracts/schema-format.md §5.1, §5.5, §5.7, §5.8) and small helpers that read a
-// keyword's value. Not part of the core's interface. Both readers use this one list, so a keyword
-// is known to all node kinds or to none.
+// Internal to the schema readers (scalarschema.cpp, valueschema.cpp and schemacatalog.cpp): the
+// closed list of keywords (docs/contracts/schema-format.md §5.1, §5.5, §5.7, §5.8) and small
+// helpers that read a keyword's value. Not part of the core's interface. The node readers share
+// this one list, so a keyword is known to all node kinds or to none.
 namespace hyprconfig::core::schema::detail {
 
 // Every keyword a value schema node may have, of any kind, so that a keyword on the wrong kind is
@@ -158,6 +158,9 @@ class Members
 // The error of a child node as its parent reports it: the child is member `step` of the parent, or
 // item `step` when the parent is an array.
 [[nodiscard]] SchemaError inChild(SchemaError failure, std::size_t step);
+
+// The index in node.members() of the member called `key`, or kNoMember.
+[[nodiscard]] std::size_t memberIndex(const json::Value &node, std::string_view key);
 
 [[nodiscard]] bool isNumber(const json::Value &value);
 

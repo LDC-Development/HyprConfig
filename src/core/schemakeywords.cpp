@@ -21,6 +21,17 @@ SchemaError inChild(SchemaError failure, std::size_t step)
     return failure;
 }
 
+std::size_t memberIndex(const json::Value &node, std::string_view key)
+{
+    const auto all = node.members();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].key == key) {
+            return i;
+        }
+    }
+    return kNoMember;
+}
+
 bool isNumber(const json::Value &value)
 {
     return value.kind() == json::Kind::Integer || value.kind() == json::Kind::Number;

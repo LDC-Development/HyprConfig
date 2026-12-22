@@ -1066,11 +1066,12 @@ class DocumentChecker:
                     yield Problem(place, f"repeated section id {section['id']}")
                 sections.add(section["id"])
                 yield from self._page_texts(section, place)
-                for option in section["options"]:
+                for k, option in enumerate(section["options"]):
+                    entry = step(step(place, "options"), k)
                     if option not in self.options:
-                        yield Problem(place, f"unknown option {option}")
+                        yield Problem(entry, f"unknown option {option}")
                     elif option in placed:
-                        yield Problem(place, f"option {option} is already in a section")
+                        yield Problem(entry, f"option {option} is already in a section")
                     placed.add(option)
         for option in sorted(self.options.keys() - placed):
             yield Problem(step("/options", option), "is in no section")

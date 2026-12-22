@@ -1,11 +1,19 @@
 #include "core/issue.h"
 #include "core/json.h"
+#include "core/schemacatalog.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocale>
+#include <QString>
 #include <QTest>
 #include <span>
 #include <string>
@@ -94,6 +102,161 @@ std::string line(std::span<const ValuePathStep> path, std::string_view code)
     return text + ": " + std::string(code) + '\n';
 }
 
+// A string as JSON text.
+std::string jsonString(std::string_view text)
+{
+    const QJsonArray array{QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))};
+    const QByteArray json = QJsonDocument(array).toJson(QJsonDocument::Compact);
+    return json.sliced(1, json.size() - 2).toStdString(); // without the [ ]
+}
+
+// The JSON pointer of the member or item `step` of what `pointer` leads to.
+std::string childPointer(std::string pointer, std::string_view step)
+{
+    pointer += '/';
+    pointer += step;
+    return pointer;
+}
+
+// Writes a document back as JSON text with the changes of a case (documents.json): what it sets and
+// what it removes, both by JSON pointer.
+class Changed
+{
+  public:
+    explicit Changed(const json::Value &testCase)
+        : m_set(testCase.find("set")), m_remove(testCase.find("remove"))
+    {
+    }
+
+    // NOLINTNEXTLINE(misc-no-recursion)
+    [[nodiscard]] std::string write(const json::Value &value, const std::string &pointer) const
+    {
+        switch (value.kind()) {
+        case json::Kind::Null:
+            return "null";
+        case json::Kind::Boolean:
+            return value.boolean() ? "true" : "false";
+        case json::Kind::Integer:
+            return std::to_string(value.integer().value_or(0));
+        case json::Kind::Number:
+            return QByteArray::number(value.number(), 'g', QLocale::FloatingPointShortest)
+                .toStdString();
+        case json::Kind::String:
+            return jsonString(value.string());
+        case json::Kind::Array:
+            return '[' + writeItems(value, pointer) + ']';
+        case json::Kind::Object:
+            return '{' + writeMembers(value, pointer) + '}';
+        }
+        return {};
+    }
+
+  private:
+    // NOLINTNEXTLINE(misc-no-recursion)
+    [[nodiscard]] std::string writeItems(const json::Value &array, const std::string &pointer) const
+    {
+        std::string text;
+        for (std::size_t i = 0; i < array.items().size(); ++i) {
+            const std::string at = childPointer(pointer, std::to_string(i));
+            const json::Value *other = setAt(at);
+            text += i > 0 ? "," : "";
+            text += write(other != nullptr ? *other : array.items()[i], at);
+        }
+        return text;
+    }
+
+    // NOLINTNEXTLINE(misc-no-recursion)
+    [[nodiscard]] std::string writeMembers(const json::Value &object,
+                                           const std::string &pointer) const
+    {
+        std::string text;
+        for (const auto &[key, value] : membersAt(object, pointer)) {
+            text += text.empty() ? "" : ",";
+            text += jsonString(key);
+            text += ':';
+            text += write(*value, childPointer(pointer, key));
+        }
+        return text;
+    }
+
+    // The object's members with the case's changes: the ones it sets, then the ones it adds.
+    [[nodiscard]] std::vector<std::pair<std::string, const json::Value *>>
+    membersAt(const json::Value &object, const std::string &pointer) const
+    {
+        std::vector<std::pair<std::string, const json::Value *>> members;
+        for (const auto &[key, value] : object.members()) {
+            const std::string at = childPointer(pointer, key);
+            if (!isRemoved(at)) {
+                const json::Value *other = setAt(at);
+                members.emplace_back(key, other != nullptr ? other : &value);
+            }
+        }
+        if (m_set != nullptr) {
+            for (const auto &[at, value] : m_set->members()) {
+                const std::size_t slash = at.rfind('/');
+                const std::string key = at.substr(slash + 1);
+                if (at.substr(0, slash) == pointer && object.find(key) == nullptr) {
+                    members.emplace_back(key, &value);
+                }
+            }
+        }
+        return members;
+    }
+
+    [[nodiscard]] const json::Value *setAt(std::string_view pointer) const
+    {
+        return m_set != nullptr ? m_set->find(pointer) : nullptr;
+    }
+
+    [[nodiscard]] bool isRemoved(std::string_view pointer) const
+    {
+        if (m_remove != nullptr) {
+            for (const json::Value &removed : m_remove->items()) {
+                if (removed.string() == pointer) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    const json::Value *m_set;
+    const json::Value *m_remove;
+};
+
+// The place of an error as a JSON pointer.
+std::string pointerTo(const json::Value &document, const schema::SchemaError &failure)
+{
+    std::vector<std::size_t> steps = failure.path;
+    if (failure.member != schema::kNoMember) {
+        steps.push_back(failure.member);
+    }
+    std::string pointer;
+    const json::Value *value = &document;
+    for (const std::size_t step : steps) {
+        if (value->kind() == json::Kind::Array) {
+            pointer += '/' + std::to_string(step);
+            value = &value->items()[step];
+        } else {
+            pointer += '/' + value->members()[step].key;
+            value = &value->members()[step].value;
+        }
+    }
+    return pointer;
+}
+
+// The rules of documents.json that parseCatalog() leaves to the rest of the loader: those about
+// `storage`, and the name of the folder.
+bool isLeftToTheLoader(const json::Value &testCase)
+{
+    constexpr auto names = std::to_array<std::string_view>({
+        "an option without a binding",
+        "a target that is not the folder",
+    });
+    return textOf(testCase, "where").starts_with("/storage/") ||
+           std::ranges::find(names, textOf(testCase, "name")) != names.end();
+}
+
 class TestSchemaConformance : public QObject
 {
     Q_OBJECT
@@ -101,6 +264,7 @@ class TestSchemaConformance : public QObject
     json::Value m_json = readCases("json.json");
     json::Value m_nodes = readCases("nodes.json");
     json::Value m_values = readCases("values.json");
+    json::Value m_documents = readCases("documents.json");
 
     // One row per case, with its index: a json::Value cannot be copied into a test column.
     static void addRows(const json::Value &file)
@@ -169,6 +333,29 @@ class TestSchemaConformance : public QObject
             expected += line(path, textOf(issue, "code"));
         }
         QCOMPARE(found, expected);
+    }
+
+    void document_data() { addRows(m_documents); }
+    void document()
+    {
+        const json::Value &testCase = currentCase(m_documents);
+        const std::string text = Changed(testCase).write(*m_documents.find("base"), "");
+        const auto parsed = json::parse(text, json::schemaFileLimits);
+        const auto *changed = std::get_if<json::Value>(&parsed);
+        QVERIFY(changed != nullptr);
+        const auto catalog = schema::parseCatalog(*changed);
+        const auto *failure = std::get_if<schema::SchemaError>(&catalog);
+        if (flagOf(testCase, "valid") || isLeftToTheLoader(testCase)) {
+            QCOMPARE(failure != nullptr ? pointerTo(*changed, *failure) : "none", "none");
+        } else {
+            QVERIFY(failure != nullptr);
+            std::string where(textOf(testCase, "where"));
+            if (failure->code == schema::SchemaErrorCode::BadDefault) {
+                // The core reports the default as a whole, not the part of it at fault.
+                where.resize(where.find("/default") + std::string_view("/default").size());
+            }
+            QCOMPARE(pointerTo(*changed, *failure), where);
+        }
     }
 };
 
