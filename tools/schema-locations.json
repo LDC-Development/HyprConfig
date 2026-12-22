@@ -6,7 +6,9 @@
     },
     "caelestia": {
       "main": { "format": "json", "scope": "global", "pathRoot": "main" },
-      "main_monitor": { "format": "json", "scope": "monitor", "pathRoot": "main_monitor" }
+      "main_monitor": {
+        "format": "json", "scope": "monitor", "pathRoot": "main_monitor", "monitorsIn": "files"
+      }
     }
   }
 }

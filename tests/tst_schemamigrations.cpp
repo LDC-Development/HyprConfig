@@ -42,6 +42,7 @@ const Locations &locations()
             .format = FileFormat::Json,
             .scope = Scope::Monitor,
             .pathRoot = "main_monitor",
+            .monitorsIn = MonitorsIn::Files,
         },
         {
             .id = "secrets",
@@ -55,6 +56,7 @@ const Locations &locations()
             .format = FileFormat::Lua,
             .scope = Scope::Monitor,
             .pathRoot = "extras",
+            .monitorsIn = MonitorsIn::Keys,
         },
     });
     if (!all) {
@@ -188,6 +190,7 @@ class TestSchemaMigrations : public QObject
     void ids();
     void badFields();
     void badPlaces();
+    void badRenames();
     void badConverters();
     void renamedValues();
     void commands();
@@ -203,7 +206,7 @@ void TestSchemaMigrations::exampleSchema()
     const auto file = json::readFile(path, json::schemaFileLimits.maxBytes);
     QVERIFY(std::holds_alternative<std::string>(file));
     const std::vector<Migration> all = migrationsOf(std::get<std::string>(file));
-    QCOMPARE(all.size(), std::size_t{10});
+    QCOMPARE(all.size(), std::size_t{9});
     // In file order, which is not the order of their versions in every file.
     QCOMPARE(all.front().id, std::string("osd_mode_became_enabled"));
     QCOMPARE(all.back().id, std::string("legacy_mode_removed"));
@@ -230,8 +233,8 @@ void TestSchemaMigrations::everyField()
             "to": {"path": ["size"], "location": "main"},
             "convert": {"factor": 0.5, "name": "scale"}},
            {"id": "b.c", "in": "0.1.0", "op": "rename",
-            "from": {"location": "main", "path": ["old-run"]},
-            "to": {"location": "main", "path": ["run"]}},
+            "from": {"location": "main", "path": ["old-mode"]},
+            "to": {"location": "secrets", "path": ["old-mode"]}},
            {"id": "d", "in": "1.0.0", "op": "retype", "at": {"location": "extras", "path": ["x"]},
             "convert": {"name": "int_to_bool"}},
            {"id": "e", "in": "1.0.0", "op": "rename_value",
@@ -250,8 +253,8 @@ void TestSchemaMigrations::everyField()
     QCOMPARE(valueOf(scale.conversion).converter, Converter::Scale);
     QCOMPARE(valueOf(scale.conversion).factor, 0.5);
 
-    // A rename without conversion may move a command.
-    QVERIFY(isPlace(valueOf(all[1].to), "main", {"run"}));
+    QVERIFY(isPlace(all[1].from, "main", {"old-mode"}));
+    QVERIFY(isPlace(valueOf(all[1].to), "secrets", {"old-mode"}));
     QVERIFY(!all[1].conversion && all[1].note.empty() && all[1].values.empty());
 
     QCOMPARE(all[2].op, Op::Retype);
@@ -340,6 +343,40 @@ void TestSchemaMigrations::badPlaces()
     // Never the placeholder, not even for a monitor (§11.3).
     QVERIFY(fails(R"({"location": "extras_monitor", "path": ["x", "{monitor}", "y"]})",
                   BadKeywordValue, 1, {1}));
+    // So nothing there says which monitor a path is for.
+    QVERIFY(fails(R"({"location": "extras_monitor", "path": ["x"]})", MonitorsInKeys, 0));
+    std::string longPath = R"("x")";
+    for (std::size_t i = 0; i < kMaxPathSegments; ++i) {
+        longPath += R"(,"x")";
+    }
+    QVERIFY(fails(R"({"location": "main", "path": [)" + longPath + "]}", BadKeywordValue, 1));
+}
+
+void TestSchemaMigrations::badRenames()
+{
+    const auto rename = [](const std::string &from, const std::string &to) {
+        return R"("op": "rename", "from": )" + from + R"(, "to": )" + to;
+    };
+    const std::string all = R"({"location": "main", "path": ["a", "b"]})";
+    const std::string each = R"({"location": "main_monitor", "path": ["a", "b"]})";
+    QVERIFY(isError(rename(all, each), WrongLocationScope, 0, {4}));
+    QVERIFY(isError(rename(each, all), WrongLocationScope, 0, {4}));
+    QVERIFY(isError(rename(all, all), OverlappingPaths, 1, {4}));
+    QVERIFY(isError(rename(each, each), OverlappingPaths, 1, {4}));
+    for (const char *path : {R"("a")", R"("a", "b", "c")"}) {
+        const std::string place = std::string(R"({"location": "main", "path": [)") + path + "]}";
+        QVERIFY2(isError(rename(all, place), OverlappingPaths, 1, {4}), path);
+        QVERIFY2(isError(rename(place, all), OverlappingPaths, 1, {4}), path);
+    }
+    // The same path in another file, and a path next to it.
+    for (const char *place : {
+             R"({"location": "secrets", "path": ["a", "b"]})",
+             R"({"location": "main", "path": ["a", "c"]})",
+         }) {
+        const Result result =
+            read(withMigrations(R"({"id": "x", "in": "1.2.0", )" + rename(all, place) + "}"));
+        QVERIFY2(std::holds_alternative<std::vector<Migration>>(result), place);
+    }
 }
 
 void TestSchemaMigrations::badConverters()
@@ -373,9 +410,11 @@ void TestSchemaMigrations::renamedValues()
             read(withMigrations(R"({"id": "x", "in": "1.2.0", )" + text(option, values) + "}"));
         return std::holds_alternative<std::vector<Migration>>(result);
     };
-    // `old` is no option's place, so only the value itself is checked.
-    QVERIFY(accepts("old", R"({"a": "b", "c": "tab\tand\nline"})"));
-    QVERIFY(accepts("old", R"({"a": ")" + std::string(4096, 'x') + "\"}"));
+    // `old` is no option's place, which is the last thing checked: a value that gets there is good.
+    QVERIFY(isError(text("old", R"({"a": "b", "c": "tab\tand\nline"})"), BadRenamedValues, 3));
+    QVERIFY(
+        isError(text("old", R"({"a": ")" + std::string(4096, 'x') + "\"}"), BadRenamedValues, 3));
+    QVERIFY(isError(text("old", "{}"), BadRenamedValues, 3));
     QVERIFY(isError(text("old", R"({"a": ")" + std::string(4097, 'x') + "\"}"), BadKeywordValue, 0,
                     {4}));
     QVERIFY(isError(text("old", R"({"a": "b", "c": "\u0085"})"), BadKeywordValue, 1, {4}));
@@ -431,40 +470,37 @@ void TestSchemaMigrations::commands()
     struct Case
     {
         std::string fields; // after `id` and `in`; the option is at `cmd`
-        bool converts;
+        bool changes;
     };
     const std::string cmd = R"({"location":"main","path":["cmd"]})";
     const std::string below = R"({"location":"main","path":["cmd","a"]})";
     const std::string other = R"({"location":"main","path":["other"]})";
     const std::string wrap = R"("convert":{"name":"wrap_in_list"})";
     const std::vector<Case> cases{
-        {.fields = R"("op":"remove","at":)" + cmd, .converts = false},
-        {.fields = R"("op":"rename","from":)" + cmd + R"(,"to":)" + other, .converts = false},
-        {.fields = R"("op":"rename","from":)" + other + R"(,"to":)" + cmd, .converts = false},
+        {.fields = R"("op":"remove","at":)" + cmd, .changes = false},
+        {.fields = R"("op":"remove","at":)" + below, .changes = false},
+        {.fields = R"("op":"rename","from":)" + cmd + R"(,"to":)" + other, .changes = true},
+        {.fields = R"("op":"rename","from":)" + other + R"(,"to":)" + cmd, .changes = true},
+        {.fields = R"("op":"rename","from":)" + other + R"(,"to":)" + below, .changes = true},
         {
             .fields = R"("op":"rename","from":)" + cmd + R"(,"to":)" + other + "," + wrap,
-            .converts = true,
+            .changes = true,
         },
-        {
-            .fields = R"("op":"rename","from":)" + other + R"(,"to":)" + cmd + "," + wrap,
-            .converts = true,
-        },
-        {.fields = R"("op":"retype","at":)" + cmd + "," + wrap, .converts = true},
-        {.fields = R"("op":"retype","at":)" + below + "," + wrap, .converts = true},
-        {.fields = R"("op":"rename_value","values":{"a":"b"},"at":)" + below, .converts = true},
-        {.fields = R"("op":"retype","at":)" + other + "," + wrap, .converts = false},
+        {.fields = R"("op":"retype","at":)" + cmd + "," + wrap, .changes = true},
+        {.fields = R"("op":"retype","at":)" + below + "," + wrap, .changes = true},
+        {.fields = R"("op":"retype","at":)" + other + "," + wrap, .changes = false},
     };
     for (const auto &[node, isCommand] : nodes) {
-        for (const auto &[fields, converts] : cases) {
+        for (const auto &[fields, changes] : cases) {
             const std::string migration = R"({"id":"x","in":"1.0.0",)" + fields + "}";
             const Result result = read(documentWith({{.id = "cmd", .node = node}}, migration));
             const auto *failure = std::get_if<SchemaError>(&result);
             std::string what = node;
             what += " with ";
             what += fields;
-            QVERIFY2((failure != nullptr) == (isCommand && converts), what.c_str());
+            QVERIFY2((failure != nullptr) == (isCommand && changes), what.c_str());
             if (failure != nullptr) {
-                QCOMPARE(failure->code, ConvertsCommand);
+                QCOMPARE(failure->code, ChangesCommand);
                 QCOMPARE(failure->member, kNoMember);
                 QCOMPARE(failure->path, (Path{4, 0, 0}));
             }

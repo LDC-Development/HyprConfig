@@ -349,6 +349,35 @@ class TestSchemaLoader : public QObject
         QCOMPARE(error->code, SchemaErrorCode::WrongTarget);
     }
 
+    // A command that only one version has counts for the migrations of every file (§11.3). Which
+    // migrations are refused is in the shared cases; here, how the error is described.
+    void aCommandOfAnotherFile()
+    {
+        QByteArray command = schemaText("1.0.0", R"("2.0.0")");
+        command.replace(R"("type":"boolean","default":true)",
+                        R"("type":"string","default":"","x-executes":true)");
+        QByteArray rename = schemaText("2.0.0");
+        rename.replace(R"("path":["on"])", R"("path":["new"])");
+        rename.replace(R"("op":"remove","at":{"location":"main","path":["old"]})",
+                       R"("op":"rename","from":{"location":"main","path":["on"]},)"
+                       R"("to":{"location":"main","path":["new"]})");
+        QVERIFY(std::holds_alternative<SchemaFile>(parse(command)));
+        QVERIFY(std::holds_alternative<SchemaFile>(parse(rename)));
+
+        const SchemaRoot root;
+        root.write(QStringLiteral("2.0.json"), rename);
+        QCOMPARE(summary(root.load()), "2.0.0");
+        root.write(QStringLiteral("1.0.json"), command);
+        const Loaded loaded = root.load();
+        const auto *failure = std::get_if<LoadError>(&loaded);
+        QVERIFY(failure != nullptr);
+        QCOMPARE(failure->file, "2.0.json");
+        const auto *error = std::get_if<DocumentError>(&failure->error);
+        QVERIFY(error != nullptr);
+        QCOMPARE(error->code, SchemaErrorCode::ChangesCommand);
+        QCOMPARE(error->where, "/storage/migrations/0");
+    }
+
     void ranges_data()
     {
         QTest::addColumn<QByteArray>("firstMax");

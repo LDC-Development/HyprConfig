@@ -9,10 +9,13 @@
 #include <filesystem>
 #include <optional>
 #include <QByteArray>
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QString>
+#include <QTemporaryDir>
 #include <QTest>
 #include <span>
 #include <string>
@@ -240,6 +243,19 @@ schema::FileFormat formatOf(std::string_view name)
     return name == "toml" ? schema::FileFormat::Toml : schema::FileFormat::Json;
 }
 
+// Text that is neither of the two is a mistake in the list, and makeLocations() cannot see it.
+std::optional<schema::MonitorsIn> monitorsInOf(const json::Value &location)
+{
+    const std::string_view name = textOf(location, "monitorsIn");
+    if (name == "files") {
+        return schema::MonitorsIn::Files;
+    }
+    if (name == "keys") {
+        return schema::MonitorsIn::Keys;
+    }
+    return std::nullopt;
+}
+
 // The locations of a target in one of the lists the checker uses.
 std::optional<schema::Locations> readLocations(const std::filesystem::path &path,
                                                std::string_view name)
@@ -258,6 +274,7 @@ std::optional<schema::Locations> readLocations(const std::filesystem::path &path
             .format = formatOf(textOf(fields, "format")),
             .scope = monitor ? schema::Scope::Monitor : schema::Scope::Global,
             .pathRoot = std::string(textOf(fields, "pathRoot")),
+            .monitorsIn = monitorsInOf(fields),
         });
     }
     return schema::makeLocations(std::move(locations));
@@ -283,6 +300,7 @@ class TestSchemaConformance : public QObject
     json::Value m_nodes = readCases("nodes.json");
     json::Value m_values = readCases("values.json");
     json::Value m_documents = readCases("documents.json");
+    json::Value m_targets = readCases("targets.json");
     json::Value m_translations = readCases("translations.json");
 
     // One row per case, with its index: a json::Value cannot be copied into a test column.
@@ -390,6 +408,43 @@ class TestSchemaConformance : public QObject
                 // The core reports the default as a whole, not the part of it at fault.
                 expected.resize(expected.find("/default") + std::string_view("/default").size());
             }
+        }
+        QCOMPARE(found, expected);
+    }
+
+    // The files of one target together. What the checker warns about, the core accepts.
+    void target_data() { addRows(m_targets); }
+    void target()
+    {
+        const json::Value &testCase = currentCase(m_targets);
+        const std::optional<schema::Locations> locations =
+            readLocations(testSchemas() / "locations.json", "example_shell");
+        if (!locations) {
+            QFAIL("locations.json is missing or not valid");
+        }
+        const QTemporaryDir root;
+        QVERIFY(root.isValid() && QDir(root.path()).mkdir(QStringLiteral("example_shell")));
+        const auto files = testCase.find("files")->members();
+        for (const auto &[name, changes] : files) {
+            const std::string text = Changed(changes).write(*m_documents.find("base"), "");
+            QFile file(root.filePath(u"example_shell/" + QString::fromStdString(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(QByteArray::fromStdString(text)), static_cast<qint64>(text.size()));
+        }
+        const auto loaded = schema::loadSchemas(QFile::encodeName(root.path()).toStdString(),
+                                                "example_shell", *locations);
+        std::string found = "none";
+        if (const auto *failure = std::get_if<schema::LoadError>(&loaded)) {
+            const auto *error = std::get_if<schema::DocumentError>(&failure->error);
+            QVERIFY2(error != nullptr, "a file is not JSON");
+            found = failure->file + ": " + error->where;
+        } else {
+            QCOMPARE(std::get<std::vector<schema::SchemaFile>>(loaded).size(), files.size());
+        }
+        std::string expected = "none";
+        if (!flagOf(testCase, "valid")) {
+            expected = std::string(textOf(testCase, "file")) + ": ";
+            expected += textOf(testCase, "where");
         }
         QCOMPARE(found, expected);
     }

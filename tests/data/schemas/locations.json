@@ -3,10 +3,14 @@
   "targets": {
     "example_shell": {
       "main": { "format": "json", "scope": "global", "pathRoot": "main" },
-      "main_monitor": { "format": "json", "scope": "monitor", "pathRoot": "main_monitor" },
+      "main_monitor": {
+        "format": "json", "scope": "monitor", "pathRoot": "main_monitor", "monitorsIn": "files"
+      },
       "secrets": { "format": "json", "scope": "global", "pathRoot": "secrets" },
       "extras": { "format": "lua", "scope": "global", "pathRoot": "extras" },
-      "extras_monitor": { "format": "lua", "scope": "monitor", "pathRoot": "extras" }
+      "extras_monitor": {
+        "format": "lua", "scope": "monitor", "pathRoot": "extras", "monitorsIn": "keys"
+      }
     }
   }
 }

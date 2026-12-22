@@ -144,15 +144,17 @@ enum class SchemaErrorCode : std::uint8_t
     MissingBinding,     // an option without a binding
     WrongScopes,        // a binding whose entries are not exactly the option's scopes
     UnknownLocation,    // a location the target's module does not define
-    WrongLocationScope, // a location of the other scope
+    WrongLocationScope, // a location of the other scope, or a rename between the two
     NotALuaName,        // a path segment, or a field name inside the option's value, that cannot be
                         // a bare key in a `lua` location
     OverlappingPaths,   // a path that meets another one with the same path root (§9.2)
 
-    // Only from parseMigrations() (core/schemamigrations.h).
-    ConvertsCommand,  // a migration that would convert a value holding a command (§11.3)
-    BadRenamedValues, // `values` that use a value both as an old and as a new one, or with a new
-                      // value the option stored there cannot have
+    // Only from parseMigrations() (core/schemamigrations.h); the first one from the loader too.
+    ChangesCommand,   // a migration other than a `remove` where a command is stored (§11.3)
+    MonitorsInKeys,   // a migration in a location that keeps its monitors in keys (§11.3)
+    BadRenamedValues, // renamed values where no option with a list of texts is stored, that use a
+                      // value both as an old and as a new one, or with a new value the option
+                      // cannot have
 
     // Only from the loader (core/schemaloader.h).
     WrongTarget,         // `target` is not the name of the folder the file is in
