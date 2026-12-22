@@ -133,3 +133,9 @@ target_compile_definitions(tst_schemaconformance PRIVATE
 hyprconfig_set_compile_options(tst_schemaconformance)
 
 add_test(NAME schemaconformance COMMAND tst_schemaconformance)
+
+qt_add_executable(tst_optionrules tst_optionrules.cpp)
+target_link_libraries(tst_optionrules PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_optionrules)
+
+add_test(NAME optionrules COMMAND tst_optionrules)

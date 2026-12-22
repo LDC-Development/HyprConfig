@@ -801,6 +801,33 @@ const ValueSchema &resolved(const ValueSchema &schema)
     return schema.kind == Kind::Ref ? *schema.definition : schema;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): once, since a definition is never a `$ref`.
+Annotations annotations(const ValueSchema &schema)
+{
+    const auto read = [](const auto &node) {
+        return Annotations{
+            .title = node.title,
+            .description = node.description,
+            .defaultValue = node.defaultValue ? &*node.defaultValue : nullptr,
+            .deprecated = node.deprecated,
+            .readOnly = node.readOnly,
+        };
+    };
+    if (schema.kind == Kind::Scalar) {
+        return read(schema.scalar);
+    }
+    Annotations own = read(schema);
+    if (schema.kind == Kind::Ref) {
+        const Annotations shared = annotations(*schema.definition);
+        own.title = own.title.empty() ? shared.title : own.title;
+        own.description = own.description.empty() ? shared.description : own.description;
+        own.defaultValue = own.defaultValue == nullptr ? shared.defaultValue : own.defaultValue;
+        own.deprecated = own.deprecated || shared.deprecated;
+        own.readOnly = own.readOnly || shared.readOnly;
+    }
+    return own;
+}
+
 const Field *ValueSchema::findField(std::string_view name) const
 {
     const std::optional<std::size_t> index = fieldIndex(*this, name);

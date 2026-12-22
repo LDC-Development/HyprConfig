@@ -113,6 +113,22 @@ struct ValueSchema
 [[nodiscard]] const ValueSchema &resolved(const ValueSchema &schema);
 const ValueSchema &resolved(const ValueSchema &&schema) = delete; // would dangle
 
+// What a node of any kind says about itself (§5.1). For a `$ref`, a text or a default written next
+// to it takes the place of the definition's. A flag counts from both, so neither one can unlock a
+// value that the other locks.
+struct Annotations
+{
+    std::string_view title;                    // empty when absent
+    std::string_view description;              // empty when absent
+    const json::Value *defaultValue = nullptr; // null when absent; never null at an option's root
+    bool deprecated = false;
+    bool readOnly = false;
+};
+
+// The annotations of `schema`, which they point into.
+[[nodiscard]] Annotations annotations(const ValueSchema &schema);
+Annotations annotations(const ValueSchema &&schema) = delete; // would dangle
+
 // A `$defs` entry, read and checked.
 struct Definition
 {

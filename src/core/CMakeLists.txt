@@ -8,6 +8,8 @@ qt_add_library(hyprconfig_core STATIC
     json.h
     luaescape.cpp
     luaescape.h
+    optionrules.cpp
+    optionrules.h
     scalarcheck.cpp
     scalarcheck.h
     scalarschema.cpp
