@@ -989,10 +989,12 @@ Rules:
   `["panel", "height"]`, or with two equal paths, `from` would still exist afterwards, and the
   migration would apply again.
 - In `rename_value`, `values` is an object whose keys and values are strings. Every new value
-  MUST be a valid string value (§5.2), since it is written to the user's file. When a binding
-  entry of the same schema file, of any scope, has the same path root and path as `at`, that
-  option MUST have a string `enum`, and every new value MUST be one of its `enum` values. Other
-  files of the target do not count here: an older file can still list the old values.
+  MUST be a valid string value (§5.2), since it is written to the user's file. The same schema
+  file MUST store an option there: a binding entry, of any scope, with the same path root and
+  path as `at`. That option MUST have a string `enum`, and every new value MUST be one of its
+  `enum` values. So a schema never writes its own text to a key that no option describes, such
+  as the old key of a command that an older version still runs. Other files of the target do
+  not count here: an older file can still list the old values.
 - **Migrations never run on their own.** The core finds the migrations that apply to the user's
   files and the UI shows them, with notes. Only after the user confirms does the core make a
   backup and apply them.
@@ -1006,9 +1008,10 @@ Rules:
   The old one is kept and reported, and the user decides.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
 - **Migrations leave commands alone.** A migration MUST be a `remove` when the path in any of
-  its `from`, `to` or `at` overlaps the binding path of an option whose schema has `x-executes`
-  anywhere, after `$ref` is resolved. Overlap is as in §9.2: the same path root, with
-  `{monitor}` matching as described there. The versions in `in` make no difference.
+  its `from`, `to` or `at` overlaps any binding path, global or per-monitor, of an option whose
+  schema has `x-executes` anywhere, after `$ref` is resolved. Overlap is as in §9.2: the same
+  path root, with `{monitor}` matching as described there. The versions in `in` make no
+  difference.
   - Why: commands are read-only in format version 1 (§13, rule 4). Converting one could change
     what it runs. Even a plain `rename` to one could carry text from the schema into it: a value
     that a `rename_value` wrote at the old key, or one that the user picked from the `enum` of an
@@ -1478,5 +1481,7 @@ These are not decided by this contract:
     either (§11.3).
 11. **A key that becomes a command.** When a new version of a target starts to run a key that
     was a plain option before, a value the user picked earlier is still there after the update.
-    No migration is involved, and format version 1 has no rule for it. A PR that adds such a
-    version says so, and both maintainers decide what to do with the old option.
+    No migration is involved, and format version 1 has no rule for it. The checker prints a
+    warning when a binding path of an option without `x-executes` overlaps one of an option
+    with it in another file of the target, and both maintainers decide what to do with the old
+    option.
