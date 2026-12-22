@@ -475,6 +475,8 @@ class TestValueEdit : public QObject
     void unsetValues();
     void manyProblems();
     void newValues();
+    void givingBack_data();
+    void givingBack();
     void randomEdits();
 };
 
@@ -885,6 +887,63 @@ void TestValueEdit::newValues()
     items.push_back(json::Value::fromString(std::string("a\0b", 3)));
     QCOMPARE(set("names", json::Value::fromItems(std::move(items))),
              "BadCharacter /0, BadCharacter /1");
+}
+
+void TestValueEdit::givingBack_data()
+{
+    QTest::addColumn<QByteArray>("schema");
+    QTest::addColumn<QByteArray>("saved");
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<bool>("same");
+    const auto row = [](const char *name, const char *schema, const char *saved, const char *value,
+                        bool same) {
+        QTest::newRow(name) << QByteArray(schema) << QByteArray(saved) << QByteArray(value) << same;
+    };
+
+    row("a number", "size", "5", "5", true);
+    row("another number", "size", "5", "6", false);
+    row("an enum value", "fill", R"("fit")", R"("Fit")", true);
+    row("another enum value", "fill", R"("fit")", R"("Fill")", false);
+    row("a color", "tint", R"("#ff0000")", R"("#FF0000FF")", true);
+    row("another color", "tint", R"("#ff0000")", R"("#FF000080")", false);
+    // The user must be able to correct a color that the target does not take.
+    row("a color that is not valid", "shortTint", R"("#ff0000ff")", R"("#ff0000")", false);
+    row("the same wrong value", "size", R"("x")", R"("x")", true);
+    row("a corrected wrong value", "size", R"("5")", "5", false);
+
+    row("a list", "names", R"(["a","b"])", R"(["a","b"])", true);
+    row("another order", "names", R"(["a","b"])", R"(["b","a"])", false);
+    row("a shorter list", "names", R"(["a","b"])", R"(["a"])", false);
+    row("a longer list", "names", R"(["a"])", R"(["a","b"])", false);
+    row("the colors of a list", "tints", R"(["#ff0000"])", R"(["#FF0000FF"])", true);
+    row("no list", "names", R"("a")", R"("a")", true);
+    row("no list before", "names", R"({})", R"([])", false);
+
+    row("a group", "margins", R"({"top":1,"tint":"#ff0000"})", R"({"tint":"#FF0000FF","top":1})",
+        true);
+    row("a field less", "margins", R"({"top":1,"left":2})", R"({"top":1})", false);
+    row("a field more", "margins", R"({"top":1})", R"({"top":1,"left":2})", false);
+    row("another field", "margins", R"({"top":1,"left":2})", R"({"top":1,"x":2})", false);
+    row("an unknown field", "margins", R"({"top":1,"x":[1]})", R"({"top":1,"x":[1]})", true);
+    row("an unknown field, changed", "margins", R"({"top":1,"x":[1]})", R"({"top":1,"x":[2]})",
+        false);
+    // It may look like a color, but nothing says it is one.
+    row("an unknown field, another spelling", "margins", R"({"top":1,"x":"#ff0000"})",
+        R"({"top":1,"x":"#FF0000FF"})", false);
+    row("inside a list", "rules", R"([{"id":"a","on":true}])", R"([{"on":true,"id":"a"}])", true);
+    row("inside a list, changed", "rules", R"([{"id":"a","on":true}])",
+        R"([{"id":"a","on":false}])", false);
+}
+
+void TestValueEdit::givingBack()
+{
+    QFETCH(const QByteArray, schema);
+    QFETCH(const QByteArray, saved);
+    QFETCH(const QByteArray, value);
+    QFETCH(const bool, same);
+    QCOMPARE(givesBack(schemas().at(schema.toStdString()), parsed(saved.toStdString()),
+                       parsed(value.toStdString())),
+             same);
 }
 
 // Random edits, one after another. Whatever happens, a valid value stays valid, commands stay as

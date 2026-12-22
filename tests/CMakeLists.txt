@@ -225,6 +225,12 @@ hyprconfig_set_compile_options(tst_optionrules)
 
 add_test(NAME optionrules COMMAND tst_optionrules)
 
+qt_add_executable(tst_optionvalues tst_optionvalues.cpp)
+target_link_libraries(tst_optionvalues PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_optionvalues)
+
+add_test(NAME optionvalues COMMAND tst_optionvalues)
+
 qt_add_executable(tst_bridge tst_bridge.cpp)
 target_link_libraries(tst_bridge PRIVATE hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test)
 # The example schema (tests/data/schemas/README.md).
