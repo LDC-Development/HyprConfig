@@ -23,6 +23,18 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_atomicfile tst_atomicfile.cpp)
+target_link_libraries(tst_atomicfile PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_atomicfile)
+
+add_test(NAME atomicfile COMMAND tst_atomicfile)
+
+qt_add_executable(tst_backupstore tst_backupstore.cpp)
+target_link_libraries(tst_backupstore PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_backupstore)
+
+add_test(NAME backupstore COMMAND tst_backupstore)
+
 qt_add_executable(tst_json tst_json.cpp)
 target_link_libraries(tst_json PRIVATE hyprconfig_core Qt6::Test)
 # The example schema and translation used by the test (tests/data/schemas/README.md).
