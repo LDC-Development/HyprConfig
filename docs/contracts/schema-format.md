@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/nullzeiger507/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/nullzeiger507/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations cannot reach a command in several steps, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). No schema in the repository changes. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/nullzeiger507/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/nullzeiger507/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/nullzeiger507/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -980,8 +980,8 @@ Rules:
 - Every migration has a unique `id` (§3), an `in` version (the first target version that reads
   the new form) and an `op`. `note` is optional plain text.
 - Paths in `from`, `to` and `at` follow the path rules of §9.2, but MUST NOT contain
-  `{monitor}` in format version 1. So a migration cannot use a location that keeps its
-  monitors in `keys` (§9.1).
+  `{monitor}` in format version 1. For the same reason, their locations MUST NOT be ones that
+  keep their monitors in `keys` (§9.1).
 - In a `rename`, the locations of `from` and `to` MUST have the same scope: between a global
   value and a per-monitor one, nothing says which monitor is meant. Between two `monitor`
   locations, each monitor's value stays with that monitor.
@@ -990,8 +990,9 @@ Rules:
   migration would apply again.
 - In `rename_value`, `values` is an object whose keys and values are strings. Every new value
   MUST be a valid string value (§5.2), since it is written to the user's file. When a binding
-  entry of any scope has the same path root and path as `at`, that option MUST have a string
-  `enum`, and every new value MUST be one of its `enum` values.
+  entry of the same schema file, of any scope, has the same path root and path as `at`, that
+  option MUST have a string `enum`, and every new value MUST be one of its `enum` values. Other
+  files of the target do not count here: an older file can still list the old values.
 - **Migrations never run on their own.** The core finds the migrations that apply to the user's
   files and the UI shows them, with notes. Only after the user confirms does the core make a
   backup and apply them.
@@ -1004,31 +1005,22 @@ Rules:
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
-- A **command place** is a path root and a path where a command is stored, or from where a
-  migration takes a value to one:
-  - the binding path of every option whose schema has `x-executes` anywhere, after `$ref` is
-    resolved;
-  - the `from` of every `rename` whose `to` overlaps a command place. This repeats until it
-    adds nothing new, so it covers any number of renames in a row.
-
-  Overlap is as in §9.2: the same path root, with `{monitor}` matching as described there. The
-  versions in `in` and the order of the migrations make no difference, because the user can
-  apply some migrations now and others later.
-- A migration **holds a command field** when the path in any of its `from`, `to` or `at`
-  overlaps a command place. Such a migration MAY only be a `rename` without `convert`, or a
-  `remove`. Never `retype`, `rename_value` or a converting `rename`: converting a command could
-  change what it runs. A `rename` moves the value exactly as it was read (§13, rule 4).
-- An option whose schema has no `x-executes` anywhere MUST NOT have a binding path that overlaps
-  the `from` of a `rename` whose `to` overlaps a command place.
-- These two rules keep text from the schema out of commands. Without them, a `rename` from
-  `["old"]` to a command could carry a text that a `rename_value` at `["old"]` put there, or a
-  value that the user picked from the `enum` of an option stored at `["old"]`. Renaming a whole
-  table that has a command in it counts too: when the rules get in the way of its other keys,
-  the schema renames the keys one by one.
-- They hold for **all the files of a target together**, because the core runs migrations from
-  every one of them: the options and the migrations of all files count. CI checks this. The core
-  checks each file when it loads it, and checks all the files together before it offers any
-  migration. If the files break a rule together, it offers none, and says why.
+- **Migrations leave commands alone.** A migration MUST be a `remove` when the path in any of
+  its `from`, `to` or `at` overlaps the binding path of an option whose schema has `x-executes`
+  anywhere, after `$ref` is resolved. Overlap is as in §9.2: the same path root, with
+  `{monitor}` matching as described there. The versions in `in` make no difference.
+  - Why: commands are read-only in format version 1 (§13, rule 4). Converting one could change
+    what it runs. Even a plain `rename` to one could carry text from the schema into it: a value
+    that a `rename_value` wrote at the old key, or one that the user picked from the `enum` of an
+    option stored there.
+  - When a target moves a command to another key, the schema describes the old key with a
+    `remove`, and its `note` says where the command goes now. The user copies it by hand
+    before deleting the old key.
+- The rule above is about **all the files of a target together**, because the core runs
+  migrations from every one of them: a migration of one file MUST respect the commands of all.
+  CI checks this. The core checks each file when it loads it, and all of them together before it
+  offers any migration. When the files break the rule together, or when one of them cannot be
+  loaded, the core offers no migrations and says why.
 
 ---
 
@@ -1110,9 +1102,8 @@ every PR that touches `schemas/` or this contract.
    value whose schema has `"x-executes": true`, at any nesting level, is a command field.
    - The UI shows its current value and a note that it can only be changed by editing the
      target's file. Other fields next to it, in the same group or list item, stay editable.
-   - The core MUST NOT write, reset or convert a command field, apart from `rename` and
-     `remove` migrations the user confirmed (§11.3). It never fills one from a `default`, and
-     no series of migrations may put into one a value that comes from the schema.
+   - The core MUST NOT write, reset, move or convert a command field, apart from deleting one
+     with a `remove` migration the user confirmed (§11.3). It never fills one from a `default`.
    - When the core rewrites a value that contains command fields (for example a list whose
      items each hold a command, which is written whole under §12, rule 4), it MUST copy each
      command field **byte for byte** from what it read: the same JSON type, the same UTF-8
@@ -1461,7 +1452,8 @@ These are not decided by this contract:
    values, and the UI offers only the scopes the loaded schema uses (§7).
 2. **Per-device options** (Hyprland input settings per device) could become a `device` scope.
 3. **Editing `x-executes` fields**, including adding, removing and reordering list items or
-   map entries that hold them (§13, rule 4). This is the first item for format version 2:
+   map entries that hold them (§13, rule 4), and moving them to another key with a migration
+   (§11.3). This is the first item for format version 2:
    version 1 freezes real lists such as Caelestia's idle timeouts, launcher actions and VPN
    providers.
 4. **A shared catalog** of options common to several shells. Not in version 1: the same idea
@@ -1484,3 +1476,7 @@ These are not decided by this contract:
 10. **Migrations of per-monitor values in one shared file**, and of a value that moves into a
     table at its own old key (`panel` to `panel.height`). Format version 1 cannot describe
     either (§11.3).
+11. **A key that becomes a command.** When a new version of a target starts to run a key that
+    was a plain option before, a value the user picked earlier is still there after the update.
+    No migration is involved, and format version 1 has no rule for it. A PR that adds such a
+    version says so, and both maintainers decide what to do with the old option.
