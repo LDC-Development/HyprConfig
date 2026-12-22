@@ -103,38 +103,6 @@ bool isText(const QVariant &value)
     return value.typeId() == QMetaType::QString;
 }
 
-// Zero, or the bound that is closest to it.
-double startingNumber(const schema::NumberRules &rules, bool whole)
-{
-    const std::optional<double> low = rules.minimum ? rules.minimum : rules.exclusiveMinimum;
-    const std::optional<double> high = rules.maximum ? rules.maximum : rules.exclusiveMaximum;
-    if (low && *low > 0) {
-        return whole ? std::ceil(*low) : *low;
-    }
-    if (high && *high < 0) {
-        return whole ? std::floor(*high) : *high;
-    }
-    return 0;
-}
-
-// A value of the first type an x-anyType lists (§7, newValue()).
-QVariant startingValue(const schema::ScalarSchema &scalar)
-{
-    switch (scalar.anyTypes.front()) {
-    case schema::AnyTypeName::Boolean:
-        return false;
-    case schema::AnyTypeName::Integer:
-        return startingNumber(scalar.number, true);
-    case schema::AnyTypeName::Number:
-        return startingNumber(scalar.number, false);
-    case schema::AnyTypeName::String:
-        return QString(QLatin1String(""));
-    case schema::AnyTypeName::ArrayOfString:
-        return QVariantList();
-    }
-    return {};
-}
-
 } // namespace
 
 // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
@@ -515,7 +483,7 @@ QVariant ValueSchemaBridge::newValue() const
     case Map:
         return QVariantMap();
     case AnyType:
-        return startingValue(m_shape.scalar);
+        return toQml(m_node, schema::startingValue(m_shape.scalar).value_or(core::json::Value()));
     case Group: {
         QVariantMap value;
         for (const auto &field : m_fields) {

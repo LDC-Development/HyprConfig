@@ -30,7 +30,9 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include <utility>
 #include <variant>
+#include <vector>
 
 namespace json = hyprconfig::core::json;
 using json::Kind;
@@ -395,6 +397,7 @@ class TestJson : public QObject
     void strings();
     void memberOrderIsKept();
     void accessorsOfOtherKinds();
+    void madeValues();
     void equality_data();
     void equality();
     void largeObject();
@@ -652,6 +655,47 @@ void TestJson::accessorsOfOtherKinds()
     const json::Value moved = std::move(copy);
     QVERIFY(moved == object);
     QCOMPARE(moved.find("a")->items()[1].number(), 2.5);
+}
+
+// Values made in the app are the same as those read from a file.
+void TestJson::madeValues()
+{
+    std::vector<json::Value> items;
+    items.push_back(json::Value::fromBoolean(true));
+    items.push_back(json::Value::fromInteger(-3));
+    items.push_back(json::Value::fromNumber(0.5));
+    items.push_back(json::Value::fromString("a"));
+    items.emplace_back();
+    std::vector<json::Member> members;
+    members.push_back({.key = "z", .value = json::Value::fromItems(std::move(items))});
+    members.push_back({.key = "b", .value = json::Value::fromInteger(1)});
+    members.push_back({.key = "m", .value = json::Value::fromItems({})});
+    const auto object = json::Value::fromMembers(std::move(members));
+    if (!object) {
+        QFAIL("the keys all differ");
+    }
+    const json::Value &made = *object;
+
+    json::Value read;
+    QVERIFY(parseValid(read, R"({"z":[true,-3,0.5,"a",null],"b":1,"m":[]})"sv));
+    QVERIFY(made == read);
+    QVERIFY(made.clone() == read);
+
+    // The members stay in the order given, and each one is found by its key.
+    QCOMPARE(made.members().size(), std::size_t{3});
+    QCOMPARE(made.members()[0].key, "z"sv);
+    QCOMPARE(made.members()[2].key, "m"sv);
+    for (const json::Member &member : made.members()) {
+        QCOMPARE(made.find(member.key), &member.value);
+    }
+    QVERIFY(made.find("a") == nullptr);
+
+    std::vector<json::Member> repeated;
+    for (const char *key : {"a", "b", "a"}) {
+        repeated.push_back({.key = key, .value = {}});
+    }
+    QVERIFY(!json::Value::fromMembers(std::move(repeated)).has_value());
+    QVERIFY(json::Value::fromMembers({}).has_value());
 }
 
 void TestJson::equality_data()

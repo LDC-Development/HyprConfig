@@ -45,7 +45,8 @@ namespace detail {
 class JsonParser;
 } // namespace detail
 
-// A parsed JSON value, made by parse() or clone(); a default-constructed Value is null.
+// A JSON value, made by parse(), clone() or the from…() functions; a default-constructed Value is
+// null.
 // Values can be moved but not copied, so a large tree is never copied by accident; clone()
 // makes a deep copy when one is really needed.
 //
@@ -63,6 +64,17 @@ class Value
 
     // A deep copy.
     [[nodiscard]] Value clone() const;
+
+    // New values, for what the user edits. Unlike parse(), they take a number that is not finite, a
+    // text that is not strict UTF-8 and any nesting: the value checks (core/valuecheck.h) refuse
+    // the first two, and the caller keeps the nesting within maxDepthCeiling.
+    [[nodiscard]] static Value fromBoolean(bool value);
+    [[nodiscard]] static Value fromInteger(std::int64_t value);
+    [[nodiscard]] static Value fromNumber(double value);
+    [[nodiscard]] static Value fromString(std::string value);
+    [[nodiscard]] static Value fromItems(std::vector<Value> items);
+    // Nothing when two members have the same key.
+    [[nodiscard]] static std::optional<Value> fromMembers(std::vector<Member> members);
 
     [[nodiscard]] Kind kind() const;
 

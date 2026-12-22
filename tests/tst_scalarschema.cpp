@@ -125,6 +125,7 @@ class TestScalarSchema : public QObject
     void enums();
     void defaults();
     void anyTypeValues();
+    void startingValues();
     void memberIndex();
 };
 
@@ -828,6 +829,26 @@ void TestScalarSchema::anyTypeValues()
     QCOMPARE(checkValue(numberOrBoolean, parsed("9007199254740993")), std::nullopt);
     QCOMPARE(checkValue(numberOrBoolean, parsed("false")), std::nullopt);
     QCOMPARE(checkValue(numberOrBoolean, parsed("null")), IssueCode::WrongType);
+}
+
+void TestScalarSchema::startingValues()
+{
+    const auto start = [](std::string_view node) {
+        return startingValue(schemaOf(node)).value_or(json::Value());
+    };
+    QVERIFY(start(R"({"x-anyType": ["boolean", "string"]})") == json::Value::fromBoolean(false));
+    QVERIFY(start(R"({"x-anyType": ["string", "boolean"]})") == json::Value::fromString(""));
+    QVERIFY(start(R"({"x-anyType": ["array-of-string", "string"], "maxItems": 2})") ==
+            json::Value::fromItems({}));
+
+    const auto number = [&start](std::string_view node) { return start(node).number(); };
+    QCOMPARE(number(R"({"x-anyType": ["integer", "string"], "minimum": -5, "maximum": 5})"), 0.0);
+    QCOMPARE(number(R"({"x-anyType": ["integer", "string"], "minimum": 1.5})"), 2.0);
+    QCOMPARE(number(R"({"x-anyType": ["integer", "string"], "maximum": -1.5})"), -2.0);
+    QCOMPARE(number(R"({"x-anyType": ["number", "string"], "minimum": 1.5})"), 1.5);
+    QCOMPARE(number(R"({"x-anyType": ["number", "string"], "maximum": -1.5})"), -1.5);
+
+    QVERIFY(!startingValue(schemaOf(R"({"type": "integer"})")).has_value());
 }
 
 void TestScalarSchema::memberIndex()

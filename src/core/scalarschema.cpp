@@ -614,6 +614,44 @@ bool listsArrayOfString(const ScalarSchema &schema)
     return lists(schema.anyTypes, AnyTypeName::ArrayOfString);
 }
 
+namespace {
+
+// Zero, or the bound that is closest to it.
+double startingNumber(const NumberRules &rules, bool whole)
+{
+    const std::optional<double> low = rules.minimum ? rules.minimum : rules.exclusiveMinimum;
+    const std::optional<double> high = rules.maximum ? rules.maximum : rules.exclusiveMaximum;
+    if (low && *low > 0) {
+        return whole ? std::ceil(*low) : *low;
+    }
+    if (high && *high < 0) {
+        return whole ? std::floor(*high) : *high;
+    }
+    return 0;
+}
+
+} // namespace
+
+std::optional<json::Value> startingValue(const ScalarSchema &schema)
+{
+    if (schema.anyTypes.empty()) {
+        return std::nullopt;
+    }
+    switch (schema.anyTypes.front()) {
+    case AnyTypeName::Boolean:
+        return json::Value::fromBoolean(false);
+    case AnyTypeName::Integer:
+        return json::Value::fromNumber(startingNumber(schema.number, true));
+    case AnyTypeName::Number:
+        return json::Value::fromNumber(startingNumber(schema.number, false));
+    case AnyTypeName::String:
+        return json::Value::fromString({});
+    case AnyTypeName::ArrayOfString:
+        return json::Value::fromItems({});
+    }
+    return std::nullopt;
+}
+
 std::variant<ScalarSchema, SchemaError> parseScalarSchema(const json::Value &node,
                                                           NodeContext context)
 {

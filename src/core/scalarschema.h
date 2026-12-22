@@ -96,6 +96,11 @@ struct ScalarSchema
 // Whether `x-anyType` lists `array-of-string`, so a value may be a list of strings.
 [[nodiscard]] bool listsArrayOfString(const ScalarSchema &schema);
 
+// The value that a new part starts with when an `x-anyType` has no default, of the first type it
+// lists: `false`, an empty text or list, or for a number zero or the bound closest to it
+// (ui-bridge §7, newValue()). Nothing for a node with a `type`.
+[[nodiscard]] std::optional<json::Value> startingValue(const ScalarSchema &schema);
+
 // Why a node is invalid. Errors never carry text from the file; `member` says where.
 enum class SchemaErrorCode : std::uint8_t
 {
