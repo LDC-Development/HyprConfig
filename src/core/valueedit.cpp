@@ -249,7 +249,8 @@ Defaults defaultsBelow(const Defaults &around, const ValuePathStep &step, const 
 }
 
 // Whether the user chose nothing in `given`, a new part: it is one of its defaults or, when it has
-// none, it is empty or a group made of the defaults of its fields (ui-bridge §7, newValue()).
+// none, what a new part starts with (ui-bridge §7, newValue()). That is an empty list or map, the
+// startingValue() of an `x-anyType`, or a group of fields that each pass this.
 // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
 bool isDefault(const ValueSchema &node, const Defaults &defaults, const json::Value &given)
 {
@@ -259,8 +260,12 @@ bool isDefault(const ValueSchema &node, const Defaults &defaults, const json::Va
         });
     }
     const ValueSchema &shape = resolved(node);
+    if (shape.kind == Kind::Scalar) {
+        const std::optional<json::Value> start = startingValue(shape.scalar);
+        return start && *start == given;
+    }
     if (shape.kind != Kind::Group) {
-        return shape.kind != Kind::Scalar && given.items().empty() && given.members().empty();
+        return given.items().empty() && given.members().empty();
     }
     for (const json::Member &member : given.members()) { // NOLINT(readability-use-anyofallof)
         const ValueSchema *child = memberNode(shape, member.key);

@@ -88,8 +88,13 @@ struct CurrentValue
 // edit could break: a count, equal items, a required field. An item that was already wrong does not
 // stand in the way of the others.
 // - A field that a group does not list is refused (BadKey): the user cannot have seen it.
-// - A read-only part inside a given value must be what it was, and stay there. A new one must be
-//   its default, or its place in the default of what is around it.
+// - A read-only part inside a given value must be what it was. It can only go away with the item or
+//   group it is in. A new one must be its default, its place in the default of a part around it
+//   that is given too or, without a default, what a new part starts with (ui-bridge §7,
+//   newValue()).
+// - In a list given whole, an item that is not the same as the one that was at its position is new.
+//   So a read-only field in it can go back to its default, as when the user removes the item and
+//   adds another one. To change an item and keep such a field, edit the item, not the list.
 //
 // When the scope does not set the option, editing a part of it makes a value there, from what it
 // inherits. That value has no unknown fields and is valid as a whole. It is refused (CommandInside)
@@ -97,11 +102,11 @@ struct CurrentValue
 // (schema contract §13, rule 4).
 //
 // What is kept of a part that the user gives anew (schema contract §5.4 and §12; ui-bridge §16):
-// - an enum value or a color that means the same as before stays as it was written; any other one
-//   gets the spelling of the schema, and a color the form #RRGGBBAA where the schema takes it;
+// - an enum value or a color that means the same as before stays as it was written, if that is
+//   valid; any other one gets the spelling of the schema, and a color the form #RRGGBBAA where the
+//   schema takes it;
 // - a group keeps its unknown fields, and a map those of the entries that keep their key;
-// - a list item keeps its own only where the item at the same position is still the same. To change
-//   an item without losing them, edit the item, not the list.
+// - a list item keeps its own only where the item at the same position is still the same.
 [[nodiscard]] std::variant<json::Value, std::vector<Issue>>
 applyEdit(const ValueSchema &schema, const CurrentValue &current, const ValueEdit &edit);
 

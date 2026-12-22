@@ -194,6 +194,19 @@ constexpr std::string_view kSchemas = R"j({
       "properties": { "a": { "type": "integer" }, "b": { "type": "integer", "readOnly": true } },
       "x-order": ["a", "b"]
     },
+    "fixedEither": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "a": { "type": "integer" },
+          "b": { "x-anyType": ["integer", "string"], "minimum": 2, "maxLength": 9, "readOnly": true }
+        },
+        "x-order": ["a", "b"],
+        "required": ["b"]
+      }
+    },
     "fixedRows": {
       "type": "object",
       "maxProperties": 3,
@@ -715,6 +728,17 @@ void TestValueEdit::edits_data()
         R"([{"h":[]}])");
     row("a new read-only list, not empty", "defaults", "[]", R"(["insert",[],0,{"h":[1]}])",
         "ReadOnly /0/h");
+
+    row("what a new read-only field starts with", "fixedEither", "[]", R"(["insert",[],0,{"b":2}])",
+        R"([{"b":2}])");
+    row("another value for a new read-only field", "fixedEither", "[]",
+        R"(["insert",[],0,{"b":3}])", "ReadOnly /0/b");
+    row("another type for a new read-only field", "fixedEither", "[]",
+        R"(["insert",[],0,{"b":""}])", "ReadOnly /0/b");
+    row("a whole list, a read-only field back to its default", "lockedItems", R"([{"a":1,"b":7}])",
+        R"(["set",[],[{"a":1,"b":1}]])", R"([{"a":1,"b":1}])");
+    row("a whole list, another item with a read-only field", "lockedItems", R"([{"a":1,"b":7}])",
+        R"(["set",[],[{"a":2,"b":7}]])", "ReadOnly /0/b");
 
     // Items and entries that are read-only themselves.
     row("a new read-only item", "fixedItems", "[1,2]", R"(["insert",[],0,9])", "ReadOnly /0");
