@@ -86,6 +86,12 @@ hyprconfig_set_compile_options(tst_valuecheck)
 
 add_test(NAME valuecheck COMMAND tst_valuecheck)
 
+qt_add_executable(tst_valueedit tst_valueedit.cpp)
+target_link_libraries(tst_valueedit PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_valueedit)
+
+add_test(NAME valueedit COMMAND tst_valueedit)
+
 qt_add_executable(tst_schemacatalog tst_schemacatalog.cpp)
 target_link_libraries(tst_schemacatalog PRIVATE hyprconfig_core Qt6::Test)
 # The example schema (tests/data/schemas/README.md).

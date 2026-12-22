@@ -34,6 +34,8 @@ qt_add_library(hyprconfig_core STATIC
     schematranslation.h
     valuecheck.cpp
     valuecheck.h
+    valueedit.cpp
+    valueedit.h
     valueschema.cpp
     valueschema.h
 )
