@@ -45,6 +45,12 @@ hyprconfig_set_compile_options(tst_json)
 
 add_test(NAME json COMMAND tst_json)
 
+qt_add_executable(tst_jsonwriter tst_jsonwriter.cpp)
+target_link_libraries(tst_jsonwriter PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_jsonwriter)
+
+add_test(NAME jsonwriter COMMAND tst_jsonwriter)
+
 qt_add_executable(tst_versionparse tst_versionparse.cpp)
 target_link_libraries(tst_versionparse PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_versionparse)
