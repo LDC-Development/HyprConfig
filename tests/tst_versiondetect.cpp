@@ -1,4 +1,5 @@
-// Tests for starting the version programs (core/versiondetect.h, Detector).
+// Tests for starting the version programs and reading Caelestia's version file
+// (core/versiondetect.h, Detector).
 //
 // Never the real hyprctl or Caelestia helper: ctest passes the paths of two fakes built from
 // tests/fakes/fake_version_program.cpp, in HYPRCONFIG_TEST_HYPRCTL and
@@ -160,6 +161,96 @@ class TestVersionDetect : public QObject
         QCOMPARE(calls(QStringLiteral("fake_caelestia_version")), QByteArray("-t\n"));
     }
 
+    void caelestiaVersionFileComesFirst()
+    {
+        // The old program is still there and would give another version.
+        writeHomeFile(QStringLiteral("fake_caelestia_version.reply"),
+                      "caelestia-shell\n2.6.0\nrev\nUnset\n");
+        writeHomeFile(QStringLiteral("shell.ini"),
+                      "[Component]\nVersion=2.7.0\nDistributor=Made up\nGitRevision=0000000\n");
+        Detector detector(Kind::Caelestia, fakePath("HYPRCONFIG_TEST_CAELESTIA_VERSION"),
+                          homeFile(QStringLiteral("shell.ini")));
+        const auto result = run(detector);
+        if (!result) {
+            QFAIL("no single finished()");
+        }
+        QCOMPARE(result->failure, Failure::None);
+        QCOMPARE(QByteArray::fromStdString(result->reported), QByteArray("2.7.0"));
+        QCOMPARE(QByteArray::fromStdString(result->distributor), QByteArray("Made up"));
+        QVERIFY(calls(QStringLiteral("fake_caelestia_version")).isEmpty());
+        QVERIFY(!detector.isRunning());
+    }
+
+    void caelestiaVersionFileIsEnough()
+    {
+        writeHomeFile(QStringLiteral("shell.ini"), "[Component]\nVersion=2.7.0\n");
+        Detector detector(Kind::Caelestia, homeFile(QStringLiteral("no-such-program")),
+                          homeFile(QStringLiteral("shell.ini")));
+        const auto result = run(detector);
+        if (!result) {
+            QFAIL("no single finished()");
+        }
+        QCOMPARE(QByteArray::fromStdString(result->reported), QByteArray("2.7.0"));
+    }
+
+    void withoutTheFileTheProgramIsUsed()
+    {
+        writeHomeFile(QStringLiteral("fake_caelestia_version.reply"),
+                      "caelestia-shell\n2.6.0\nrev\nUnset\n");
+        // A relative path counts as missing, even when a file is there.
+        writeHomeFile(QStringLiteral("shell.ini"), "[Component]\nVersion=2.7.0\n");
+        const QString savedDir = QDir::currentPath();
+        QVERIFY(QDir::setCurrent(m_home->path()));
+        for (const QString &file :
+             {QString(), QStringLiteral("shell.ini"), homeFile(QStringLiteral("no-such.ini"))}) {
+            Detector detector(Kind::Caelestia, fakePath("HYPRCONFIG_TEST_CAELESTIA_VERSION"), file);
+            const auto result = run(detector);
+            if (!result) {
+                QDir::setCurrent(savedDir);
+                QFAIL(qPrintable(file));
+            }
+            QVERIFY2(result->reported == "2.6.0", qPrintable(file));
+        }
+        QDir::setCurrent(savedDir);
+        QCOMPARE(calls(QStringLiteral("fake_caelestia_version")), QByteArray("-t\n-t\n-t\n"));
+    }
+
+    void unusableVersionFileIsNotDetected()
+    {
+        // The file is there, so Caelestia is installed, and the old program is not asked.
+        writeHomeFile(QStringLiteral("fake_caelestia_version.reply"),
+                      "caelestia-shell\n2.6.0\nrev\nUnset\n");
+        writeHomeFile(QStringLiteral("broken.ini"), "not a version file\n");
+        writeHomeFile(QStringLiteral("large.ini"),
+                      "[Component]\nVersion=2.7.0\n" +
+                          QByteArray(static_cast<qsizetype>(kMaxOutputBytes), '\n'));
+        QVERIFY(QDir().mkpath(homeFile(QStringLiteral("folder.ini"))));
+        for (const char *name : {"broken.ini", "large.ini", "folder.ini"}) {
+            Detector detector(Kind::Caelestia, fakePath("HYPRCONFIG_TEST_CAELESTIA_VERSION"),
+                              homeFile(QString::fromLatin1(name)));
+            const auto result = run(detector);
+            if (!result) {
+                QFAIL(name);
+            }
+            QVERIFY2(result->failure == Failure::NotDetected, name);
+            QVERIFY2(!result->version, name);
+        }
+        QVERIFY(calls(QStringLiteral("fake_caelestia_version")).isEmpty());
+    }
+
+    void hyprlandHasNoVersionFile()
+    {
+        writeHomeFile(QStringLiteral("fake_hyprctl.reply"), R"({"version": "0.56.2"})");
+        writeHomeFile(QStringLiteral("shell.ini"), "[Component]\nVersion=2.7.0\n");
+        Detector detector(Kind::Hyprland, fakePath("HYPRCONFIG_TEST_HYPRCTL"),
+                          homeFile(QStringLiteral("shell.ini")));
+        const auto result = run(detector);
+        if (!result) {
+            QFAIL("no single finished()");
+        }
+        QCOMPARE(QByteArray::fromStdString(result->reported), QByteArray("0.56.2"));
+    }
+
     void failingProgramIsNotDetected()
     {
         // Like hyprctl when Hyprland is not running.
@@ -221,6 +312,17 @@ class TestVersionDetect : public QObject
         }
         QCOMPARE(result->failure, Failure::NotInstalled);
         QVERIFY(!result->version);
+    }
+
+    void missingFileAndProgramAreNotInstalled()
+    {
+        Detector detector(Kind::Caelestia, homeFile(QStringLiteral("no-such-program")),
+                          homeFile(QStringLiteral("no-such.ini")));
+        const auto result = run(detector);
+        if (!result) {
+            QFAIL("no single finished()");
+        }
+        QCOMPARE(result->failure, Failure::NotInstalled);
     }
 
     void relativePathIsNeverStarted()
