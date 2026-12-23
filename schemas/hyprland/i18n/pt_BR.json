@@ -275,7 +275,7 @@
     "master.slave_count_for_center_master:title": "Janelas necessárias para centralizar a principal",
     "master.slave_count_for_center_master:description": "Com menos janelas na pilha, a janela principal vai para um lado.",
     "master.center_master_fallback:title": "Lugar quando há poucas janelas para centralizar",
-    "master.center_master_fallback:description": "Para onde a janela principal vai até a pilha ter janelas suficientes. Com À direita, a pilha também começa no lado direito de uma janela centralizada.",
+    "master.center_master_fallback:description": "Para onde a janela principal vai até a pilha ter janelas suficientes. Com \"À direita\", a pilha também começa no lado direito de uma janela centralizada.",
     "master.center_master_fallback:enum.left": "À esquerda",
     "master.center_master_fallback:enum.right": "À direita",
     "master.center_master_fallback:enum.top": "Em cima",
