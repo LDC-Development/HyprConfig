@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -17,6 +18,7 @@
 #include <QtQml/qqmlregistration.h>
 #include <QVariant>
 #include <QVariantList>
+#include <string_view>
 #include <vector>
 
 Q_MOC_INCLUDE("core/bridge/pagebridge.h")
@@ -242,8 +244,11 @@ class OptionBridge : public QObject
     [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
     [[nodiscard]] IssueValue forQml(const core::Issue &issue);
     EditResultValue edit(const core::schema::ValueEdit &edit);
-    // Tells the target about the change, unless there are issues, which say why there is none.
-    EditResultValue finish(const std::vector<core::Issue> &issues);
+    // Runs `change` on the values, for the current scope, and tells the target about it. Changes
+    // nothing when the target takes no changes now, or when `change` returns issues, which say why.
+    EditResultValue
+    change(const std::function<std::vector<core::Issue>(core::schema::OptionValues &values,
+                                                        std::string_view scope)> &change);
     [[nodiscard]] EditResultValue badPath(const QVariantList &path);
 
     std::size_t m_index;

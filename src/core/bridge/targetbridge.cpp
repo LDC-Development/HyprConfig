@@ -14,6 +14,16 @@ namespace hyprconfig::bridge {
 
 namespace schema = core::schema;
 
+namespace {
+
+EditResultValue refused(core::IssueCode code)
+{
+    const core::Issue issue{.code = code, .path = {}, .optionId = {}};
+    return {.issues = {IssueValue::from(issue, nullptr)}};
+}
+
+} // namespace
+
 TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
                            schema::Translation translation, std::vector<schema::SavedValue> saved,
                            QObject *parent)
@@ -70,29 +80,46 @@ OptionBridge *TargetBridge::option(const QString &id) const
 
 EditResultValue TargetBridge::setScopeMonitor(const QString &name)
 {
-    const auto refused = [](core::IssueCode code) {
-        const core::Issue issue{.code = code, .path = {}, .optionId = {}};
-        return EditResultValue{.issues = {IssueValue::from(issue, nullptr)}};
-    };
     if (!name.isEmpty() && !hasMonitorScope()) {
         return refused(core::IssueCode::NoMonitorScope);
     }
     if (!name.isEmpty() && !schema::isMonitorName(toText(name))) {
         return refused(core::IssueCode::UnsupportedMonitor);
     }
-    if (name != m_scopeMonitor) {
-        m_scopeMonitor = name;
-        refresh(allOptions());
-        tell([this] { emit scopeMonitorChanged(); });
+    if (name == m_scopeMonitor) {
+        return {};
     }
+    if (const auto code = refuseChange()) {
+        return refused(*code);
+    }
+    m_scopeMonitor = name;
+    refresh(allOptions(), true);
     return {};
 }
 
 EditResultValue TargetBridge::discardChanges()
 {
+    if (const auto code = refuseChange()) {
+        return refused(*code);
+    }
     m_values.discard();
     refresh(allOptions());
     return {};
+}
+
+std::optional<core::IssueCode> TargetBridge::refuseChange()
+{
+    if (m_changesInARow < kMaxChangesInARow) {
+        return std::nullopt;
+    }
+    if (m_changesInARow == kMaxChangesInARow) { // the first one that is refused
+        ++m_changesInARow;
+        qWarning(
+            "HyprConfig: more than %zu changes in a row in \"%s\". Do two signal handlers undo "
+            "each other's changes?",
+            kMaxChangesInARow, catalog().target.c_str());
+    }
+    return core::IssueCode::Busy;
 }
 
 void TargetBridge::valueChanged(std::size_t index)
@@ -102,7 +129,7 @@ void TargetBridge::valueChanged(std::size_t index)
     refresh(options);
 }
 
-void TargetBridge::refresh(const std::vector<OptionBridge *> &options)
+void TargetBridge::refresh(const std::vector<OptionBridge *> &options, bool scopeChanged)
 {
     struct Change
     {
@@ -125,7 +152,8 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options)
         m_modifiedOptions.append(optionAt(option));
     }
 
-    tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions] {
+    tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions,
+          scopeChanged] {
         // First, so that Core has told its own before a handler of an option makes another change.
         if (modified.isEmpty() != modifiedBefore.isEmpty()) {
             emit hasUnsavedChangesChanged();
@@ -136,12 +164,16 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options)
         for (const Change &change : changes) {
             change.option->tellChanges(change.before, change.now);
         }
+        if (scopeChanged) {
+            emit scopeMonitorChanged();
+        }
     });
 }
 
 void TargetBridge::tell(std::function<void()> emitSignals)
 {
     m_untold.push_back(std::move(emitSignals));
+    ++m_changesInARow;
     if (m_untold.size() > 1) {
         return;
     }
@@ -149,6 +181,7 @@ void TargetBridge::tell(std::function<void()> emitSignals)
         m_untold.front()();
         m_untold.pop_front();
     }
+    m_changesInARow = 0;
 }
 
 std::vector<OptionBridge *> TargetBridge::allOptions() const
