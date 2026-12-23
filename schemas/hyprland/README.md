@@ -2,11 +2,12 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`) and `group` |
-| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them: blur styles, wobble and `input.swallow_focus_click` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor` and `binds` |
+| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble and `cursor.warp_on_monitor_change` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
+`binds.workspace_back_and_forth` also changed type: yes or no in 0.56, three choices in 0.57.
 
 ## Sources
 
@@ -42,6 +43,10 @@ A value the schema accepts must work in every version of its file.
   weights that have a name in Hyprland. It takes any number from 0 up.
 - **`group.groupbar.font_family`, the text colors of other windows and of locked groups:** empty in
   Hyprland, which then uses another font or color. They use `x-defaultFromTarget`.
+- **`cursor.inactive_timeout`:** up to 20 seconds in both files. Of the 0.57 versions, only 0.57.2
+  takes more (1000).
+- **`cursor.default_monitor`:** empty in Hyprland, which then uses the first monitor it finds. The
+  schema uses `x-defaultFromTarget`.
 - **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
@@ -58,7 +63,8 @@ A value the schema accepts must work in every version of its file.
 
 `general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
 (0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`misc`, `binds`, `cursor`, …).
+touch screens, virtual keyboards, and every other category (`misc`, `gestures`, …).
 `dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
 them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
+`binds.allow_workspace_cycles` stays out too: in these versions, turning it on changes nothing.
 Animation curves, key bindings, monitors and window rules are not options (contract §17, item 5).
