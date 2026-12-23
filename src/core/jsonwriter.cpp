@@ -74,8 +74,9 @@ class Writer
         for (const Member &member : value.members()) {
             sorted.push_back(&member);
         }
-        std::ranges::sort(
-            sorted, [](const Member *a, const Member *b) { return comesBefore(a->key, b->key); });
+        // By the bytes of the key, as Qt does.
+        std::ranges::sort(sorted, {},
+                          [](const Member *member) -> std::string_view { return member->key; });
         m_text += "{\n";
         for (const Member *member : sorted) {
             startLine(depth);

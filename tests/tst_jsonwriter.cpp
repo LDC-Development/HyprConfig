@@ -128,13 +128,15 @@ class TestJsonWriter : public QObject
     void refusesWhatCouldNotBeReadAgain()
     {
         using Limits = std::numeric_limits<double>;
-        for (const double number : {Limits::quiet_NaN(), Limits::infinity(), -Limits::infinity(),
-                                    Limits::denorm_min(), Limits::min() / 2}) {
+        const std::vector<double> numbers{
+            Limits::quiet_NaN(),  Limits::infinity(), -Limits::infinity(),
+            Limits::denorm_min(), Limits::min() / 2,
+        };
+        for (const double number : numbers) {
             QCOMPARE(written(listOf(Value::fromNumber(number))), std::string());
         }
-        const std::vector<std::string> texts{
-            std::string("a\0b", 3), "\xFF", "\xC3", "\xED\xA0\x80", "\xC0\x80",
-        };
+        std::vector<std::string> texts{"\xFF", "\xC3", "\xED\xA0\x80", "\xC0\x80"};
+        texts.emplace_back("a\0b", 3);
         for (const std::string &text : texts) {
             QCOMPARE(written(listOf(Value::fromString(text))), std::string());
             QCOMPARE(written(object({"a", text})), std::string());
