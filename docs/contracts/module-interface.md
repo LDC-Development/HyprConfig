@@ -111,16 +111,23 @@ The core keeps the saved values of such a file in its own state and never reads 
 the file (schema contract §12). The backup of a save holds both the file and that state, and an
 undo brings back both. Otherwise the next save would write again what the user undid.
 
-Before a save, the file counts as changed outside the app (`OwnFileChanged`, bridge contract
-§10.3) in two cases:
+When the core saves, it asks the module for the whole text of the file: `render(path, values)`
+returns the bytes to write. The state also remembers that text, or a hash of it.
 
-- its content is not what the core wrote last;
+Before a save or a migration, the file counts as changed outside the app (`OwnFileChanged`, bridge
+contract §10.3) in three cases:
+
+- its content is not the text that the state remembers. This is also true after an undo: when it
+  brings back a file that the user had edited by hand, it brings back the state from before that
+  edit too, so the next save still asks first;
+- it does not exist, but its state does: the user deleted it;
 - it exists, and the core has no state for it or cannot read that state. This happens, for
   example, when the user copies `~/.config` to a new PC. Without this rule, the save would replace
   the file with only the new change.
 
-When the core saves, it asks the module for the whole text of the file: `render(path, values)`
-returns the bytes to write.
+After the user agrees, `acceptChangedOwnFile()` allows the next save or migration.
+
+What `render` gets and gives:
 
 - Each value has its location, its path inside it, and the value itself. The name of the monitor
   is already in place of `{monitor}`, and the value says which key of the path it is.
@@ -134,12 +141,16 @@ returns the bytes to write.
   a monitor and every key inside a value MUST be written as a string key (`["DP-1"] = …`). These
   keys and every string MUST go through the core's escaping function (schema contract §9.2 and
   §13, rule 5; `CLAUDE.md`, security rule 2).
+- That includes the field names of a group, although schema contract §5.5 says that the writer
+  never quotes them. This is on purpose: `render` cannot tell a group from a map, and Lua reads
+  `size = 1` and `["size"] = 1` the same way.
 - A comment MUST have only fixed text, and nothing from `path` or `values`.
 - With no values, it MUST give a file that the target can load.
 
 The core never leaves the target without such a file once it has written one, because the user's
 own config loads it by name. When an undo would delete it, the core writes `render(path, {})` in
-its place, with a state that has no values. The file is never missing in between.
+its place, with a state that has no values and remembers that text. The file is never missing in
+between.
 
 A module without files of its own does not implement `render`.
 

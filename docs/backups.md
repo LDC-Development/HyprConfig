@@ -31,7 +31,8 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
 - A backup holds **every file one save writes**, so undo puts back the whole save.
 - `manifest.json` records the format version, the time, the reason (`Save`, `Restore`,
   `Migrate`), and each file's absolute path and whether it **existed**. A file that did not
-  exist (the first `hyprconfig.lua`) is recorded as missing, and restoring the backup removes it.
+  exist (the first `shell.json` of a monitor) is recorded as missing, and restoring the backup
+  removes it. A file HyprConfig owns is different: see [Undo](#undo).
 - For a file HyprConfig owns, the backup also holds the core's saved state of it, as one more of
   the target's files, so undo brings back both (`docs/contracts/module-interface.md` §4).
 - Copies are named `<index>-<file name>`: the index keeps names unique, the name keeps the
