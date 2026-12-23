@@ -79,6 +79,16 @@ target_compile_definitions(fake_caelestia_version PRIVATE
 )
 hyprconfig_set_compile_options(fake_caelestia_version)
 
+qt_add_executable(tst_programrun tst_programrun.cpp)
+target_link_libraries(tst_programrun PRIVATE hyprconfig_core Qt6::Test)
+add_dependencies(tst_programrun fake_hyprctl)
+hyprconfig_set_compile_options(tst_programrun)
+
+add_test(NAME programrun COMMAND tst_programrun)
+set_tests_properties(programrun PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+)
+
 qt_add_executable(tst_versiondetect tst_versiondetect.cpp)
 target_link_libraries(tst_versiondetect PRIVATE hyprconfig_core Qt6::Test)
 add_dependencies(tst_versiondetect fake_hyprctl fake_caelestia_version)
