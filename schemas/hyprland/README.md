@@ -2,12 +2,13 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor` and `binds` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds` and `misc` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble and `cursor.warp_on_monitor_change` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
-`binds.workspace_back_and_forth` also changed type: yes or no in 0.56, three choices in 0.57.
+`binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen` also changed type: yes or
+no in 0.56, several choices in 0.57.
 
 ## Sources
 
@@ -47,6 +48,11 @@ A value the schema accepts must work in every version of its file.
   takes more (1000).
 - **`cursor.default_monitor`:** empty in Hyprland, which then uses the first monitor it finds. The
   schema uses `x-defaultFromTarget`.
+- **`misc.splash_font_family`:** empty in Hyprland, which then uses `misc.font_family`. The schema
+  uses `x-defaultFromTarget`.
+- **`misc.background_color`:** no alpha, because there is nothing behind the background.
+- **`misc.new_float_force_onscreen`, `misc.float_force_onscreen` (0.57):** Hyprland sets no limits.
+  The schema lists the three values its code knows.
 - **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
@@ -63,8 +69,13 @@ A value the schema accepts must work in every version of its file.
 
 `general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
 (0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`misc`, `gestures`, …).
+touch screens, virtual keyboards, and every other category (`gestures`, `render`, …).
 `dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
 them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
-`binds.allow_workspace_cycles` stays out too: in these versions, turning it on changes nothing.
+
+Also out, because changing them does nothing in any of these versions:
+`binds.allow_workspace_cycles`, `misc.animate_manual_resizes`, `misc.animate_mouse_windowdragging`
+and `misc.layers_hog_keyboard_focus`. And `misc.disable_autoreload`, because with it on Hyprland no
+longer notices what HyprConfig saves.
+
 Animation curves, key bindings, monitors and window rules are not options (contract §17, item 5).
