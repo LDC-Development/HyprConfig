@@ -1,13 +1,18 @@
 // The part of TargetBridge that reads and writes the files of the target: saving, applying and undo
-// (docs/contracts/ui-bridge.md §8, §9.3 and §10.3).
+// (docs/contracts/ui-bridge.md §8, §9.3 and §10.3), and what other programs change (§10.1 and
+// §10.2).
 
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/qmlvalue.h"
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetfiles.h"
+#include "core/filewatch.h"
 #include "core/targetedit.h"
+#include "core/targetstore.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <QStringList>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,10 +42,43 @@ void TargetBridge::openFiles(core::Module &module, const std::filesystem::path &
     m_files = std::make_unique<TargetFiles>(module, m_loaded->schema, m_loaded->version, state,
                                             std::move(clock));
     connect(&m_files->call, &core::ModuleCall::finished, this, &TargetBridge::finishApplied);
+    connect(&m_files->watch, &core::FileWatch::changed, this, &TargetBridge::readChangedFiles);
+    m_files->watch.watch(m_files->store.placesToWatch());
     m_files->store.load();
     State next = m_state;
-    showFiles(next);
+    showValues(next);
+    showBackups(next);
     become(std::move(next));
+}
+
+void TargetBridge::readChangedFiles()
+{
+    if (m_state.busy) {
+        return; // finish() looks again
+    }
+    m_files->watch.watch(m_files->store.placesToWatch());
+    const core::OutsideChanges found = m_files->store.readChanged(unsavedChanges());
+    State next = m_state;
+    showValues(next);
+    next.changedOnDisk = !found.waiting.empty();
+    QStringList names;
+    names.reserve(static_cast<qsizetype>(found.read.size()));
+    for (const std::filesystem::path &file : found.read) {
+        names.append(displayName(file));
+    }
+    become(std::move(next), [this, names] {
+        if (!names.isEmpty()) {
+            emit reloadedFromDisk(names);
+        }
+    });
+}
+
+void TargetBridge::lookAgain()
+{
+    // The file may have no unsaved changes any more, and then it is read.
+    if (m_state.changedOnDisk) {
+        m_files->watch.checkSoon();
+    }
 }
 
 EditResultValue TargetBridge::save()
@@ -131,7 +169,8 @@ void TargetBridge::run(const std::string &backup)
         // All of them are in the files now, whatever form they have there, so none is left to put
         // back on top.
         m_loaded->values.discard();
-        showFiles(next);
+        next.changedOnDisk = false;
+        showValues(next);
         for (const std::size_t index : done.needRestart) {
             if (!next.restartOptions.contains(optionAt(index))) {
                 next.restartOptions.append(optionAt(index));
@@ -141,13 +180,15 @@ void TargetBridge::run(const std::string &backup)
     } else {
         if (mustReadAgain(done)) {
             store.load();
+            next.changedOnDisk = false;
         }
-        showFiles(next);
+        showValues(next);
         if (next.status == Failed && result.outcome != Operations::Failed) {
             result.outcome = Operations::Failed;
             result.issues = next.problems;
         }
     }
+    showBackups(next);
     if (done.outcome != core::StoreOutcome::Done || done.report.files.empty()) {
         finish(std::move(next));
         return;
@@ -176,9 +217,11 @@ void TargetBridge::finish(State next)
 {
     next.busy = false;
     become(std::move(next), [this, result = m_files->result] { emit operationFinished(result); });
+    // What changed meanwhile, and new folders to watch.
+    m_files->watch.checkSoon();
 }
 
-void TargetBridge::showFiles(State &next)
+void TargetBridge::showValues(State &next)
 {
     const core::TargetStore &store = m_files->store;
     next.problems.clear();
@@ -189,8 +232,11 @@ void TargetBridge::showFiles(State &next)
         next.status = Ready;
         m_loaded->values.updateSaved(store.values().values);
     }
+}
 
-    const std::vector<core::BackupInfo> backups = store.backups();
+void TargetBridge::showBackups(State &next)
+{
+    const std::vector<core::BackupInfo> backups = m_files->store.backups();
     const auto isShown = [](const core::BackupInfo &backup, const BackupBridge *shown) {
         return toQString(backup.id) == shown->id();
     };

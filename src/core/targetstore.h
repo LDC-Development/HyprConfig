@@ -15,9 +15,11 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 // The files of one target: reading them, saving the user's changes with a backup first, and undo
@@ -66,6 +68,16 @@ struct StoreResult
                                           // "restart"`, as indexes in Catalog::options, sorted
 };
 
+// What another program changed since the app read the files of the target.
+struct OutsideChanges
+{
+    // Read again: values() has what they hold now.
+    std::vector<std::filesystem::path> read;
+    // Left as they were read, because the user has unsaved changes in them. A save finds out, and
+    // writes nothing.
+    std::vector<std::filesystem::path> waiting;
+};
+
 class TargetStore
 {
   public:
@@ -83,8 +95,18 @@ class TargetStore
     [[nodiscard]] bool isLoaded() const { return m_loaded; }
     [[nodiscard]] const std::optional<FileProblem> &problem() const { return m_problem; }
 
-    // What the files set, as the last load(), save() or restore() left them.
+    // What the files set, as the last load(), readChanged(), save() or restore() left them.
     [[nodiscard]] TargetValues values() const;
+
+    // Looks at the files that the target owns, and reads those that another program changed, but
+    // for the ones that `unsaved` has changes for (ui-bridge §10.1 and §10.2). A file that can't be
+    // read any more is in problem(), as after a load(), and the next call of this reads every file
+    // again, also with changes.
+    //
+    // A file that HyprConfig owns is never read, so a change of it is for save() to find.
+    [[nodiscard]] OutsideChanges readChanged(std::span<const ValueChange> unsaved);
+    // Where another program can change something that readChanged() finds, for FileWatch.
+    [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
     // Writes the changes, each made from what values() has. Before that:
     // 1. checks them (changeValues()). Failed, with the issues. In a file that HyprConfig owns,
@@ -154,8 +176,23 @@ class TargetStore
     // The file at `path`, one of the target's or the state of one.
     [[nodiscard]] std::optional<FileId> fileAt(const std::filesystem::path &path) const;
 
-    [[nodiscard]] std::optional<FileProblem> read(std::size_t group, std::map<FileId, Known> &files,
-                                                  std::vector<std::string> &unsupported) const;
+    // The file that a change goes to. Nothing for an option that can't be set in that scope.
+    [[nodiscard]] std::optional<FileId> fileOf(const ValueChange &change) const;
+
+    // The files of a group: the one it has, or that of each monitor that has one.
+    [[nodiscard]] std::variant<std::vector<FileId>, FileProblem>
+    findFiles(std::size_t group, std::vector<std::string> &unsupported) const;
+    // What the app knows of a file once it has read it.
+    [[nodiscard]] std::variant<Known, FileProblem> read(const FileId &id) const;
+    // Whether the app knows the file, one that the target owns, as holding this.
+    [[nodiscard]] static bool isKnown(const std::map<FileId, Known> &files, const FileId &id,
+                                      const std::optional<std::string> &bytes);
+    // readChanged() for one group. What it reads goes to `changed`.
+    [[nodiscard]] std::optional<FileProblem> readChangedIn(std::size_t group,
+                                                           const std::set<FileId> &edited,
+                                                           std::map<FileId, Known> &changed,
+                                                           std::vector<std::string> &unsupported,
+                                                           OutsideChanges &found) const;
     [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
                                                     const json::Value &values) const;
 
@@ -176,7 +213,7 @@ class TargetStore
     std::vector<std::size_t> m_groupOf; // by location
     BackupStore m_backups;
 
-    std::map<FileId, Known> m_files;
+    std::map<FileId, Known> m_files; // as last read, also while a problem() keeps them from it
     std::vector<std::string> m_unsupported; // the folders that name no monitor
     std::optional<FileProblem> m_problem;
     bool m_loaded = false;

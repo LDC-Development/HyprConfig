@@ -13,6 +13,11 @@
 
 namespace hyprconfig::core::schema {
 
+bool sameValue(const SharedValue &a, const SharedValue &b)
+{
+    return a == b || (a != nullptr && b != nullptr && *a == *b);
+}
+
 OptionValues::OptionValues(const Catalog &catalog, Version version, std::vector<SavedValue> saved)
     : m_catalog(catalog), m_version(version)
 {

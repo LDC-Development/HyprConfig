@@ -8,6 +8,8 @@ qt_add_library(hyprconfig_core STATIC
     confirmedversions.h
     duplicates.cpp
     duplicates.h
+    filewatch.cpp
+    filewatch.h
     issue.cpp
     issue.h
     json.cpp

@@ -19,11 +19,6 @@ namespace schema = core::schema;
 
 namespace {
 
-bool same(const schema::SharedValue &a, const schema::SharedValue &b)
-{
-    return a == b || (a != nullptr && b != nullptr && *a == *b);
-}
-
 OptionBridge::LockReason toLockReason(std::optional<core::IssueCode> lock)
 {
     if (!lock) {
@@ -92,11 +87,12 @@ void OptionBridge::tellChanges(const State &before, const State &now)
     const auto ineffective = [&set](const State &state) { return set(state) && state.disabled; };
     tell(before.inScope != now.inScope, &OptionBridge::inScopeChanged);
     tell(set(before) != set(now), &OptionBridge::isSetChanged);
-    tell(!same(before.value, now.value), &OptionBridge::valueChanged);
-    tell(!same(before.effective.value, now.effective.value), &OptionBridge::effectiveValueChanged);
+    tell(!schema::sameValue(before.value, now.value), &OptionBridge::valueChanged);
+    tell(!schema::sameValue(before.effective.value, now.effective.value),
+         &OptionBridge::effectiveValueChanged);
     tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
     tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
-    tell(!same(before.saved, now.saved), &OptionBridge::savedValueChanged);
+    tell(!schema::sameValue(before.saved, now.saved), &OptionBridge::savedValueChanged);
     tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
     tell(before.modifiedScopes != now.modifiedScopes, &OptionBridge::modifiedScopesChanged);
     tell(before.lockReason != now.lockReason, &OptionBridge::lockReasonChanged);

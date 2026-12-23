@@ -1,5 +1,6 @@
 #include "core/bridge/targetbridge.h"
 
+#include "core/bridge/conflictbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/qmlvalue.h"
@@ -244,6 +245,7 @@ EditResultValue TargetBridge::discardChanges()
     if (m_loaded != nullptr) {
         m_loaded->values.discard();
         refresh(allOptions());
+        lookAgain();
     }
     return {};
 }
@@ -296,6 +298,7 @@ void TargetBridge::valueChanged(std::size_t index)
     const std::vector<OptionBridge *> &dependents = m_loaded->dependents[index];
     options.insert(options.end(), dependents.begin(), dependents.end());
     refresh(options);
+    lookAgain();
 }
 
 void TargetBridge::become(State next, const std::function<void()> &tellLast)
@@ -337,6 +340,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
@@ -372,11 +376,12 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
         }
     }
 
+    const std::function<void()> tellConflicts = updateConflicts();
     const bool undo = canUndo();
     const bool undoChanged = undo != std::exchange(m_couldUndo, undo);
 
     tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions,
-          undoChanged, tellMore] {
+          undoChanged, tellConflicts, tellMore] {
         // First, so that Core has told its own before a handler of an option makes another change.
         if (modified.isEmpty() != modifiedBefore.isEmpty()) {
             emit hasUnsavedChangesChanged();
@@ -384,6 +389,7 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
         if (modified != modifiedBefore) {
             emit modifiedOptionsChanged();
         }
+        tellConflicts();
         if (undoChanged) {
             emit canUndoChanged();
         }
@@ -394,6 +400,50 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
             tellMore();
         }
     });
+}
+
+std::function<void()> TargetBridge::updateConflicts()
+{
+    struct Change
+    {
+        ConflictBridge *conflict;
+        ConflictBridge::State before;
+        ConflictBridge::State now;
+    };
+    std::vector<Change> changes;
+    const QList<ConflictBridge *> listed = std::exchange(m_conflicts, {});
+    if (m_loaded != nullptr) {
+        for (schema::ValueConflict &found : m_loaded->values.conflicts()) {
+            const auto same =
+                std::ranges::find_if(listed, [&found](const ConflictBridge *conflict) {
+                    return conflict->isAbout(found);
+                });
+            if (same == listed.end()) {
+                // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): this object is its parent.
+                m_conflicts.append(new ConflictBridge(std::move(found), this));
+                continue;
+            }
+            m_conflicts.append(*same);
+            ConflictBridge::State before = (*same)->update();
+            changes.push_back(
+                {.conflict = *same, .before = std::move(before), .now = (*same)->state()});
+        }
+    }
+    return [this, changes = std::move(changes), listed, now = m_conflicts] {
+        for (const Change &change : changes) {
+            change.conflict->tellChanges(change.before, change.now);
+        }
+        if (now == listed) {
+            return;
+        }
+        emit conflictsChanged();
+        // As in become().
+        for (ConflictBridge *conflict : listed) {
+            if (!now.contains(conflict)) {
+                conflict->deleteLater();
+            }
+        }
+    };
 }
 
 void TargetBridge::tell(std::function<void()> emitSignals)

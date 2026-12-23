@@ -193,6 +193,8 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
     case IssueCode::UnresolvedConflicts:
         return tr("Another program changed some of the same settings. Choose which values to keep "
                   "first.");
+    case IssueCode::NoSuchConflict:
+        return tr("There is nothing to choose here any more.");
     case IssueCode::UntestedVersion:
         return tr("HyprConfig was not tested with the installed version. Confirm that you want to "
                   "go on first.");

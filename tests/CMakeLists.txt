@@ -301,6 +301,12 @@ hyprconfig_set_compile_options(tst_module)
 
 add_test(NAME module COMMAND tst_module)
 
+qt_add_executable(tst_filewatch tst_filewatch.cpp)
+target_link_libraries(tst_filewatch PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_filewatch)
+
+add_test(NAME filewatch COMMAND tst_filewatch)
+
 qt_add_executable(tst_targetstore tst_targetstore.cpp fakemodule.h largewrites.h)
 target_link_libraries(tst_targetstore PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_targetstore)

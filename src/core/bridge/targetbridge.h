@@ -26,16 +26,19 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <string>
 #include <variant>
 #include <vector>
 
+Q_MOC_INCLUDE("core/bridge/conflictbridge.h")
 Q_MOC_INCLUDE("core/bridge/optionbridge.h")
 Q_MOC_INCLUDE("core/bridge/pagebridge.h")
 
 namespace hyprconfig::bridge {
 
+class ConflictBridge;
 class OptionBridge;
 class OptionPageBridge;
 struct TargetFiles;
@@ -44,8 +47,7 @@ struct TargetFiles;
 //
 // It starts as Detecting, and shows what the core finds out in the three steps below:
 // setDetected(), and then openFiles(), from which on it reads and writes the files by itself. The
-// list of monitors, the list of conflicts, migrations, and noticing that a file changed before a
-// save finds out are not here yet.
+// list of monitors and migrations are not here yet.
 class TargetBridge : public QObject
 {
     Q_OBJECT
@@ -115,6 +117,9 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
                    modifiedOptionsChanged)
+    Q_PROPERTY(bool changedOnDisk READ changedOnDisk NOTIFY changedOnDiskChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::ConflictBridge *> conflicts READ conflicts NOTIFY
+                   conflictsChanged)
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> restartOptions READ restartOptions NOTIFY
                    restartOptionsChanged)
@@ -147,9 +152,10 @@ class TargetBridge : public QObject
     setDetected(const core::version::Result &detected,
                 std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> files,
                 core::schema::Translation translation = {});
-    // Then, once, while it is Loading: reads the user's files. From here on it reads them again and
-    // writes them when that is needed, and nothing else calls the two steps below. `module` is that
-    // of this target and outlives this object. For `state` and `clock`, see core::TargetStore.
+    // Then, once, while it is Loading: reads the user's files. From here on it reads them again
+    // when another program changes them, writes them, and nothing else calls the two steps below.
+    // `module` is that of this target and outlives this object. For `state` and `clock`, see
+    // core::TargetStore.
     void openFiles(core::Module &module, const std::filesystem::path &state,
                    core::BackupStore::Clock clock = {});
     // Or, without the files themselves, each time that they are read: what they set. The target is
@@ -177,6 +183,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QString scopeMonitor() const { return m_scopeMonitor; }
     [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
+    [[nodiscard]] bool changedOnDisk() const { return m_state.changedOnDisk; }
+    [[nodiscard]] QList<ConflictBridge *> conflicts() const { return m_conflicts; }
     [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
@@ -230,12 +238,17 @@ class TargetBridge : public QObject
     void scopeMonitorChanged();
     void hasUnsavedChangesChanged();
     void modifiedOptionsChanged();
+    void changedOnDiskChanged();
+    void conflictsChanged();
     void restartNeededChanged();
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
     // After the signals of everything that the operation changed, `busy` included.
     void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
+    // Another program changed these files, and the target shows what they hold now. After the
+    // signals of what that changed. Not for those that a save found (Operation.ChangedOnDisk).
+    void reloadedFromDisk(const QStringList &files);
 
   private:
     // What the properties of §5.1 and §5.2 say, and those that only an operation changes.
@@ -252,6 +265,7 @@ class TargetBridge : public QObject
         QString schemaMax;
         bool untestedConfirmed = false;
         bool busy = false;
+        bool changedOnDisk = false;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QList<BackupBridge *> backups;        // children of this object, newest first
@@ -285,6 +299,8 @@ class TargetBridge : public QObject
     // emits what else is new.
     void refresh(const std::vector<OptionBridge *> &options,
                  const std::function<void()> &tellMore = {});
+    // Updates the list of conflicts. What it returns tells QML about it.
+    [[nodiscard]] std::function<void()> updateConflicts();
     // Runs `emitSignals`, for those of one change. A handler that makes another change has it at
     // once, but its signals wait: so each change is told in full, in order, and none for nothing.
     // Handlers can only make so many changes (refuseChange()), so this ends.
@@ -304,8 +320,14 @@ class TargetBridge : public QObject
     void run(const std::string &backup);
     void finishApplied(const core::ApplyResult &answer);
     void finish(State next);
-    // Puts in `next` and in the options what the store has: values or a problem, and the backups.
-    void showFiles(State &next);
+    // Reads the files that another program changed, but for those with unsaved changes. Later, when
+    // an operation is running.
+    void readChangedFiles();
+    // After a change of the user, when some files wait with unsaved changes in them.
+    void lookAgain();
+    // Puts in `next` and in the options what the store has: values or a problem.
+    void showValues(State &next);
+    void showBackups(State &next);
     [[nodiscard]] std::vector<core::ValueChange> unsavedChanges() const;
     [[nodiscard]] QList<IssueValue> issuesOf(const core::StoreResult &result) const;
 
@@ -317,6 +339,7 @@ class TargetBridge : public QObject
     bool m_wasReady = false;
     QString m_scopeMonitor;
     QList<OptionBridge *> m_modifiedOptions;
+    QList<ConflictBridge *> m_conflicts;        // children of this object
     bool m_couldUndo = false;                   // when canUndo was last told
     std::deque<std::function<void()>> m_untold; // the first one is being told
     std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
