@@ -781,4 +781,54 @@ bool givesBack(const ValueSchema &schema, const json::Value &saved, const json::
     });
 }
 
+namespace {
+
+// sameCommands() for each member of `from`, which can be null, and the one of `other` with its key.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+bool sameCommandMembers(const ValueSchema &shape, const json::Value *from, const json::Value *other)
+{
+    const auto members = from != nullptr ? from->members() : std::span<const json::Member>();
+    // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+    return std::ranges::all_of(members, [&shape, other](const json::Member &member) {
+        const ValueSchema *node = memberNode(shape, member.key);
+        const json::Value *counterpart = other != nullptr ? other->find(member.key) : nullptr;
+        return node == nullptr || sameCommands(*node, &member.value, counterpart);
+    });
+}
+
+} // namespace
+
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+bool sameCommands(const ValueSchema &schema, const json::Value *a, const json::Value *b)
+{
+    const ValueSchema &shape = resolved(schema);
+    if (!detail::ContentsReader().read(shape).hasCommand) {
+        return true;
+    }
+    const auto expected = shape.kind == Kind::List ? json::Kind::Array : json::Kind::Object;
+    const auto fits = [expected](const json::Value *value) {
+        return value == nullptr || value->kind() == expected;
+    };
+    // A command, or a value of the wrong type: nothing says what in it the target would run.
+    if (shape.kind == Kind::Scalar || shape.executes || !fits(a) || !fits(b)) {
+        return a == nullptr || b == nullptr ? a == b : *a == *b;
+    }
+    if (shape.kind != Kind::List) {
+        return sameCommandMembers(shape, a, b) && sameCommandMembers(shape, b, a);
+    }
+    const auto itemAt = [](const json::Value *list, std::size_t index) {
+        return list != nullptr && index < list->items().size() ? &list->items()[index] : nullptr;
+    };
+    for (std::size_t i = 0;; ++i) {
+        const json::Value *itemA = itemAt(a, i);
+        const json::Value *itemB = itemAt(b, i);
+        if (itemA == nullptr && itemB == nullptr) {
+            return true;
+        }
+        if (!sameCommands(*shape.items, itemA, itemB)) {
+            return false;
+        }
+    }
+}
+
 } // namespace hyprconfig::core::schema

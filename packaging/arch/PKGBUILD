@@ -19,6 +19,7 @@ makedepends=(
   'cmake'
   'git'
   'ninja'
+  'qt6-tools'
 )
 # Without Lua the test that reads the generated Lua back is skipped.
 checkdepends=('lua')
