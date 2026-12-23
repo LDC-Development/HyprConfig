@@ -889,10 +889,11 @@ edits can be read again (§5.1).
 ### 10.3 Files HyprConfig owns
 
 For a file HyprConfig owns (the generated `hyprconfig.lua`), the core keeps its own state and
-never merges. The state remembers the text of the file. When the file is not that text, or is
-missing, or there is no state for it (module contract §4), a save or a migration ends with
-`NeedsConfirmation` and `OwnFileChanged`. After the user agrees, `acceptChangedOwnFile()` allows
-the next one to replace it, and the backup it makes keeps the changed version.
+never merges. The state remembers the text of the file. A save or a migration ends with
+`NeedsConfirmation` and `OwnFileChanged` when the file is not that text, when it is missing but has
+a state, or when it exists without one (module contract §4). The first save finds no file and no
+state, so it does not ask. After the user agrees, `acceptChangedOwnFile()` allows the next save or
+migration to replace the file, and the backup it makes keeps the changed version.
 
 ---
 
