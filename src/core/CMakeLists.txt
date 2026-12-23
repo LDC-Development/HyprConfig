@@ -42,6 +42,8 @@ qt_add_library(hyprconfig_core STATIC
     schematranslation.h
     storedcolor.cpp
     storedcolor.h
+    targetedit.cpp
+    targetedit.h
     targetfile.cpp
     targetfile.h
     valuecheck.cpp
