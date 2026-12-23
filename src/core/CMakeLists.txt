@@ -14,6 +14,8 @@ qt_add_library(hyprconfig_core STATIC
     luaescape.h
     optionrules.cpp
     optionrules.h
+    optionsearch.cpp
+    optionsearch.h
     optionvalues.cpp
     optionvalues.h
     scalarcheck.cpp

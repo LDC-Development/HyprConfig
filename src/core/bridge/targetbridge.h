@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/bridge/issuebridge.h"
+#include "core/optionsearch.h"
 #include "core/optionvalues.h"
 #include "core/schemacatalog.h"
 #include "core/schemaloader.h"
@@ -30,7 +31,7 @@ class OptionPageBridge;
 //
 // For now a target is made from a schema and values that are already loaded, so it is always Ready
 // and never busy, and no edit is refused for that. Version detection, the list of monitors, saving,
-// backups, conflicts, migrations and search are not here yet.
+// backups, conflicts and migrations are not here yet.
 class TargetBridge : public QObject
 {
     Q_OBJECT
@@ -89,6 +90,9 @@ class TargetBridge : public QObject
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
+    // The options that match `text`, without the hidden ones.
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::OptionBridge *>
+    findOptions(const QString &text) const;
     Q_INVOKABLE hyprconfig::bridge::EditResultValue setScopeMonitor(const QString &name);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue discardChanges();
 
@@ -122,6 +126,7 @@ class TargetBridge : public QObject
     // First, so the objects that read from them are gone before they are.
     core::schema::SchemaFile m_schema;
     core::schema::Translation m_translation;
+    core::schema::OptionSearch m_search;
     core::schema::Version m_version;
     QString m_title;
     core::schema::OptionValues m_values;
