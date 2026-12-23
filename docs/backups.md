@@ -76,8 +76,9 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
 4. Writes every file back, and removes the ones the backup recorded as missing. When the folder of
    a file is gone, it is created again, with the ones above it. No folder is ever removed.
 5. If a write fails (`WriteFailed`), puts back the files it had already changed, from the
-   `Restore` backup. If that fails too, the result says so (`rollbackFailed`): the files are
-   partly restored, and the UI has to tell the user.
+   `Restore` backup, and removes that backup: as the newest one, it would make the next undo change
+   nothing. If putting them back fails too, the backup stays and the result says so
+   (`rollbackFailed`): the files are partly restored, and the UI has to tell the user.
 
 Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
 

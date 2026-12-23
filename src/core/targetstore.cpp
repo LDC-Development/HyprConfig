@@ -538,12 +538,12 @@ StoreResult TargetStore::restore(std::string_view id)
         if (!found.has_value()) {
             continue;
         }
+        if (isLink(pathOfState(*found))) {
+            return failed(IssueCode::WriteFailed, pathOfState(*found));
+        }
         ours.push_back(file.path);
         if (pathOfState(*found) == file.path) {
             continue;
-        }
-        if (isLink(pathOfState(*found))) {
-            return failed(IssueCode::WriteFailed, pathOfState(*found));
         }
         files.push_back({.id = *found, .existed = isThere(file.path)});
         if (file.existed || !m_groups[found->group].state.has_value()) {

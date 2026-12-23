@@ -713,7 +713,10 @@ class TestBackupStore : public QObject
         const auto result = backups.restore(save.id, m_files);
         fs::permissions(folder, fs::perms::owner_all);
         QVERIFY(result.error == IssueCode::WriteFailed);
-        QVERIFY(!result.id.empty());
+        // Its backup has nothing that the files don't, so the save's one is still the newest.
+        QVERIFY(result.id.empty());
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        QCOMPARE(backups.list().front().id, save.id);
         // The shell file was written and then put back; the monitor file was never written, so
         // the rollback leaves it alone and succeeds.
         QVERIFY(!result.rollbackFailed);

@@ -628,6 +628,10 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
             !load(made.id, targetFiles, before) && applyEntries(before.entries, applied.changed).ok;
         made.error = IssueCode::WriteFailed;
         made.rollbackFailed = !rolledBack;
+        if (rolledBack) {
+            remove(made.id);
+            made.id.clear();
+        }
     }
     return made;
 }
