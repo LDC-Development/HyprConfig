@@ -110,15 +110,24 @@ class TestSchemaFolder : public QObject
         QVERIFY(!expected.empty());
         QCOMPARE(filesIn(found), expected);
 
-        AppPlaces places = findAppPlaces(app);
+        const AppPlaces places = findAppPlaces(app);
         QCOMPARE(places.schemas, found);
         QCOMPARE(places.hyprctl, fs::path("/usr/bin/hyprctl"));
         QCOMPARE(places.state, fromCMake("XDG_STATE_HOME") / "hyprconfig");
-        // A stand-in next to the program is enough to keep it away from the real one.
-        std::ofstream(root / bin / "fake-hyprctl") << "text";
-        places = findAppPlaces(app);
-        QCOMPARE(places.hyprctl, root / bin / "fake-hyprctl");
-        QCOMPARE(places.state, root / bin / "state");
+
+        // One sign of a build next to the program is enough to keep it away from the real ones,
+        // also when the installed schemas are there.
+        const fs::path standIn = root / bin / "fake-hyprctl";
+        const auto isBuild = [&] {
+            const AppPlaces now = findAppPlaces(app);
+            return now.hyprctl == standIn && now.state == root / bin / "state";
+        };
+        std::ofstream(standIn) << "text";
+        QVERIFY(isBuild());
+        fs::remove(standIn);
+        QVERIFY(!isBuild());
+        fs::create_directory(root / bin / "schemas");
+        QVERIFY(isBuild());
     }
 
     void nowhereElse()

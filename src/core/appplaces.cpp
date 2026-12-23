@@ -17,11 +17,11 @@ AppPlaces findAppPlaces(const fs::path &executable)
     const fs::path folder = executable.parent_path();
     const std::optional<fs::path> schemas = schema::findSchemaFolder(executable);
     const fs::path standIn = folder / "fake-hyprctl";
-    // Each of these is enough to know a build that is not installed: CMakeLists.txt puts both next
-    // to the program. Without any schemas, nothing says that the app is installed either.
+    // Each of these is enough to know a build that is not installed, whichever schemas were found:
+    // CMakeLists.txt puts both next to the program. Without any schemas, nothing says that the app
+    // is installed either.
     std::error_code error;
-    if (!schemas || *schemas == (folder / "schemas").lexically_normal() ||
-        fs::exists(standIn, error)) {
+    if (!schemas || fs::is_directory(folder / "schemas", error) || fs::exists(standIn, error)) {
         return {
             .schemas = schemas.value_or(fs::path()),
             .hyprctl = standIn,

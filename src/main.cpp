@@ -50,6 +50,9 @@ int main(int argc, char *argv[])
     std::error_code error;
     const core::AppPlaces places =
         core::findAppPlaces(std::filesystem::read_symlink("/proc/self/exe", error));
+    if (places.schemas.empty()) {
+        qWarning("The schemas are missing from the app, so it can't show any option.");
+    }
     core::version::ConfirmedVersions confirmed(places.state / "confirmed-versions.json");
 
     // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1), with a target for each module.
