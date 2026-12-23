@@ -207,6 +207,7 @@ class TargetEditTest : public QObject
     void refusesTogether();
     void neverReplacesWhatIsInTheWay();
     void whatWasWrongStays();
+    void unknownFieldsAreWritten();
     void randomChanges();
 };
 
@@ -370,6 +371,13 @@ void TargetEditTest::whatWasWrongStays()
     QCOMPARE(changed(steps, {change("steps", R"([{"on":false,"run":5}])")}),
              "{steps:[{on:false,run:5}]}");
     QCOMPARE(changed(steps, {change("steps", R"([{"on":false,"run":"5"}])")}), "Command steps");
+}
+
+// As when another program removed the field and the user kept their own value.
+void TargetEditTest::unknownFieldsAreWritten()
+{
+    QCOMPARE(changed(R"({"rules":[{"id":"a"}]})", {change("rules", R"([{"id":"b","new":[1]}])")}),
+             "{rules:[{id:'b',new:[1]}]}");
 }
 
 // Random changes, one after another, next to a plain model: what is read back is what was set, and

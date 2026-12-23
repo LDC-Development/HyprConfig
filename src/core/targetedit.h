@@ -38,12 +38,15 @@ struct ValueChange
 // - Everything else stays as it is, in the same order: what the schema does not know, and what the
 //   user did not change, valid or not.
 // - Colors are written in the encoding of the option (core/storedcolor.h).
+// - A field that the schema does not know is written as it is in the value. That it comes from the
+//   user's file and from nowhere else is up to the edits: applyEdit() refuses a new one (BadKey).
+//   This cannot be checked again here. When another program changed the file and the user keeps
+//   their value, it can hold a field that the file has just lost.
 //
 // All or nothing: with any issue, the changes are refused together. Every issue has its
 // `optionId`:
-// - what validateChange() finds in a value (§12, rule 5): what was already wrong in the file, and
-// the
-//   user did not change, is no reason to refuse the rest (ui-bridge §16, item 1);
+// - what validateChange() finds in a value (§12, rule 5). What was already wrong in the file, and
+//   the user did not change, is no reason to refuse the rest (ui-bridge §16, item 1);
 // - Command: the change would write, change or remove a command field (§13, rule 4). The edits
 //   already refuse this; the check here is the last one before the file;
 // - NotInScope: the option is not stored in that scope;
