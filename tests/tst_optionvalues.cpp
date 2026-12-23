@@ -714,6 +714,9 @@ void TestOptionValues::conflictsEndWithTheChange()
     discarded.discard();
     QVERIFY(discarded.conflicts().empty());
     QVERIFY(holds(discarded.value(size, ""), "3"));
+    // The next change is a new one, not the discarded conflict again.
+    QCOMPARE(set(discarded, "size", "", "4"), "ok");
+    QVERIFY(discarded.conflicts().empty());
 }
 
 void TestOptionValues::oldCommandsAreNotWrittenBack_data()

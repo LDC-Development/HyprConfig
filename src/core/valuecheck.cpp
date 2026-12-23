@@ -4,6 +4,7 @@
 #include "core/scalarcheck.h"
 #include "core/scalarschema.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,12 +17,62 @@ namespace {
 
 using Kind = ValueSchema::Kind;
 
+// The key of a map's entry, which an edit can change, unlike the name of a group's field.
+struct EntryKey
+{
+    std::string_view key;
+};
+
+// A step of a path. A name or key is only copied for the issues that are returned.
+using Step = std::variant<std::string_view, EntryKey, std::size_t>;
+
+// What is wrong at a place. It is only the code where a field is missing.
+struct Fault
+{
+    IssueCode code = IssueCode::WrongType;
+    const json::Value *value = nullptr; // the value that is wrong
+    const std::string *key = nullptr;   // the key that is wrong
+    std::size_t excess = 0;             // how far a count is outside its bounds
+};
+
+struct Problem
+{
+    Fault fault;
+    std::vector<Step> path;
+};
+
+// Whether both are null, or equal.
+template <typename T> bool sameTarget(const T *a, const T *b)
+{
+    return a == nullptr || b == nullptr ? a == b : *a == *b;
+}
+
+// Whether `now` is the problem `old` of the value that an edit started from.
+bool isStill(const Problem &now, const Problem &old)
+{
+    const auto sameStep = [](const Step &a, const Step &b) {
+        const auto *field = std::get_if<std::string_view>(&a);
+        return a.index() == b.index() &&
+               (field == nullptr || *field == std::get<std::string_view>(b));
+    };
+    return now.fault.code == old.fault.code && now.fault.excess <= old.fault.excess &&
+           std::ranges::equal(now.path, old.path, sameStep) &&
+           sameTarget(now.fault.key, old.fault.key) && sameTarget(now.fault.value, old.fault.value);
+}
+
 // Walks a value next to its schema. The recursion is bounded by the schema's nesting limit, and the
 // work by the size of the value: a group's fields are only walked to name the missing ones, which
-// adds a problem every time, and it stops at kMaxValueIssues.
+// adds a problem or uses up an old one every time, and it stops at `limit` problems.
 class Validator
 {
   public:
+    explicit Validator(std::size_t limit) : m_limit(limit) {}
+
+    // Also checks what is in a list or map that holds too many.
+    void lookIntoEverything() { m_everything = true; }
+    // Leaves these out, each of them once.
+    void leaveOut(std::vector<Problem> old) { m_old = std::move(old); }
+
     // NOLINTNEXTLINE(misc-no-recursion)
     void check(const ValueSchema &node, const json::Value &value)
     {
@@ -42,38 +93,57 @@ class Validator
         case Kind::Ref:
             break; // resolved() never returns one
         }
-        report(IssueCode::WrongType);
+        report({.code = IssueCode::WrongType, .value = &value});
     }
 
-    [[nodiscard]] std::vector<Issue> takeIssues() { return std::move(m_issues); }
+    // They point into the schema and the value.
+    [[nodiscard]] std::vector<Problem> takeProblems() { return std::move(m_problems); }
+
+    [[nodiscard]] std::vector<Issue> issues() const
+    {
+        std::vector<Issue> issues;
+        issues.reserve(m_problems.size());
+        for (const Problem &problem : m_problems) {
+            Issue issue{.code = problem.fault.code, .path = {}, .optionId = {}};
+            issue.path.reserve(problem.path.size());
+            for (const Step &step : problem.path) {
+                if (const auto *index = std::get_if<std::size_t>(&step)) {
+                    issue.path.emplace_back(*index);
+                } else if (const auto *entry = std::get_if<EntryKey>(&step)) {
+                    issue.path.emplace_back(std::string(entry->key));
+                } else {
+                    issue.path.emplace_back(std::string(std::get<std::string_view>(step)));
+                }
+            }
+            issues.push_back(std::move(issue));
+        }
+        return issues;
+    }
 
   private:
-    // A step of the current path. A key is only copied when a problem is reported.
-    using Step = std::variant<std::string_view, std::size_t>;
+    [[nodiscard]] bool full() const { return m_problems.size() >= m_limit; }
 
-    [[nodiscard]] bool full() const { return m_issues.size() >= kMaxValueIssues; }
-
-    void report(IssueCode code)
+    // Adds a problem at the current path. False when it is an old one.
+    bool report(const Fault &fault)
     {
         if (full()) {
-            return;
+            return true;
         }
-        Issue issue{.code = code, .path = {}, .optionId = {}};
-        issue.path.reserve(m_path.size());
-        for (const Step &step : m_path) {
-            if (const auto *key = std::get_if<std::string_view>(&step)) {
-                issue.path.emplace_back(std::string(*key));
-            } else if (const auto *index = std::get_if<std::size_t>(&step)) {
-                issue.path.emplace_back(*index);
-            }
+        Problem problem{.fault = fault, .path = m_path};
+        const auto old = std::ranges::find_if(
+            m_old, [&problem](const Problem &other) { return isStill(problem, other); });
+        if (old != m_old.end()) {
+            m_old.erase(old);
+            return false;
         }
-        m_issues.push_back(std::move(issue));
+        m_problems.push_back(std::move(problem));
+        return true;
     }
 
-    void reportAt(Step step, IssueCode code)
+    void reportAt(Step step, const Fault &fault)
     {
         m_path.push_back(step);
-        report(code);
+        report(fault);
         m_path.pop_back();
     }
 
@@ -90,11 +160,11 @@ class Validator
                     IssueCode tooMany)
     {
         if (count > high) {
-            report(tooMany);
-            return false;
+            const bool isNew = report({.code = tooMany, .excess = count - high});
+            return m_everything || !isNew;
         }
         if (count < low) {
-            report(tooFew);
+            report({.code = tooFew, .excess = low - count});
         }
         return true;
     }
@@ -104,7 +174,7 @@ class Validator
         if (value.kind() == json::Kind::Array && listsArrayOfString(schema)) {
             checkStrings(schema, value.items());
         } else if (const std::optional<IssueCode> code = checkValue(schema, value)) {
-            report(*code);
+            report({.code = *code, .value = &value});
         }
     }
 
@@ -117,9 +187,9 @@ class Validator
         }
         for (std::size_t i = 0; i < items.size() && !full(); ++i) {
             if (items[i].kind() != json::Kind::String) {
-                reportAt(i, IssueCode::WrongType);
+                reportAt(i, {.code = IssueCode::WrongType, .value = &items[i]});
             } else if (const auto code = checkString(items[i].string(), schema.string)) {
-                reportAt(i, *code);
+                reportAt(i, {.code = *code, .value = &items[i]});
             }
         }
     }
@@ -128,7 +198,7 @@ class Validator
     void checkList(const ValueSchema &schema, const json::Value &value)
     {
         if (value.kind() != json::Kind::Array) {
-            report(IssueCode::WrongType);
+            report({.code = IssueCode::WrongType, .value = &value});
             return;
         }
         const auto items = value.items();
@@ -141,7 +211,7 @@ class Validator
         }
         if (schema.uniqueItems && !full()) {
             for (const std::size_t index : duplicateItems(items)) {
-                reportAt(index, IssueCode::DuplicateItem);
+                reportAt(index, {.code = IssueCode::DuplicateItem, .value = &items[index]});
             }
         }
     }
@@ -150,7 +220,7 @@ class Validator
     void checkGroup(const ValueSchema &schema, const json::Value &value)
     {
         if (value.kind() != json::Kind::Object) {
-            report(IssueCode::WrongType);
+            report({.code = IssueCode::WrongType, .value = &value});
             return;
         }
         std::size_t requiredSeen = 0;
@@ -172,7 +242,7 @@ class Validator
                 return;
             }
             if (field.required && value.find(field.name) == nullptr) {
-                reportAt(std::string_view(field.name), IssueCode::MissingField);
+                reportAt(std::string_view(field.name), {.code = IssueCode::MissingField});
             }
         }
     }
@@ -181,7 +251,7 @@ class Validator
     void checkMap(const ValueSchema &schema, const json::Value &value)
     {
         if (value.kind() != json::Kind::Object) {
-            report(IssueCode::WrongType);
+            report({.code = IssueCode::WrongType, .value = &value});
             return;
         }
         const auto entries = value.members();
@@ -193,16 +263,19 @@ class Validator
             if (full()) {
                 return;
             }
-            const std::string_view key = entry.key;
-            if (checkString(key, schema.keys)) {
-                reportAt(key, IssueCode::BadKey);
+            const EntryKey step{entry.key};
+            if (checkString(entry.key, schema.keys)) {
+                reportAt(step, {.code = IssueCode::BadKey, .key = &entry.key});
             }
-            checkAt(key, *schema.entries, entry.value);
+            checkAt(step, *schema.entries, entry.value);
         }
     }
 
+    std::size_t m_limit;
+    bool m_everything = false;
+    std::vector<Problem> m_old;
     std::vector<Step> m_path;
-    std::vector<Issue> m_issues;
+    std::vector<Problem> m_problems;
 };
 
 // Adds the locks that `node` puts on itself and on every part below it. What is written next to a
@@ -219,9 +292,23 @@ void addLocks(SchemaPart &part, const ValueSchema &node)
 
 std::vector<Issue> validateValue(const ValueSchema &schema, const json::Value &value)
 {
-    Validator validator;
+    Validator validator(kMaxValueIssues);
     validator.check(schema, value);
-    return validator.takeIssues();
+    return validator.issues();
+}
+
+std::vector<Issue> validateChange(const ValueSchema &schema, const json::Value *before,
+                                  const json::Value &value)
+{
+    Validator validator(kMaxValueIssues);
+    if (before != nullptr) {
+        Validator old(kMaxOldIssues);
+        old.lookIntoEverything();
+        old.check(schema, *before);
+        validator.leaveOut(old.takeProblems());
+    }
+    validator.check(schema, value);
+    return validator.issues();
 }
 
 SchemaPart schemaAt(const ValueSchema &schema, std::span<const ValuePathStep> path)

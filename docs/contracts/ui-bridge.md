@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -251,12 +251,22 @@ What the UI does in each state:
 | `findOptions(text: string)` | method, returns `list<Option>` | Search (below). |
 
 **Search.** `findOptions` matches `text` against each option's title, description and
-keywords, in the loaded language and in English, ignoring case and accents. Options whose
-title matches come first, then the rest, each group in schema order. Hidden options (§6.5) are
-never returned. Advanced options are returned with `advanced` set, so the UI applies its own
-"show advanced options" setting. An empty `text` returns an empty list. Search is done in the
-core, not in QML: it needs the translations and the accent folding, and a command-line tool
-can reuse it.
+keywords, in the loaded language and in English, and against its id, ignoring case and accents.
+With more than one word, every word has to match, in any order and in any of these. The options
+come in this order, each group in schema order:
+
+1. those whose title matches;
+2. those that match by title, description and keywords together;
+3. those that need their id to match.
+
+The id is for people who know an option by the name it has in the target's own docs: `gaps_in`
+finds `general.gaps_in`. It counts last because ids also hold everyday words: `input` is in the
+id of every option of `input.*`.
+
+Hidden options (§6.5) are never returned. Advanced options are returned with `advanced` set, so
+the UI applies its own "show advanced options" setting. An empty `text` returns an empty list.
+Search is done in the core, not in QML: it needs the translations and the accent folding, and a
+command-line tool can reuse it.
 
 `OptionPage` and `OptionSection` are not named `Page` and `Section`: `QtQuick.Controls` exports
 a `Page` type, and a bridge type with the same name would clash with it in every file that

@@ -14,6 +14,8 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QTest>
 #include <string>
@@ -106,6 +108,9 @@ class TestValueCheck : public QObject
   private slots:
     void issueLimit();
     void hugeValues();
+    void changes_data();
+    void changes();
+    void changesOfHugeValues();
     void duplicates();
     void pathsOfTheContract();
     void pathsFollowTheSchema();
@@ -163,6 +168,127 @@ void TestValueCheck::hugeValues()
     QCOMPARE(validateValue(required, value).size(), kMaxValueIssues);
     // Far above what it takes (well under a second), far below what the slow way would.
     QVERIFY2(timer.elapsed() < 20'000, "the check takes time for every field of every group");
+}
+
+void TestValueCheck::changes_data()
+{
+    QTest::addColumn<QByteArray>("before"); // empty for no value
+    QTest::addColumn<QByteArray>("value");
+    QTest::addColumn<QByteArray>("problems"); // the code and the path of each
+
+    const auto row = [](const char *name, const char *before, const char *value,
+                        const char *problems) {
+        QTest::newRow(name) << QByteArray(before) << QByteArray(value) << QByteArray(problems);
+    };
+    // `list` holds up to three groups with an `id`, `names` two or three different texts, and
+    // `sizes` one or two numbers up to 9.
+    row("nothing before", "", R"({"list":[{"id":5}]})", "WrongType list 0 id");
+    row("valid before", R"({"list":[{"id":"a"}]})", R"({"list":[{"id":5}]})",
+        "WrongType list 0 id");
+    row("the same", R"({"list":[{"id":5},"x",{}]})", R"({"list":[{"id":5},"x",{}]})", "");
+    row("another item", R"({"list":[{"id":5},{"id":"b"}]})", R"({"list":[{"id":5},{"id":"c"}]})",
+        "");
+    row("another field", R"({"list":[{"id":5}]})", R"({"list":[{"id":5,"on":true}]})", "");
+    row("moved", R"({"list":[{"id":"a"},{"id":5}]})", R"({"list":[{"id":5},{"id":"a"}]})", "");
+    row("copied", R"({"list":[{"id":5}]})", R"({"list":[{"id":5},{"id":5}]})",
+        "WrongType list 1 id");
+    row("another wrong value", R"({"list":[{"id":5}]})", R"({"list":[{"id":6}]})",
+        "WrongType list 0 id");
+    row("the same value in another field", R"({"list":[{"id":5}]})",
+        R"({"list":[{"id":"a","on":5}]})", "WrongType list 0 on");
+    row("a field is missing", R"({"list":[{"on":true}]})", R"({"list":[{"on":false}]})", "");
+    row("one more is missing", R"({"list":[{"on":true}]})", R"({"list":[{"on":true},{}]})",
+        "MissingField list 1 id");
+    row("too many, one less", R"({"list":[1,2,3,4,5]})", R"({"list":[1,2,3,5]})", "");
+    row("too many, one more", R"({"list":[1,2,3,4]})", R"({"list":[1,2,3,4,5]})",
+        "TooManyItems list");
+    row("too many, a new problem", R"({"list":[1,2,3,4]})", R"({"list":[1,2,3,7]})",
+        "WrongType list 3");
+    row("too few, one more", R"({"names":[]})", R"({"names":["a"]})", "");
+    row("too few, one less", R"({"names":["a"]})", R"({"names":[]})", "TooFewItems names");
+    row("equal items", R"({"names":["a","a","b"]})", R"({"names":["b","a","a"]})", "");
+    row("other equal items", R"({"names":["a","a","b"]})", R"({"names":["a","b","b"]})",
+        "DuplicateItem names 2");
+    row("a renamed entry", R"({"sizes":{"a":99,"b":1}})", R"({"sizes":{"c":99,"b":1}})", "");
+    row("a bad key", R"({"sizes":{"\u0007":1}})", R"({"sizes":{"\u0007":2}})", "");
+    row("another bad key", R"({"sizes":{"\u0007":1}})", R"({"sizes":{"\u0008":1}})",
+        "BadKey sizes \b");
+    row("too many entries", R"({"sizes":{"a":1,"b":99,"c":3}})",
+        R"({"sizes":{"a":2,"b":99,"c":98}})", "AboveMaximum sizes c");
+    row("another kind of value", R"({"list":5})", R"({"list":"x"})", "WrongType list");
+}
+
+// What was already wrong is no problem of a change.
+void TestValueCheck::changes()
+{
+    QFETCH(const QByteArray, before);
+    QFETCH(const QByteArray, value);
+    QFETCH(const QByteArray, problems);
+    const ValueSchema schema = schemaOf(R"({
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "on": { "type": "boolean" } },
+            "x-order": ["id", "on"],
+            "required": ["id"]
+          }
+        },
+        "names": {
+          "type": "array", "items": { "type": "string" },
+          "minItems": 2, "maxItems": 3, "uniqueItems": true
+        },
+        "sizes": {
+          "type": "object", "minProperties": 1, "maxProperties": 2,
+          "additionalProperties": { "type": "integer", "maximum": 9 }
+        }
+      },
+      "x-order": ["list", "names", "sizes"]
+    })");
+    std::optional<json::Value> old;
+    if (!before.isEmpty()) {
+        old = parsed(before.toStdString());
+    }
+    std::string found;
+    for (const Issue &issue :
+         validateChange(schema, old ? &*old : nullptr, parsed(value.toStdString()))) {
+        found += found.empty() ? "" : " | ";
+        found += issueCodeName(issue.code);
+        for (const ValuePathStep &step : issue.path) {
+            const auto *index = std::get_if<std::size_t>(&step);
+            found +=
+                ' ' + (index != nullptr ? std::to_string(*index) : std::get<std::string>(step));
+        }
+    }
+    QCOMPARE(found, problems.toStdString());
+}
+
+// Many old problems do not hide a new one, and do not make the check slow.
+void TestValueCheck::changesOfHugeValues()
+{
+    const ValueSchema list =
+        schemaOf(R"({"type": "array", "items": {"type": "integer"}, "maxItems": 1000})");
+    const auto listOf = [](std::size_t wrong, std::string_view last) {
+        return parsed("[" + repeated("true", wrong) + "," + std::string(last) + "]");
+    };
+    const auto newIn = [&list](const json::Value &before, const json::Value &value) {
+        return validateChange(list, &before, value);
+    };
+    const json::Value before = listOf(kMaxOldIssues - 1, "1");
+    QVERIFY(newIn(before, listOf(kMaxOldIssues - 1, "2")).empty());
+    const auto issues = newIn(before, listOf(kMaxOldIssues - 1, R"("x")"));
+    QCOMPARE(issues.size(), std::size_t{1});
+    QCOMPARE(issues.front().path, Path{kMaxOldIssues - 1});
+
+    // More than it keeps: refused, never taken for right.
+    const json::Value million = listOf(1'000'000, "1");
+    QElapsedTimer timer;
+    timer.start();
+    QCOMPARE(newIn(million, listOf(1'000'000, "2")).size(), kMaxValueIssues);
+    QVERIFY2(timer.elapsed() < 20'000, "the check takes time for every pair of problems");
 }
 
 void TestValueCheck::duplicates()

@@ -191,6 +191,7 @@ void OptionValues::discard()
         std::erase_if(scopes, [](const auto &scope) { return scope.second.saved == nullptr; });
         for (auto &[monitor, values] : scopes) {
             values.current = values.saved;
+            values.conflict = false;
         }
     }
 }
