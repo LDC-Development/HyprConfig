@@ -166,7 +166,7 @@ std::string found(const std::vector<SchemaFile> &schemas, const std::vector<File
     for (const FoundMigration &one : findMigrations(schemas, testLocations(), installed, files)) {
         text += text.empty() ? "" : " | ";
         text += schemas[one.schema].migrations[one.migration].id;
-        text += one.conflict ? "!" : "";
+        text += one.conflicts.empty() ? "" : "!";
         for (const std::size_t index : one.files) {
             text += index == one.files.front() ? " " : ",";
             text += std::to_string(index);
@@ -231,6 +231,7 @@ class MigrateTest : public QObject
     void onlyUpToTheInstalledVersion();
     void runsInTheOrderOfTheVersions();
     void oneThatMakesAConflictLosesNothing();
+    void aChoiceIsForTheFilesThatNeedIt();
     void theSameIdInTwoFiles();
     void neverReplacesWhatIsInTheWay();
     void refusesWrongChoices();
@@ -441,6 +442,32 @@ void MigrateTest::oneThatMakesAConflictLosesNothing()
     QCOMPARE(found(schemas, files), "one 0 | two 0");
     QCOMPARE(all(schemas, files), "main {b:2,c:1}");
     QCOMPARE(found(schemas, oneFile(R"({"b":2,"c":1})")), "two! 0");
+}
+
+// Both migrations lead to the same key. DP-2 needs a choice for the second one. DP-1 did not when
+// the user was asked: the first one makes its conflict.
+void MigrateTest::aChoiceIsForTheFilesThatNeedIt()
+{
+    const auto to = [](const std::string &id, const std::string &from) {
+        return R"({ "id": ")" + id + R"(", "in": "1.1.0", "op": "rename",
+            "from": { "location": "main_monitor", "path": [")" +
+               from + R"("] }, "to": { "location": "main_monitor", "path": ["c"] } })";
+    };
+    const auto schemas = schemasWith(to("one", "a") + "," + to("two", "b"));
+    std::vector<FileTree> files;
+    files.push_back(file("main_monitor/DP-1", R"({"a":1,"b":2})"));
+    files.push_back(file("main_monitor/DP-2", R"({"b":3,"c":4})"));
+    QCOMPARE(found(schemas, files), "one 0 | two! 0,1");
+    const auto with = [&schemas, &files](MigrationChoice choice) {
+        return applied(schemas, files, {{.found = 0}, {.found = 1, .choice = choice}});
+    };
+    QCOMPARE(with(MigrationChoice::UseOld),
+             "main_monitor/DP-1 {b:2,c:1} | main_monitor/DP-2 {c:3}");
+    QCOMPARE(with(MigrationChoice::KeepNew),
+             "main_monitor/DP-1 {b:2,c:1} | main_monitor/DP-2 {c:4}");
+    // Without the first one, there is nothing in the way in DP-1.
+    QCOMPARE(applied(schemas, files, {{.found = 1, .choice = MigrationChoice::KeepNew}}),
+             "main_monitor/DP-1 {a:1,c:2} | main_monitor/DP-2 {c:4}");
 }
 
 void MigrateTest::theSameIdInTwoFiles()

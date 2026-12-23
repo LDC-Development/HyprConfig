@@ -36,8 +36,9 @@ struct FoundMigration
     std::size_t migration = 0; // index in SchemaFile::migrations
     // The files that hold the old key, or the value to convert, as indexes, in order.
     std::vector<std::size_t> files;
-    // A Rename that found a value at both keys, in at least one of the files.
-    bool conflict = false;
+    // Those of `files` where a Rename finds a value at the new key too. With any, the user has to
+    // choose between the two.
+    std::vector<std::size_t> conflicts;
 };
 
 // The migrations that apply to `files` as they are now, in the order they run in: by version, then
@@ -74,8 +75,9 @@ struct ChosenMigration
 // can lead to another file.
 //
 // A migration runs only on its FoundMigration::files, those the user was shown, and looks at each
-// again first. When one that ran before it has put a value at its new key, that value stays, and
-// so does the old one: the user has not chosen between them.
+// again first. When one that ran before it has put a value at its new key, in a file that is not
+// one of its `conflicts`, that value stays, and so does the old one: the user has not chosen
+// between them, also when they chose for another file.
 //
 // Errors, and then nothing changes: NoSuchMigration, and BadChoice for a choice that does not fit
 // the migration or a second one for the same migration.

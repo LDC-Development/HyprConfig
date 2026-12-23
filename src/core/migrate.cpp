@@ -220,6 +220,7 @@ class Files
         return effect;
     }
 
+    // With Apply, a conflict leaves both values where they are.
     void run(const SchemaFile &schema, const Migration &migration, std::size_t file,
              MigrationChoice choice)
     {
@@ -322,7 +323,7 @@ std::vector<FoundMigration> findMigrations(std::span<const SchemaFile> schemas,
     for (std::size_t i = 0; i < schemas.size(); ++i) {
         for (std::size_t j = 0; j < schemas[i].migrations.size(); ++j) {
             if (schemas[i].migrations[j].in <= installed) {
-                order.push_back({.schema = i, .migration = j, .files = {}});
+                order.push_back({.schema = i, .migration = j, .files = {}, .conflicts = {}});
             }
         }
     }
@@ -340,7 +341,9 @@ std::vector<FoundMigration> findMigrations(std::span<const SchemaFile> schemas,
         for (std::size_t file = 0; file < files.size(); ++file) {
             if (const auto effect = state.effect(schemas[found.schema], migration, file)) {
                 found.files.push_back(file);
-                found.conflict = found.conflict || effect->conflict;
+                if (effect->conflict) {
+                    found.conflicts.push_back(file);
+                }
             }
         }
         if (!found.files.empty() && ids.insert(migration.id).second) {
@@ -361,7 +364,8 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
         if (one.found >= found.size()) {
             return IssueCode::NoSuchMigration;
         }
-        const bool fits = (one.choice != MigrationChoice::Apply) == found[one.found].conflict;
+        const bool fits =
+            (one.choice == MigrationChoice::Apply) == found[one.found].conflicts.empty();
         if (!fits || !choices.emplace(one.found, one.choice).second) {
             return IssueCode::BadChoice;
         }
@@ -371,7 +375,9 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
         const FoundMigration &one = found[index];
         const SchemaFile &schema = schemas[one.schema];
         for (const std::size_t file : one.files) {
-            state.run(schema, schema.migrations[one.migration], file, choice);
+            const bool chosenHere = std::ranges::binary_search(one.conflicts, file);
+            state.run(schema, schema.migrations[one.migration], file,
+                      chosenHere ? choice : MigrationChoice::Apply);
         }
     }
     return state.changed();
