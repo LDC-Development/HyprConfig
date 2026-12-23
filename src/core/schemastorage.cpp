@@ -92,6 +92,33 @@ const Contents &ContentsReader::readDefinition(const ValueSchema &definition)
     return found->second;
 }
 
+void CommandPlaces::add(const Catalog &catalog, const std::vector<Binding> &bindings)
+{
+    ContentsReader contents;
+    for (std::size_t i = 0; i < bindings.size(); ++i) {
+        if (!contents.read(catalog.options[i].value).hasCommand) {
+            continue;
+        }
+        for (const std::optional<Place> *place : {&bindings[i].global, &bindings[i].monitor}) {
+            if (*place) {
+                m_paths[m_locations.all()[(*place)->location].pathRoot].add((*place)->path);
+            }
+        }
+    }
+}
+
+bool CommandPlaces::allow(const Migration &migration) const
+{
+    return migration.op == Migration::Op::Remove ||
+           (!meet(migration.from) && !(migration.to && meet(*migration.to)));
+}
+
+bool CommandPlaces::meet(const Place &place) const
+{
+    const auto paths = m_paths.find(m_locations.all()[place.location].pathRoot);
+    return paths != m_paths.end() && paths->second.overlaps(place.path);
+}
+
 namespace {
 
 // Reads the `path` of a place. Errors are in the place.
@@ -99,7 +126,7 @@ std::optional<SchemaError> readPath(const json::Value &node, Place &place)
 {
     const std::size_t at = memberIndex(node, "path");
     const auto items = node.members()[at].value.items();
-    if (items.empty()) {
+    if (items.empty() || items.size() > kMaxPathSegments) {
         return error(SchemaErrorCode::BadKeywordValue, at);
     }
     place.path.reserve(items.size());

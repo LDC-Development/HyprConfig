@@ -398,7 +398,7 @@ for each option in `Target.modifiedOptions`, it lists the scopes in `modifiedSco
 
 | Property | Type | Meaning |
 |---|---|---|
-| `editable` | `bool` | Some part of the value can be changed in the current scope. `false` when `lockReason` is not `NotLocked`. Nested fields can still be locked one by one (§7: `readOnly`, `executes`). |
+| `editable` | `bool` | The option itself is not locked in the current scope. `false` when `lockReason` is not `NotLocked`. Nested fields can still be locked one by one (§7: `readOnly`, `executes`). |
 | `lockReason` | `Option.LockReason` | Why the option cannot be edited: `NotLocked`, `ReadOnly`, `Command` (the option is a command field), `NotInScope`, `NotAvailable` (hidden by the version range, §6.5), `TargetNotReady`. The UI turns it into an explanation on screen. Schema contract §13, rule 4 requires one for commands. |
 | `resettable` | `bool` | `reset()` would be accepted: the option is set, editable, and holds no command field anywhere (`schema.containsExecutes` is `false`; schema contract §13, rule 4). |
 
@@ -430,10 +430,13 @@ hidden is not shown; the UI works this out from the properties above.
   contains command fields (`containsExecutes` on its schema node), the core refuses with
   `CommandInside` anything that would replace, create, delete or move them: `set` or `setAt`
   on that part, and adding, removing, moving or renaming items or entries in it. The fields
-  next to a command stay editable one by one with `setAt`. `reset()` is refused for any option
-  whose `schema.containsExecutes` is `true` (`Command` when the option itself is a command
-  field). The UI explains this next to the list or option instead of only disabling the
-  controls (schema contract §13, rule 4).
+  next to a command stay editable one by one with `setAt`, but only when the option is set in
+  the current scope (`isSet`). When it is not, the edit would write the whole inherited value
+  (schema contract §12, rule 1), so the core refuses it with `CommandInside` if that value holds
+  a command. `editable` is still `true` then, because the lock depends on the value and not on
+  the option. `reset()` is refused for any option whose `schema.containsExecutes` is `true`
+  (`Command` when the option itself is a command field). The UI explains this next to the list
+  or option instead of only disabling the controls (schema contract §13, rule 4).
 - **Invalid values from the user's files** (schema contract §12, rule 6):
 
   | Property | Type | Meaning |

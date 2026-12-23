@@ -56,22 +56,25 @@ struct Migration
     Op op = Op::Rename;
     std::string note; // empty when absent
 
-    // Neither path has kMonitorPlaceholder.
-    Place from;              // `from` of a Rename, `at` of the others
-    std::optional<Place> to; // set exactly for a Rename
+    // Neither path has kMonitorPlaceholder, and neither location keeps its monitors in keys.
+    Place from; // `from` of a Rename, `at` of the others
+
+    // Set exactly for a Rename. Its location has the same scope as that of `from`, and the two do
+    // not overlap, so after a run nothing is left at `from`.
+    std::optional<Place> to;
 
     std::optional<Conversion> conversion; // always set for a Retype, never for Remove, RenameValue
 
-    // For a RenameValue. No value is both an old and a new one, so running it twice changes
-    // nothing.
+    // For a RenameValue. An option of the same file is stored at `from`, and each `to` is in its
+    // `enum`. No value is both an old and a new one, so running it twice changes nothing.
     std::vector<RenamedValue> values;
 };
 
 // Reads the migrations in file order. The order they run in is by `in`, then this one.
 //
-// None of them converts a value that holds a command (§13, rule 4): when a path of a migration
-// overlaps the path of an option with `x-executes` anywhere in its value, the migration is a Remove
-// or a Rename without conversion.
+// They leave the commands of this file alone (§13, rule 4): when a path of a migration overlaps the
+// path of an option with `x-executes` anywhere in its value, the migration is a Remove. The
+// commands of the target's other files are up to loadSchemas() (core/schemaloader.h).
 //
 // `document`, `catalog` and `locations` are those given to parseBindings(), and `bindings` is what
 // it returned. The error is the first problem found, and says where it is as in parseCatalog().

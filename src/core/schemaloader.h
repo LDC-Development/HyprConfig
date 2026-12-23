@@ -27,8 +27,10 @@ namespace hyprconfig::core::schema {
 struct SchemaFile
 {
     Catalog catalog;
-    std::vector<Binding> bindings;     // one per option, in the order of catalog.options
-    std::vector<Migration> migrations; // in file order
+    std::vector<Binding> bindings; // one per option, in the order of catalog.options
+    // In file order. Those of a file from loadSchemas() leave the commands of all the target's
+    // files alone; from parseSchemaFile() only those of its own (§11.3).
+    std::vector<Migration> migrations;
 };
 
 // A rule of the contract that a schema or translation file breaks.
@@ -72,8 +74,10 @@ struct LoadError
 // versions. No two ranges overlap (§11.1).
 //
 // One bad file refuses the whole target. Its versions are unknown, so leaving it out could make an
-// older file describe a version it knows nothing about. The error is about the first bad file, by
-// name; for two files that overlap, about the one with the later versions.
+// older file describe a version it knows nothing about, and its migrations and commands would be
+// missing from the others' (§11.3). The error is about the first bad file, by name; for two files
+// that overlap, about the one with the later versions; and for a migration that would change a
+// command of another file, about the one with the migration.
 //
 // A schema file is named as the checker (tools/check_schemas.py) wants it: a digit, then ASCII
 // letters, digits, `.`, `_` or `-`, then ".json". Anything else in the folder is left alone. The

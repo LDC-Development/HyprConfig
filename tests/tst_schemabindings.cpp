@@ -40,6 +40,7 @@ std::vector<Location> exampleLocations()
             .format = FileFormat::Json,
             .scope = Scope::Monitor,
             .pathRoot = "main_monitor",
+            .monitorsIn = MonitorsIn::Files,
         },
         {
             .id = "secrets",
@@ -53,6 +54,7 @@ std::vector<Location> exampleLocations()
             .format = FileFormat::Lua,
             .scope = Scope::Monitor,
             .pathRoot = "extras",
+            .monitorsIn = MonitorsIn::Keys,
         },
     };
 }
@@ -204,6 +206,10 @@ void TestSchemaBindings::moduleLocations()
     // `extras` and `extras_monitor` are the same file.
     QVERIFY(refused([](auto &all) { all[3].format = FileFormat::Json; }));
     QVERIFY(refused([](auto &all) { all[4].format = FileFormat::Toml; }));
+    // A module says how monitors are kept apart, and only where there are any.
+    QVERIFY(refused([](auto &all) { all[1].monitorsIn.reset(); }));
+    QVERIFY(refused([](auto &all) { all[0].monitorsIn = MonitorsIn::Files; }));
+    QVERIFY(!refused([](auto &all) { all[1].monitorsIn = MonitorsIn::Keys; }));
 }
 
 void TestSchemaBindings::exampleSchema()
@@ -358,11 +364,17 @@ void TestSchemaBindings::badPlaces()
     QVERIFY(fails(R"({"path": ["x"], "location": "../main"})", UnknownLocation, 1));
     QVERIFY(fails(R"({"path": ["x"], "location": "main_monitor"})", WrongLocationScope, 1));
 
-    // The placeholder: once, and only for a monitor.
+    // The placeholder: exactly once where the monitors are in keys, and nowhere else.
     QVERIFY(fails(R"({"location": "extras", "path": ["{monitor}", "x"]})", BadKeywordValue, 1));
-    QVERIFY(isError(
-        R"("m": {"monitor": {"location": "main_monitor", "path": ["{monitor}", "x", "{monitor}"]}})",
-        BadKeywordValue, 1, {0}));
+    const auto monitorFails = [](const std::string &location, const std::string &path) {
+        return isError(R"("m": {"monitor": {"location": ")" + location + R"(", "path": [)" + path +
+                           "]}}",
+                       BadKeywordValue, 1, {0});
+    };
+    QVERIFY(monitorFails("extras_monitor", R"("{monitor}", "x", "{monitor}")"));
+    QVERIFY(monitorFails("extras_monitor", R"("monitors", "x")"));
+    QVERIFY(monitorFails("main_monitor", R"("{monitor}", "x")"));
+    QVERIFY(monitorFails("main_monitor", R"("{monitor}")"));
 }
 
 void TestSchemaBindings::colorEncodings()
@@ -529,6 +541,11 @@ bool overlap(const Keys &a, const Keys &b)
     return true;
 }
 
+bool hasPlaceholder(const Keys &path)
+{
+    return std::ranges::find(path, kMonitorPlaceholder) != path.end();
+}
+
 // Every path of 1 to 3 segments out of `a`, `b` and at most one `{monitor}`.
 std::vector<Keys> shortPaths()
 {
@@ -538,8 +555,7 @@ std::vector<Keys> shortPaths()
         std::vector<Keys> longer;
         for (const Keys &path : last) {
             for (const std::string segment : {"a", "b", "{monitor}"}) {
-                if (segment != kMonitorPlaceholder ||
-                    std::ranges::find(path, segment) == path.end()) {
+                if (segment != kMonitorPlaceholder || !hasPlaceholder(path)) {
                     longer.push_back(path);
                     longer.back().push_back(segment);
                 }
@@ -551,29 +567,39 @@ std::vector<Keys> shortPaths()
     return all;
 }
 
-// An option `id` stored at `path` for each monitor, in the Lua file or in one with other paths.
-std::string monitorBinding(const std::string &id, const Keys &path, bool lua = true)
-{
-    std::string keys;
-    for (const std::string &key : path) {
-        keys += (keys.empty() ? "\"" : ",\"") + key + '"';
-    }
-    return '"' + id + R"(":{"monitor":{"location":")" + (lua ? "extras_monitor" : "main_monitor") +
-           R"(","path":[)" + keys + "]}}";
-}
-
-// Booleans `o0`, `o1`, … for each monitor, with these bindings.
-std::string manyBindings(const std::vector<std::string> &bindings)
+// Booleans `o0`, `o1`, … stored at these paths of the Lua file: for each monitor where the path has
+// the placeholder, for all of them otherwise. `lastElsewhere` puts the last one in another file.
+std::string manyBindings(const std::vector<Keys> &paths, bool lastElsewhere = false)
 {
     std::string options;
     std::string storage;
     std::vector<std::string> ids;
-    for (std::size_t i = 0; i < bindings.size(); ++i) {
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        std::string keys;
+        for (const std::string &key : paths[i]) {
+            keys += (keys.empty() ? "\"" : ",\"") + key + '"';
+        }
+        const bool monitor = hasPlaceholder(paths[i]);
+        const std::string scope = monitor ? "monitor" : "global";
+        std::string location = monitor ? "extras_monitor" : "extras";
+        if (lastElsewhere && i + 1 == paths.size()) {
+            location = "main";
+        }
         ids.push_back("o" + std::to_string(i));
-        const std::string comma = i > 0 ? "," : "";
-        options += comma + '"' + ids.back() +
-                   R"(":{"type":"boolean","title":"T","default":true,"x-scopes":["monitor"]})";
-        storage += comma + bindings[i];
+        for (std::string *members : {&options, &storage}) {
+            *members += i > 0 ? ",\"" : "\"";
+            *members += ids.back();
+        }
+        options += R"(":{"type":"boolean","title":"T","default":true,"x-scopes":[")";
+        options += scope;
+        options += "\"]}";
+        storage += R"(":{")";
+        storage += scope;
+        storage += R"(":{"location":")";
+        storage += location;
+        storage += R"(","path":[)";
+        storage += keys;
+        storage += "]}}";
     }
     return documentWith(options, ids, R"({"bindings":{)" + storage + "}}");
 }
@@ -589,11 +615,7 @@ void TestSchemaBindings::overlaps()
     const Keys first{"c", "a"};
     for (const Keys &one : paths) {
         for (const Keys &other : paths) {
-            const Read all = read(manyBindings({
-                monitorBinding("o0", first),
-                monitorBinding("o1", one),
-                monitorBinding("o2", other),
-            }));
+            const Read all = read(manyBindings({first, one, other}));
             const auto *failure = std::get_if<SchemaError>(&all.result);
             // The one that comes later in the file is reported.
             std::size_t expected = 0;
@@ -609,9 +631,10 @@ void TestSchemaBindings::overlaps()
                 QCOMPARE(failure->path, (Path{kStorageAt, 0, expected, 0}));
             }
             // In two files nothing overlaps.
-            const Read apart =
-                read(manyBindings({monitorBinding("o0", one), monitorBinding("o1", other, false)}));
-            QVERIFY(std::holds_alternative<std::vector<Binding>>(apart.result));
+            if (!hasPlaceholder(other)) {
+                const Read apart = read(manyBindings({one, other}, true));
+                QVERIFY(std::holds_alternative<std::vector<Binding>>(apart.result));
+            }
         }
     }
 }
@@ -648,34 +671,42 @@ void TestSchemaBindings::largeDefinition()
     QVERIFY2(timer.elapsed() < 10'000, "reading many options with one large definition is slow");
 }
 
-// Paths far longer than any real one: no recursion over their segments.
+// The longest paths there are, and far longer ones.
 void TestSchemaBindings::longPaths()
 {
-    const Keys path(100'000, "a");
+    const Keys path(kMaxPathSegments, "a");
     Keys other = path;
     other.back() = "b";
-    QElapsedTimer timer;
-    timer.start();
-    const Read good = read(manyBindings({monitorBinding("o0", path), monitorBinding("o1", other)}));
-    QVERIFY(std::holds_alternative<std::vector<Binding>>(good.result));
+    const Read good = read(manyBindings({path, other}));
+    const auto *bindings = std::get_if<std::vector<Binding>>(&good.result);
+    QVERIFY(bindings != nullptr && isPlace(bindings->at(0).global, "extras", path));
     other.pop_back();
-    const Read bad = read(manyBindings({monitorBinding("o0", path), monitorBinding("o1", other)}));
+    const Read bad = read(manyBindings({path, other}));
     const auto *failure = std::get_if<SchemaError>(&bad.result);
     QVERIFY(failure != nullptr && failure->code == OverlappingPaths);
+
+    QElapsedTimer timer;
+    timer.start();
+    for (const std::size_t length : {kMaxPathSegments + 1, std::size_t{100'000}}) {
+        const Read tooLong = read(manyBindings({Keys(length, "a")}));
+        failure = std::get_if<SchemaError>(&tooLong.result);
+        QVERIFY(failure != nullptr && failure->code == BadKeywordValue && failure->member == 1);
+        QCOMPARE(failure->path, (Path{kStorageAt, 0, 0, 0}));
+    }
     QVERIFY2(timer.elapsed() < 10'000, "reading long paths is slow");
 }
 
 // As many options as a file can have, in one table.
 void TestSchemaBindings::manyOptions()
 {
-    std::vector<std::string> bindings;
+    std::vector<Keys> paths;
+    paths.reserve(5000);
     for (int i = 0; i < 5000; ++i) {
-        const std::string id = "o" + std::to_string(i);
-        bindings.push_back(monitorBinding(id, {"monitors", "{monitor}", "table", id}));
+        paths.push_back({"monitors", "{monitor}", "table", "o" + std::to_string(i)});
     }
     QElapsedTimer timer;
     timer.start();
-    const Read all = read(manyBindings(bindings));
+    const Read all = read(manyBindings(paths));
     const auto *read = std::get_if<std::vector<Binding>>(&all.result);
     QVERIFY(read != nullptr);
     QVERIFY(isPlace(read->at(4999).monitor, "extras_monitor",

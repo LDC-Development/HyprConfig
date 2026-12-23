@@ -84,11 +84,11 @@ class BindingReader
     Failure bind(const json::Value &node, Scope scope, const Contents &contents, const Place &place)
     {
         const Location &location = m_locations.all()[place.location];
-        if (scope != Scope::Monitor && place.monitorAt) {
-            return error(SchemaErrorCode::BadKeywordValue, memberIndex(node, "path"));
-        }
         if (location.scope != scope) {
             return error(SchemaErrorCode::WrongLocationScope, memberIndex(node, "location"));
+        }
+        if (place.monitorAt.has_value() != (location.monitorsIn == MonitorsIn::Keys)) {
+            return error(SchemaErrorCode::BadKeywordValue, memberIndex(node, "path"));
         }
         if (location.format == FileFormat::Lua && !contents.onlyLuaNames) {
             return error(SchemaErrorCode::NotALuaName);
@@ -169,7 +169,8 @@ std::optional<std::size_t> Locations::find(std::string_view id) const
 std::optional<Locations> makeLocations(std::vector<Location> locations)
 {
     for (auto one = locations.begin(); one != locations.end(); ++one) {
-        if (!isId(one->id) || !isId(one->pathRoot)) {
+        if (!isId(one->id) || !isId(one->pathRoot) ||
+            one->monitorsIn.has_value() != (one->scope == Scope::Monitor)) {
             return std::nullopt;
         }
         const bool clashes = std::any_of(locations.begin(), one, [one](const Location &other) {
