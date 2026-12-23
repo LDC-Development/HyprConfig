@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative lua
+          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative qt6-tools lua
 
       - uses: actions/checkout@v4
 
@@ -43,7 +43,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative lua
+          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative qt6-tools lua
 
       - uses: actions/checkout@v4
 
@@ -73,7 +73,7 @@ jobs:
       - name: Install dependencies
         # clang provides clang-tidy and run-clang-tidy; run-clang-tidy is a Python script.
         run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative lua clang python
+          pacman -Syu --noconfirm --needed git base-devel cmake ninja qt6-base qt6-declarative qt6-tools lua clang python
 
       - uses: actions/checkout@v4
 
