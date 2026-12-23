@@ -48,19 +48,29 @@ const Locations &testLocations()
     return *locations;
 }
 
-// A schema with an integer at `main` whole, a number at `main` half, a string enum at `main` style
-// and a command at `main` run.command, and these migrations.
+// A schema with an option for each kind of value and these migrations. In the file main, `n` holds
+// an integer `whole`, one from 0 to 100 `percent`, a number `half`, a boolean `flag`, a `list` of
+// any of them or texts, and a list of colors `tints`, stored as #AARRGGBB. Next to it are an enum
+// `style` and a command `run.command`.
 SchemaFile schemaWith(std::string_view min, std::string_view max, std::string_view migrations)
 {
     std::string text = R"j({
       "hyprconfigSchema": 1, "target": "test_shell", "title": "Test",
       "versions": { "min": "MIN", "max": MAX },
       "groups": [ { "id": "all", "title": "All", "sections": [
-        { "id": "main", "options": ["whole", "half", "style", "command"] }
+        { "id": "main", "options": ["whole", "percent", "half", "flag", "list", "tints", "style",
+                                    "command"] }
       ] } ],
       "options": {
         "whole": { "type": "integer", "default": 1, "title": "Whole" },
+        "percent": { "type": "integer", "minimum": 0, "maximum": 100, "default": 1,
+                     "title": "Percent" },
         "half": { "type": "number", "default": 1, "title": "Half" },
+        "flag": { "type": "boolean", "default": false, "title": "Flag" },
+        "list": { "type": "array", "maxItems": 9, "default": [], "title": "List",
+                  "items": { "x-anyType": ["number", "boolean", "string"] } },
+        "tints": { "type": "array", "maxItems": 9, "default": [], "title": "Tints",
+                   "items": { "type": "string", "format": "color" } },
         "style": { "type": "string", "enum": ["plain", "rounded"], "default": "plain",
                    "x-enumLabels": ["Plain", "Rounded"], "title": "Style" },
         "command": { "type": "string", "default": "", "title": "Run", "x-executes": true }
@@ -68,7 +78,12 @@ SchemaFile schemaWith(std::string_view min, std::string_view max, std::string_vi
       "storage": {
         "bindings": {
           "whole": { "global": { "location": "main", "path": ["n", "whole"] } },
+          "percent": { "global": { "location": "main", "path": ["n", "percent"] } },
           "half": { "global": { "location": "main", "path": ["n", "half"] } },
+          "flag": { "global": { "location": "main", "path": ["n", "flag"] } },
+          "list": { "global": { "location": "main", "path": ["n", "list"] } },
+          "tints": { "global": { "location": "main", "path": ["n", "tints"] },
+                     "colorEncoding": "hex_argb" },
           "style": { "global": { "location": "main", "path": ["style"] } },
           "command": { "global": { "location": "main", "path": ["run", "command"] } }
         },
@@ -215,6 +230,15 @@ std::string rename(const std::string &to, const std::string &more = {})
            to + " }" + more + " }";
 }
 
+// A migration that moves the key `from` of the file main to `to`.
+std::string step(const std::string &id, const std::string &in, const std::string &from,
+                 const std::string &to)
+{
+    return R"({ "id": ")" + id + R"(", "in": ")" + in + R"(", "op": "rename",
+                "from": { "location": "main", "path": [")" +
+           from + R"("] }, "to": { "location": "main", "path": [")" + to + R"("] } })";
+}
+
 class MigrateTest : public QObject
 {
     Q_OBJECT
@@ -228,10 +252,12 @@ class MigrateTest : public QObject
     void renamesValues();
     void converters_data();
     void converters();
+    void aNumberDoesNotBecomeZero();
     void onlyUpToTheInstalledVersion();
     void runsInTheOrderOfTheVersions();
     void oneThatMakesAConflictLosesNothing();
     void aChoiceIsForTheFilesThatNeedIt();
+    void aChoiceIsAboutTheValuesShown();
     void theSameIdInTwoFiles();
     void neverReplacesWhatIsInTheWay();
     void refusesWrongChoices();
@@ -343,18 +369,18 @@ void MigrateTest::converters_data()
     row("bool_to_int", "whole", "false", "0");
     row("bool_to_int", "whole", "1", "");
     row("bool_to_int", "whole", "\"true\"", "");
-    row("int_to_bool", "half", "0", "false");
-    row("int_to_bool", "half", "-3", "true");
-    row("int_to_bool", "half", "2.0", "true");
-    row("int_to_bool", "half", "0.5", "");
-    row("int_to_bool", "half", "true", "");
-    row("int_to_bool", "half", "null", "");
-    row("wrap_in_list", "half", "\"x\"", "['x']");
-    row("wrap_in_list", "half", "false", "[false]");
-    row("wrap_in_list", "half", "2.5", "[2.5]");
-    row("wrap_in_list", "half", "[1]", "");
-    row("wrap_in_list", "half", "{}", "");
-    row("wrap_in_list", "half", "null", "");
+    row("int_to_bool", "flag", "0", "false");
+    row("int_to_bool", "flag", "-3", "true");
+    row("int_to_bool", "flag", "2.0", "true");
+    row("int_to_bool", "flag", "0.5", "");
+    row("int_to_bool", "flag", "true", "");
+    row("int_to_bool", "flag", "null", "");
+    row("wrap_in_list", "list", "\"x\"", "['x']");
+    row("wrap_in_list", "list", "false", "[false]");
+    row("wrap_in_list", "list", "2.5", "[2.5]");
+    row("wrap_in_list", "list", "[1]", "");
+    row("wrap_in_list", "list", "{}", "");
+    row("wrap_in_list", "list", "null", "");
     row("scale", "whole", "2", "3");
     row("scale", "whole", "3", "5"); // 4.5, rounded
     row("scale", "whole", "-3", "-5");
@@ -364,6 +390,19 @@ void MigrateTest::converters_data()
     row("scale", "half", "true", "");
     row("scale", "half", "1.7e308", ""); // past a double
     row("scale", "whole", "9007199254740991", "");
+    // The result has to be valid for the option.
+    row("bool_to_int", "flag", "true", "");
+    row("int_to_bool", "whole", "1", "");
+    row("wrap_in_list", "half", "2.5", "");
+    row("scale", "flag", "2", "");
+    row("scale", "percent", "60", "90");
+    row("scale", "percent", "70", "");
+    row("scale", "percent", "-1", "");
+    row("wrap_in_list", "tints", "\"#80FF0000\"", "['#80FF0000']");
+    row("wrap_in_list", "tints", "\"red\"", "");
+    // No option is stored there.
+    row("scale", "gone", "2", "");
+    row("wrap_in_list", "gone", "2", "");
 }
 
 void MigrateTest::converters()
@@ -384,10 +423,24 @@ void MigrateTest::converters()
         return; // only in a rename
     }
     const auto inPlace = schemasWith(R"({ "id": "type", "in": "1.1.0", "op": "retype",
-        "at": { "location": "main", "path": ["n", "old"] })" +
-                                     convert + " }");
-    QCOMPARE(QString::fromStdString(all(inPlace, files)),
-             after.isEmpty() ? QString() : "main {n:{old:" + after + "}}");
+        "at": { "location": "main", "path": ["n", ")" +
+                                     to.toStdString() + R"("] })" + convert + " }");
+    const QString same = R"({"n":{")" + to + R"(":)" + before + "}}";
+    QCOMPARE(QString::fromStdString(all(inPlace, oneFile(same.toStdString()))),
+             after.isEmpty() ? QString() : "main {n:{" + to + ":" + after + "}}");
+}
+
+void MigrateTest::aNumberDoesNotBecomeZero()
+{
+    const auto to = [](const std::string &key) {
+        return schemasWith(rename(R"(["n", ")" + key + R"("])",
+                                  R"(, "convert": { "name": "scale", "factor": 1e-200 })"));
+    };
+    const auto files = oneFile(R"({"n":{"old":1e-200}})");
+    QCOMPARE(all(to("half"), files), "");
+    QCOMPARE(all(to("half"), oneFile(R"({"n":{"old":1e-110}})")), ""); // too few digits left
+    QCOMPARE(all(to("whole"), files), "main {n:{whole:0}}");           // rounded, as any other
+    QCOMPARE(all(to("half"), oneFile(R"({"n":{"old":0}})")), "main {n:{half:0}}");
 }
 
 void MigrateTest::onlyUpToTheInstalledVersion()
@@ -401,14 +454,6 @@ void MigrateTest::onlyUpToTheInstalledVersion()
 // a to b in one version and b to c in the next, in two schema files.
 void MigrateTest::runsInTheOrderOfTheVersions()
 {
-    const auto step = [](const std::string &id, const std::string &in, const std::string &from,
-                         const std::string &to) {
-        return R"({ "id": ")" + id + R"(", "in": ")" + in + R"(", "op": "rename",
-            "from": { "location": "main", "path": [")" +
-               from + R"("] },
-            "to": { "location": "main", "path": [")" +
-               to + R"("] } })";
-    };
     std::vector<SchemaFile> schemas;
     // The later one comes first, in the files and in each file.
     schemas.push_back(schemaWith("2.0.0", "null", step("second", "2.0.0", "b", "c")));
@@ -431,13 +476,8 @@ void MigrateTest::runsInTheOrderOfTheVersions()
 // Two old keys that lead to the same new one: the second would replace the first.
 void MigrateTest::oneThatMakesAConflictLosesNothing()
 {
-    const auto schemas = schemasWith(R"(
-        { "id": "one", "in": "1.1.0", "op": "rename",
-          "from": { "location": "main", "path": ["a"] },
-          "to": { "location": "main", "path": ["c"] } },
-        { "id": "two", "in": "1.1.0", "op": "rename",
-          "from": { "location": "main", "path": ["b"] },
-          "to": { "location": "main", "path": ["c"] } })");
+    const auto schemas =
+        schemasWith(step("one", "1.1.0", "a", "c") + "," + step("two", "1.1.0", "b", "c"));
     const auto files = oneFile(R"({"a":1,"b":2})");
     QCOMPARE(found(schemas, files), "one 0 | two 0");
     QCOMPARE(all(schemas, files), "main {b:2,c:1}");
@@ -468,6 +508,41 @@ void MigrateTest::aChoiceIsForTheFilesThatNeedIt()
     // Without the first one, there is nothing in the way in DP-1.
     QCOMPARE(applied(schemas, files, {{.found = 1, .choice = MigrationChoice::KeepNew}}),
              "main_monitor/DP-1 {a:1,c:2} | main_monitor/DP-2 {c:4}");
+}
+
+// Each choice is right on its own, and the first one changes what the second was about.
+void MigrateTest::aChoiceIsAboutTheValuesShown()
+{
+    using enum MigrationChoice;
+    const auto both = [](const std::vector<SchemaFile> &schemas, std::string_view text,
+                         MigrationChoice first, MigrationChoice second) {
+        return applied(schemas, oneFile(text),
+                       {{.found = 0, .choice = first}, {.found = 1, .choice = second}});
+    };
+    // Two old keys for a new one that has a value.
+    const auto same =
+        schemasWith(step("one", "1.1.0", "a", "c") + "," + step("two", "1.1.0", "b", "c"));
+    const char *three = R"({"a":1,"b":2,"c":3})";
+    QCOMPARE(found(same, oneFile(three)), "one! 0 | two! 0");
+    QCOMPARE(both(same, three, UseOld, UseOld), "main {b:2,c:1}");
+    QCOMPARE(both(same, three, UseOld, KeepNew), "main {b:2,c:1}");
+    QCOMPARE(both(same, three, KeepNew, UseOld), "main {c:2}");
+    QCOMPARE(both(same, three, KeepNew, KeepNew), "main {c:3}");
+    // The new value is the same as before: nothing to ask again.
+    QCOMPARE(both(same, R"({"a":3,"b":2,"c":3})", UseOld, UseOld), "main {c:2}");
+
+    // A new key that is the old one of the next migration.
+    const auto chain =
+        schemasWith(step("one", "1.1.0", "a", "b") + "," + step("two", "1.2.0", "b", "c"));
+    QCOMPARE(found(chain, oneFile(three)), "one! 0 | two! 0");
+    QCOMPARE(both(chain, three, UseOld, UseOld), "main {b:1,c:3}");
+    QCOMPARE(both(chain, three, KeepNew, UseOld), "main {c:2}");
+
+    // The key that goes away gets another value first.
+    const auto gone = schemasWith(step("one", "1.1.0", "a", "b") + R"(, { "id": "gone",
+        "in": "1.2.0", "op": "remove", "at": { "location": "main", "path": ["b"] } })");
+    QCOMPARE(both(gone, R"({"a":1,"b":2})", UseOld, Apply), "main {b:1}");
+    QCOMPARE(both(gone, R"({"a":1,"b":2})", KeepNew, Apply), "main {}");
 }
 
 void MigrateTest::theSameIdInTwoFiles()
@@ -514,15 +589,15 @@ void MigrateTest::runningTwiceChangesNothing()
     const auto schemas = schemasWith(
         rename(R"(["n", "whole"])", R"(, "convert": { "name": "scale", "factor": 1000 })") + R"(,
         { "id": "type", "in": "1.2.0", "op": "retype", "convert": { "name": "wrap_in_list" },
-          "at": { "location": "main", "path": ["list"] } },
+          "at": { "location": "main", "path": ["n", "list"] } },
         { "id": "names", "in": "1.3.0", "op": "rename_value", "values": { "flat": "plain" },
           "at": { "location": "main", "path": ["style"] } },
         { "id": "gone", "in": "1.4.0", "op": "remove",
           "at": { "location": "main", "path": ["gone"] } })");
-    const auto files = oneFile(R"({"n":{"old":2},"list":"x","style":"flat","gone":1,"keep":[]})");
+    const auto files = oneFile(R"({"n":{"old":2,"list":"x"},"style":"flat","gone":1,"keep":[]})");
     QCOMPARE(found(schemas, files), "moved 0 | type 0 | names 0 | gone 0");
-    QCOMPARE(all(schemas, files), "main {n:{whole:2000},list:['x'],style:'plain',keep:[]}");
-    QCOMPARE(found(schemas, oneFile(R"({"n":{"whole":2000},"list":["x"],"style":"plain"})")), "");
+    QCOMPARE(all(schemas, files), "main {n:{list:['x'],whole:2000},style:'plain',keep:[]}");
+    QCOMPARE(found(schemas, oneFile(R"({"n":{"whole":2000,"list":["x"]},"style":"plain"})")), "");
 }
 
 } // namespace

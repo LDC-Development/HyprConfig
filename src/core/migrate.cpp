@@ -2,6 +2,8 @@
 
 #include "core/scalarschema.h"
 #include "core/schemamigrations.h"
+#include "core/storedcolor.h"
+#include "core/valuecheck.h"
 #include "core/valueschema.h"
 
 #include <algorithm>
@@ -105,7 +107,7 @@ std::optional<json::Value> numberOf(double value)
         return std::nullopt;
     }
     if (std::trunc(value) != value) {
-        return json::Value::fromNumber(value);
+        return std::isnormal(value) ? std::optional(json::Value::fromNumber(value)) : std::nullopt;
     }
     if (std::abs(value) > kMaxExactInteger) {
         return std::nullopt;
@@ -113,7 +115,8 @@ std::optional<json::Value> numberOf(double value)
     return json::Value::fromInteger(static_cast<std::int64_t>(value));
 }
 
-// The value after the conversion, or nothing when `value` is not what the converter takes.
+// The value after the conversion, or nothing when `value` is not what the converter takes, or gives
+// a number that a file cannot hold.
 std::optional<json::Value> converted(const json::Value &value, const Conversion &conversion,
                                      bool toInteger)
 {
@@ -136,7 +139,11 @@ std::optional<json::Value> converted(const json::Value &value, const Conversion 
     }
     case Converter::Scale: {
         const double scaled = value.number() * conversion.factor;
-        return isNumber ? numberOf(toInteger ? std::round(scaled) : scaled) : std::nullopt;
+        const bool vanished = scaled == 0 && value.number() != 0;
+        if (!isNumber || (vanished && !toInteger)) {
+            return std::nullopt;
+        }
+        return numberOf(toInteger ? std::round(scaled) : scaled);
     }
     }
     return std::nullopt;
@@ -199,11 +206,10 @@ class Files
             break;
         case Op::Retype:
         case Op::Rename:
-            effect.value =
-                migration.conversion.has_value()
-                    ? converted(*old, *migration.conversion,
-                                migration.to.has_value() && isInteger(schema, *migration.to))
-                    : old->clone();
+            effect.value = migration.conversion.has_value()
+                               ? convertedFor(schema, migration.to.value_or(migration.from), *old,
+                                              *migration.conversion)
+                               : old->clone();
             break;
         }
         if (!effect.value.has_value()) {
@@ -218,6 +224,18 @@ class Files
             }
         }
         return effect;
+    }
+
+    // Whether the keys of the migration hold what they hold in `other`, which has the same files.
+    [[nodiscard]] bool hasTheValuesOf(const Files &other, const Migration &migration,
+                                      std::size_t file) const
+    {
+        const auto same = [this, &other, file](const Place &place) {
+            const json::Value *here = valueOf(place, m_files[file].monitor);
+            const json::Value *there = other.valueOf(place, m_files[file].monitor);
+            return here == nullptr || there == nullptr ? here == there : *here == *there;
+        };
+        return same(migration.from) && (!migration.to.has_value() || same(*migration.to));
     }
 
     // With Apply, a conflict leaves both values where they are.
@@ -274,6 +292,12 @@ class Files
         return index.has_value() ? &m_files[*index].tree : nullptr;
     }
 
+    [[nodiscard]] const json::Value *valueOf(const Place &place, const std::string &monitor) const
+    {
+        const json::Value *tree = treeFor(place, monitor);
+        return tree != nullptr ? valueAt(*tree, place.path) : nullptr;
+    }
+
     std::size_t fileFor(const Place &place, const std::string &monitor)
     {
         if (const auto index = find(place, monitor)) {
@@ -284,21 +308,33 @@ class Files
         return m_files.size() - 1;
     }
 
-    // Whether the option that `schema` stores at `place` is an integer.
-    [[nodiscard]] bool isInteger(const SchemaFile &schema, const Place &place) const
+    // converted() for the option that `schema` stores at `place`. Also nothing when the result is
+    // not valid for it, or when no option is there to say what is valid.
+    [[nodiscard]] std::optional<json::Value> convertedFor(const SchemaFile &schema,
+                                                          const Place &place,
+                                                          const json::Value &value,
+                                                          const Conversion &conversion) const
     {
         const auto isHere = [this, &place](const std::optional<Place> &bound) {
             return bound.has_value() && rootOf(*bound) == rootOf(place) &&
                    bound->path == place.path;
         };
-        for (std::size_t i = 0; i < schema.bindings.size(); ++i) {
-            if (isHere(schema.bindings[i].global) || isHere(schema.bindings[i].monitor)) {
-                const schema::ValueSchema &shape = resolved(schema.catalog.options[i].value);
-                return shape.kind == schema::ValueSchema::Kind::Scalar &&
-                       shape.scalar.type == schema::ScalarType::Integer;
-            }
+        const auto binding = std::ranges::find_if(schema.bindings, [&isHere](const auto &one) {
+            return isHere(one.global) || isHere(one.monitor);
+        });
+        if (binding == schema.bindings.end()) {
+            return std::nullopt;
         }
-        return false;
+        const auto option = static_cast<std::size_t>(binding - schema.bindings.begin());
+        const schema::ValueSchema &shape = resolved(schema.catalog.options[option].value);
+        const bool isInteger = shape.kind == schema::ValueSchema::Kind::Scalar &&
+                               shape.scalar.type == schema::ScalarType::Integer;
+        auto result = converted(value, conversion, isInteger);
+        if (result.has_value() &&
+            !validateValue(shape, readColors(shape, *result, binding->colors)).empty()) {
+            result.reset();
+        }
+        return result;
     }
 
     void put(std::size_t file, Path path, std::optional<json::Value> value)
@@ -370,14 +406,19 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
             return IssueCode::BadChoice;
         }
     }
+    const Files asked(locations, files);
     Files state(locations, files);
     for (const auto &[index, choice] : choices) {
         const FoundMigration &one = found[index];
         const SchemaFile &schema = schemas[one.schema];
         for (const std::size_t file : one.files) {
-            const bool chosenHere = std::ranges::binary_search(one.conflicts, file);
-            state.run(schema, schema.migrations[one.migration], file,
-                      chosenHere ? choice : MigrationChoice::Apply);
+            const Migration &migration = schema.migrations[one.migration];
+            const bool asShown = state.hasTheValuesOf(asked, migration, file);
+            if (migration.op == Op::Remove && !asShown) {
+                continue;
+            }
+            const bool chosen = asShown && std::ranges::binary_search(one.conflicts, file);
+            state.run(schema, migration, file, chosen ? choice : MigrationChoice::Apply);
         }
     }
     return state.changed();

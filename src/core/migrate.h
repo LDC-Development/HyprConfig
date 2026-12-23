@@ -49,8 +49,9 @@ struct FoundMigration
 // have a migration with the same id, only the first that applies is found.
 //
 // Besides what §11.3 says, a migration does not apply, so that nothing is lost or guessed:
-// - when it converts a value that is not of the converter's input type, or gives a number that a
-//   JSON file cannot hold exactly;
+// - when it converts a value that is not of the converter's input type;
+// - when the converted value is a number that a JSON file cannot hold exactly, or is not valid for
+//   the option that the same schema stores at the new key, or when no option is stored there;
 // - when the file has something other than an object where the new path goes through.
 [[nodiscard]] std::vector<FoundMigration>
 findMigrations(std::span<const schema::SchemaFile> schemas, const schema::Locations &locations,
@@ -75,9 +76,10 @@ struct ChosenMigration
 // can lead to another file.
 //
 // A migration runs only on its FoundMigration::files, those the user was shown, and looks at each
-// again first. When one that ran before it has put a value at its new key, in a file that is not
-// one of its `conflicts`, that value stays, and so does the old one: the user has not chosen
-// between them, also when they chose for another file.
+// again first: one that ran before it can have changed something. What the user chose is about the
+// values they were shown. A Remove deletes no other value. Between two values, the choice does not
+// count when one of them is another by now, or was not there: both stay. The migration is then
+// found again afterwards.
 //
 // Errors, and then nothing changes: NoSuchMigration, and BadChoice for a choice that does not fit
 // the migration or a second one for the same migration.
