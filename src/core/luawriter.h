@@ -40,7 +40,7 @@ inline constexpr std::size_t kMaxLuaNesting = 64;
 //
 // Nothing when it cannot be written. The checks before this leave no such value, so that is a
 // mistake in the app:
-// - a path is empty, or one of its keys may not be a bare name;
+// - a path is empty or too long, or one of its keys may not be a bare name;
 // - two paths are the same, or one goes through the other;
 // - a value holds a null or a number that is not finite, or nests too deep.
 [[nodiscard]] std::optional<std::string> luaTable(std::span<const StoredValue> values);

@@ -47,7 +47,8 @@ class Writer
     // Whether the value found its place.
     bool add(const StoredValue &stored)
     {
-        if (stored.path.empty()) {
+        // Each key is one table deeper.
+        if (stored.path.empty() || stored.path.size() > kMaxLuaNesting) {
             return false;
         }
         Node *node = &m_root;
@@ -113,14 +114,8 @@ class Writer
             m_text += value.boolean() ? "true" : "false";
             return true;
         case json::Kind::Integer:
-            m_text += numberText(value.integer().value_or(0));
-            return true;
         case json::Kind::Number:
-            if (!std::isfinite(value.number())) {
-                return false;
-            }
-            m_text += numberText(value.number());
-            return true;
+            return writeNumber(value);
         case json::Kind::String:
             m_text += luaStringLiteral(value.string());
             return true;
@@ -129,6 +124,21 @@ class Writer
             return writeItems(value, depth);
         }
         return false;
+    }
+
+    bool writeNumber(const json::Value &value)
+    {
+        // Lua reads `1e+05` as a float, and Hyprland refuses a float for an integer option. So a
+        // whole number never gets an exponent, however it is held.
+        if (const std::optional<std::int64_t> whole = value.integer()) {
+            m_text += numberText(*whole);
+            return true;
+        }
+        if (!std::isfinite(value.number())) {
+            return false;
+        }
+        m_text += numberText(value.number());
+        return true;
     }
 
     // A list or an object inside a value. NOLINTNEXTLINE(misc-no-recursion): as above.

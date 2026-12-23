@@ -157,6 +157,7 @@ class LuaWriterTest : public QObject
     void refusesOtherKeys_data();
     void refusesOtherKeys();
     void refusesValuesLuaCannotHold();
+    void refusesPathsThatNestTooDeep();
     void theTextOfTheFile();
     void realLuaReadsItBack();
 };
@@ -204,6 +205,7 @@ void LuaWriterTest::numbers_data()
     QTest::addColumn<QString>("text");
     QTest::newRow("zero") << 0.0 << "0";
     QTest::newRow("whole") << -12.0 << "-12";
+    QTest::newRow("whole, shorter with an exponent") << 100000.0 << "100000";
     QTest::newRow("fraction") << 0.1 << "0.1";
     QTest::newRow("large") << 1e20 << "1e+20";
     QTest::newRow("small") << -2.5e-9 << "-2.5e-09";
@@ -309,6 +311,15 @@ void LuaWriterTest::refusesValuesLuaCannotHold()
     };
     QVERIFY(table(list(stored({"a"}, nested(kMaxLuaNesting - 1)))) != "refused");
     QCOMPARE(table(list(stored({"a"}, nested(kMaxLuaNesting)))), "refused");
+}
+
+void LuaWriterTest::refusesPathsThatNestTooDeep()
+{
+    const auto path = [](std::size_t keys) { return std::vector<std::string>(keys, "a"); };
+    QVERIFY(table(list(stored(path(kMaxLuaNesting), "1"))) != "refused");
+    for (const std::size_t keys : {kMaxLuaNesting + 1, std::size_t{100'000}}) {
+        QCOMPARE(table(list(stored(path(keys), "1"))), "refused");
+    }
 }
 
 void LuaWriterTest::theTextOfTheFile()
