@@ -499,6 +499,33 @@ class TestBackupStore : public QObject
         QCOMPARE(contentOf(m_monitor), std::string("created by the save"));
     }
 
+    // For a file that must not go away: it is replaced, never removed first.
+    void restoreCanWriteSomethingElse()
+    {
+        const fs::path extra = fs::path(m_shell).replace_filename("extra.json");
+        const std::vector<fs::path> files = {m_shell, extra};
+        auto backups = store();
+        const auto none = backups.create(files, BackupReason::Save);
+        QVERIFY(none.ok());
+        put(m_shell, "saved");
+
+        const std::vector<FileInstead> instead = {
+            {.path = m_shell, .bytes = "empty", .permissions = {}},
+            {.path = m_shell.parent_path() / "other.json", .bytes = "x", .permissions = {}},
+        };
+        m_now = 1000;
+        const auto undone = backups.restore(none.id, files, instead);
+        QVERIFY(undone.ok());
+        QCOMPARE(contentOf(m_shell), std::string("empty"));
+        QVERIFY(!fs::exists(extra));
+        QVERIFY(!fs::exists(m_shell.parent_path() / "other.json"));
+
+        // What was there is in the backup, as for any other undo.
+        m_now = 2000;
+        QVERIFY(backups.restore(undone.id, files).ok());
+        QCOMPARE(contentOf(m_shell), std::string("saved"));
+    }
+
     void restoreRecreatesADeletedFileWithItsPermissions()
     {
         put(m_shell, "secret");

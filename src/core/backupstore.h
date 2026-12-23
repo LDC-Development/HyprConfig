@@ -67,6 +67,15 @@ struct BackupResult
     [[nodiscard]] bool ok() const { return !error.has_value(); }
 };
 
+// What restore() writes to a file in place of what the backup has.
+struct FileInstead
+{
+    std::filesystem::path path;
+    std::string bytes;
+    // For a file that is not there; empty for the usual ones of a new file.
+    std::optional<std::filesystem::perms> permissions;
+};
+
 // How many of the newest backups a store keeps. On top of these it always keeps, for each file,
 // the first backup that has it: the file as it was before HyprConfig first wrote it.
 inline constexpr std::size_t kDefaultBackupsKept = 50;
@@ -114,8 +123,13 @@ class BackupStore
     // Restore backup, and rollbackFailed says if that failed too).
     // A file that is there keeps its current permissions; one made again gets the backup's. When
     // its folder is gone, createParentFolders() makes it again.
+    //
+    // A file in `instead` gets those bytes, whatever the backup has for it. This is for a file that
+    // must not go away (docs/contracts/module-interface.md §4): it is replaced in one step, and
+    // never missing in between. One that the backup does not name is left alone.
     [[nodiscard]] BackupResult restore(std::string_view id,
-                                       std::span<const std::filesystem::path> targetFiles);
+                                       std::span<const std::filesystem::path> targetFiles,
+                                       std::span<const FileInstead> instead = {});
 
     // Puts the files of a backup back without making a new backup: for a save whose write
     // failed (ui-bridge §8.1, step 3). Same checks and errors as restore(), minus BackupFailed. The

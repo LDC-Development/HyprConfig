@@ -290,7 +290,7 @@ struct BackupStore::Loaded
     {
         BackupFile file;
         std::string bytes;
-        fs::perms permissions = fs::perms::none;
+        std::optional<fs::perms> permissions; // set when the file existed
     };
     std::vector<Entry> entries;
 };
@@ -365,7 +365,8 @@ BackupResult BackupStore::create(std::span<const fs::path> files, BackupReason r
         std::error_code error;
         const auto linkStatus = fs::symlink_status(path, error);
         if (linkStatus.type() == fs::file_type::not_found) {
-            loaded.entries.push_back({.file = {.path = path, .existed = false}, .bytes = {}});
+            loaded.entries.push_back(
+                {.file = {.path = path, .existed = false}, .bytes = {}, .permissions = {}});
             continue;
         }
         const auto status = fs::status(path, error); // follows a symbolic link
@@ -504,7 +505,7 @@ std::optional<IssueCode> BackupStore::load(std::string_view id,
     out.entries.clear();
     for (std::size_t i = 0; i < info->files.size(); ++i) {
         const auto &file = info->files[i];
-        Loaded::Entry entry{.file = file, .bytes = {}};
+        Loaded::Entry entry{.file = file, .bytes = {}, .permissions = {}};
         if (file.existed) {
             const fs::path copy = backupDir / copyName(i, file.path);
             const auto status = fs::symlink_status(copy, error);
@@ -551,8 +552,7 @@ Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nu
             std::error_code error;
             const bool there = fs::symlink_status(path, error).type() != fs::file_type::not_found;
             done = (there || createParentFolders(path, result.newFolders)) &&
-                   writeFileAtomically(path, entry.bytes,
-                                       there ? std::nullopt : std::optional(entry.permissions));
+                   writeFileAtomically(path, entry.bytes, there ? std::nullopt : entry.permissions);
         } else {
             done = removeFile(path);
         }
@@ -581,7 +581,8 @@ BackupResult BackupStore::putBack(std::string_view id, std::span<const fs::path>
     return result;
 }
 
-BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path> targetFiles)
+BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path> targetFiles,
+                                  std::span<const FileInstead> instead)
 {
     Loaded loaded;
     if (const auto error = load(id, targetFiles, loaded)) {
@@ -592,6 +593,16 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
     paths.reserve(loaded.entries.size());
     for (const auto &entry : loaded.entries) {
         paths.push_back(entry.file.path);
+    }
+    for (auto &entry : loaded.entries) {
+        const auto other = std::ranges::find_if(instead, [&entry](const FileInstead &file) {
+            return file.path.lexically_normal() == entry.file.path;
+        });
+        if (other != instead.end()) {
+            entry.file.existed = true;
+            entry.bytes = other->bytes;
+            entry.permissions = other->permissions;
+        }
     }
     // The backup's bytes are in memory now, so pruning inside create() cannot take them away.
     auto made = create(paths, BackupReason::Restore);
