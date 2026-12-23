@@ -1,0 +1,380 @@
+#include "core/migrate.h"
+
+#include "core/scalarschema.h"
+#include "core/schemamigrations.h"
+#include "core/valueschema.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string_view>
+#include <utility>
+
+namespace hyprconfig::core {
+
+namespace {
+
+using schema::Conversion;
+using schema::Converter;
+using schema::Migration;
+using schema::Place;
+using schema::SchemaFile;
+using Op = Migration::Op;
+using Path = std::span<const std::string>;
+
+// Up to here a double holds every whole number exactly (§5.2).
+constexpr double kMaxExactInteger = 9007199254740991.0;
+
+json::Value objectOf(std::vector<json::Member> members)
+{
+    // The keys come from one object, and a new one is added only when it is not there.
+    return json::Value::fromMembers(std::move(members)).value_or(json::Value());
+}
+
+const json::Value *valueAt(const json::Value &tree, Path path)
+{
+    const json::Value *value = &tree;
+    for (const std::string &key : path) {
+        value = value->find(key);
+        if (value == nullptr) {
+            return nullptr;
+        }
+    }
+    return value;
+}
+
+// Whether a value can be put at `path` without dropping anything but what is there already.
+bool isFree(const json::Value &tree, Path path)
+{
+    const json::Value *value = &tree;
+    for (const std::string &key : path) {
+        if (value->kind() != json::Kind::Object) {
+            return false;
+        }
+        value = value->find(key);
+        if (value == nullptr) {
+            return true;
+        }
+    }
+    return true;
+}
+
+// The index of the member called `key`, or the number of members.
+std::size_t indexOf(std::span<const json::Member> members, std::string_view key)
+{
+    const auto found = std::ranges::find(members, key, &json::Member::key);
+    return static_cast<std::size_t>(found - members.begin());
+}
+
+// `tree` with `value` at `path`, which isFree(), or without the key when there is no value. Null
+// for a tree that is not there yet. The objects on the way stay, also when they end up empty.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by kMaxPathSegments.
+json::Value withValue(const json::Value *tree, Path path, std::optional<json::Value> value)
+{
+    if (path.empty()) {
+        return value.has_value() ? std::move(*value) : json::Value();
+    }
+    const std::string &key = path.front();
+    std::vector<json::Member> members;
+    if (tree != nullptr) {
+        for (const json::Member &member : tree->members()) {
+            if (member.key != key) {
+                members.push_back({.key = member.key, .value = member.value.clone()});
+            }
+        }
+    }
+    if (value.has_value() || path.size() > 1) {
+        const auto at = tree != nullptr ? indexOf(tree->members(), key) : members.size();
+        members.insert(members.begin() + static_cast<std::ptrdiff_t>(at),
+                       {
+                           .key = key,
+                           .value = withValue(tree != nullptr ? tree->find(key) : nullptr,
+                                              path.subspan(1), std::move(value)),
+                       });
+    }
+    return objectOf(std::move(members));
+}
+
+std::optional<json::Value> numberOf(double value)
+{
+    if (!std::isfinite(value)) {
+        return std::nullopt;
+    }
+    if (std::trunc(value) != value) {
+        return json::Value::fromNumber(value);
+    }
+    if (std::abs(value) > kMaxExactInteger) {
+        return std::nullopt;
+    }
+    return json::Value::fromInteger(static_cast<std::int64_t>(value));
+}
+
+// The value after the conversion, or nothing when `value` is not what the converter takes.
+std::optional<json::Value> converted(const json::Value &value, const Conversion &conversion,
+                                     bool toInteger)
+{
+    const bool isNumber = value.kind() == json::Kind::Integer || value.kind() == json::Kind::Number;
+    const bool isBoolean = value.kind() == json::Kind::Boolean;
+    switch (conversion.converter) {
+    case Converter::BoolToInt:
+        return isBoolean ? std::optional(json::Value::fromInteger(value.boolean() ? 1 : 0))
+                         : std::nullopt;
+    case Converter::IntToBool:
+        return value.isWholeNumber() ? std::optional(json::Value::fromBoolean(value.number() != 0))
+                                     : std::nullopt;
+    case Converter::WrapInList: {
+        if (!isNumber && !isBoolean && value.kind() != json::Kind::String) {
+            return std::nullopt;
+        }
+        std::vector<json::Value> items;
+        items.push_back(value.clone());
+        return json::Value::fromItems(std::move(items));
+    }
+    case Converter::Scale: {
+        const double scaled = value.number() * conversion.factor;
+        return isNumber ? numberOf(toInteger ? std::round(scaled) : scaled) : std::nullopt;
+    }
+    }
+    return std::nullopt;
+}
+
+const std::string *newName(const Migration &migration, const json::Value &value)
+{
+    if (value.kind() != json::Kind::String) {
+        return nullptr;
+    }
+    const auto entry = std::ranges::find(migration.values, value.string(), [](const auto &pair) {
+        return std::string_view(pair.from);
+    });
+    return entry != migration.values.end() ? &entry->to : nullptr;
+}
+
+// The files of a target while migrations run on them.
+class Files
+{
+  public:
+    Files(const schema::Locations &locations, std::span<const FileTree> files)
+        : m_locations(locations)
+    {
+        for (const FileTree &file : files) {
+            m_files.push_back({
+                .pathRoot = file.pathRoot,
+                .monitor = file.monitor,
+                .tree = file.tree.clone(),
+            });
+        }
+        m_changed.resize(m_files.size(), false);
+    }
+
+    // What a migration does to one file.
+    struct Effect
+    {
+        std::optional<json::Value> value; // what it writes; nothing for a Remove
+        bool conflict = false;
+    };
+
+    // Nothing when the migration does not apply to the file.
+    [[nodiscard]] std::optional<Effect> effect(const SchemaFile &schema, const Migration &migration,
+                                               std::size_t file) const
+    {
+        if (m_files[file].pathRoot != rootOf(migration.from)) {
+            return std::nullopt;
+        }
+        const json::Value *old = valueAt(m_files[file].tree, migration.from.path);
+        if (old == nullptr) {
+            return std::nullopt;
+        }
+        Effect effect;
+        switch (migration.op) {
+        case Op::Remove:
+            return effect;
+        case Op::RenameValue:
+            if (const std::string *name = newName(migration, *old)) {
+                effect.value = json::Value::fromString(*name);
+            }
+            break;
+        case Op::Retype:
+        case Op::Rename:
+            effect.value =
+                migration.conversion.has_value()
+                    ? converted(*old, *migration.conversion,
+                                migration.to.has_value() && isInteger(schema, *migration.to))
+                    : old->clone();
+            break;
+        }
+        if (!effect.value.has_value()) {
+            return std::nullopt;
+        }
+        if (migration.to.has_value()) {
+            if (const json::Value *target = treeFor(*migration.to, m_files[file].monitor)) {
+                if (!isFree(*target, migration.to->path)) {
+                    return std::nullopt;
+                }
+                effect.conflict = valueAt(*target, migration.to->path) != nullptr;
+            }
+        }
+        return effect;
+    }
+
+    void run(const SchemaFile &schema, const Migration &migration, std::size_t file,
+             MigrationChoice choice)
+    {
+        auto todo = effect(schema, migration, file);
+        if (!todo.has_value() || (todo->conflict && choice == MigrationChoice::Apply)) {
+            return;
+        }
+        if (!migration.to.has_value()) {
+            put(file, migration.from.path, std::move(todo->value));
+            return;
+        }
+        put(file, migration.from.path, std::nullopt);
+        if (!todo->conflict || choice == MigrationChoice::UseOld) {
+            // Last: it can add a file.
+            put(fileFor(*migration.to, m_files[file].monitor), migration.to->path,
+                std::move(todo->value));
+        }
+    }
+
+    std::vector<FileTree> changed()
+    {
+        std::vector<FileTree> result;
+        for (std::size_t i = 0; i < m_files.size(); ++i) {
+            if (m_changed[i]) {
+                result.push_back(std::move(m_files[i]));
+            }
+        }
+        return result;
+    }
+
+  private:
+    [[nodiscard]] const std::string &rootOf(const Place &place) const
+    {
+        return m_locations.all()[place.location].pathRoot;
+    }
+
+    [[nodiscard]] std::optional<std::size_t> find(const Place &place,
+                                                  const std::string &monitor) const
+    {
+        for (std::size_t i = 0; i < m_files.size(); ++i) {
+            if (m_files[i].pathRoot == rootOf(place) && m_files[i].monitor == monitor) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+
+    [[nodiscard]] const json::Value *treeFor(const Place &place, const std::string &monitor) const
+    {
+        const auto index = find(place, monitor);
+        return index.has_value() ? &m_files[*index].tree : nullptr;
+    }
+
+    std::size_t fileFor(const Place &place, const std::string &monitor)
+    {
+        if (const auto index = find(place, monitor)) {
+            return *index;
+        }
+        m_files.push_back({.pathRoot = rootOf(place), .monitor = monitor, .tree = objectOf({})});
+        m_changed.push_back(false);
+        return m_files.size() - 1;
+    }
+
+    // Whether the option that `schema` stores at `place` is an integer.
+    [[nodiscard]] bool isInteger(const SchemaFile &schema, const Place &place) const
+    {
+        const auto isHere = [this, &place](const std::optional<Place> &bound) {
+            return bound.has_value() && rootOf(*bound) == rootOf(place) &&
+                   bound->path == place.path;
+        };
+        for (std::size_t i = 0; i < schema.bindings.size(); ++i) {
+            if (isHere(schema.bindings[i].global) || isHere(schema.bindings[i].monitor)) {
+                const schema::ValueSchema &shape = resolved(schema.catalog.options[i].value);
+                return shape.kind == schema::ValueSchema::Kind::Scalar &&
+                       shape.scalar.type == schema::ScalarType::Integer;
+            }
+        }
+        return false;
+    }
+
+    void put(std::size_t file, Path path, std::optional<json::Value> value)
+    {
+        m_files[file].tree = withValue(&m_files[file].tree, path, std::move(value));
+        m_changed[file] = true;
+    }
+
+    const schema::Locations &m_locations;
+    std::vector<FileTree> m_files;
+    std::vector<bool> m_changed;
+};
+
+} // namespace
+
+std::vector<FoundMigration> findMigrations(std::span<const SchemaFile> schemas,
+                                           const schema::Locations &locations,
+                                           schema::Version installed,
+                                           std::span<const FileTree> files)
+{
+    std::vector<FoundMigration> order;
+    for (std::size_t i = 0; i < schemas.size(); ++i) {
+        for (std::size_t j = 0; j < schemas[i].migrations.size(); ++j) {
+            if (schemas[i].migrations[j].in <= installed) {
+                order.push_back({.schema = i, .migration = j, .files = {}});
+            }
+        }
+    }
+    const auto at = [&schemas](const FoundMigration &found) -> const Migration & {
+        return schemas[found.schema].migrations[found.migration];
+    };
+    std::ranges::stable_sort(order, {},
+                             [&at](const FoundMigration &found) { return at(found).in; });
+
+    const Files state(locations, files);
+    std::vector<FoundMigration> result;
+    std::set<std::string_view> ids;
+    for (FoundMigration &found : order) {
+        const Migration &migration = at(found);
+        for (std::size_t file = 0; file < files.size(); ++file) {
+            if (const auto effect = state.effect(schemas[found.schema], migration, file)) {
+                found.files.push_back(file);
+                found.conflict = found.conflict || effect->conflict;
+            }
+        }
+        if (!found.files.empty() && ids.insert(migration.id).second) {
+            result.push_back(std::move(found));
+        }
+    }
+    return result;
+}
+
+std::variant<std::vector<FileTree>, IssueCode>
+applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &locations,
+                schema::Version installed, std::span<const FileTree> files,
+                std::span<const ChosenMigration> chosen)
+{
+    const std::vector<FoundMigration> found = findMigrations(schemas, locations, installed, files);
+    std::map<std::size_t, MigrationChoice> choices;
+    for (const ChosenMigration &one : chosen) {
+        if (one.found >= found.size()) {
+            return IssueCode::NoSuchMigration;
+        }
+        const bool fits = (one.choice != MigrationChoice::Apply) == found[one.found].conflict;
+        if (!fits || !choices.emplace(one.found, one.choice).second) {
+            return IssueCode::BadChoice;
+        }
+    }
+    Files state(locations, files);
+    for (const auto &[index, choice] : choices) {
+        const FoundMigration &one = found[index];
+        const SchemaFile &schema = schemas[one.schema];
+        for (const std::size_t file : one.files) {
+            state.run(schema, schema.migrations[one.migration], file, choice);
+        }
+    }
+    return state.changed();
+}
+
+} // namespace hyprconfig::core
