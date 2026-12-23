@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart` (§5.2). |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
@@ -186,8 +186,8 @@ The report has no option values.
 
 - `needRestart` is for a need that comes from the files and not from an option. Caelestia does
   not watch a folder that did not exist when it started (`docs/caelestia-module.md` §6). Options
-  with `"x-apply": "restart"` do not go here: the core already knows them. How the UI shows this
-  is issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94).
+  with `"x-apply": "restart"` do not go here: the core already knows them. The core adds the
+  options that changed in these files to `restartOptions` (bridge contract §8.2).
 - The answer comes later, never from inside `apply()`, and exactly once for each call.
 - The core does not call `apply()` again before the answer. After 5 seconds without one it goes
   on as if `reload` were `Failed`. It ignores an answer whose `number` is not that of the call it
