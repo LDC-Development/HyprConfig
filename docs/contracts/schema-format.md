@@ -977,7 +977,7 @@ user's files. They live in `storage.migrations`, an ordered array.
 |---|---|---|---|
 | `rename` | `from`, `to`, optional `convert` | `from` exists and the value can move (below) | Moves the value, also across locations, converting it on the way when `convert` is given. |
 | `remove` | `at` | `at` exists | Reports a key the target no longer reads. |
-| `retype` | `at`, `convert` | the value at `at` has the converter's input type | Converts the value in place. |
+| `retype` | `at`, `convert` | the value at `at` has the converter's input type and can be converted (below) | Converts the value in place. |
 | `rename_value` | `at`, `values` | the value at `at` is a key of `values` | Replaces the old enum value with the new one. |
 
 Converters for `retype`, a closed list implemented in the core:
@@ -1023,10 +1023,14 @@ Rules:
   both an old and a new value (no chains such as `a → b`, `b → c`).
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
-- **A value that cannot move.** A `rename` does not apply, and the old key stays, when its
-  `convert` does not take the value at `from` or gives a number that JSON cannot hold exactly, or
-  when the file has something other than an object where the path of `to` goes through. Moving it
-  anyway would lose or guess something.
+- **A value that cannot move.** A `rename` does not apply, and the old key stays, when the file
+  has something other than an object where the path of `to` goes through. Writing there would drop
+  it.
+- **A value that cannot be converted.** A migration with `convert` does not apply, and the old
+  value stays, when the converter does not take the value, when the result is a number that JSON
+  cannot hold exactly (§5.2) or that is so small that it would become 0, or when the result is not
+  valid for the option that the same schema file stores at the new key (§12, rule 5). When the file
+  stores no option there, nothing says what is valid, so the migration does not apply either.
 - Two files of a target can have the same migration, with the same `id`. The user sees it once: the
   first one that applies, in the order above.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
