@@ -2,8 +2,8 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds` and `misc` |
-| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble and `cursor.warp_on_monitor_change` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds`, `misc`, `render`, `xwayland`, `ecosystem`, `opengl`, `quirks` and `experimental` |
+| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble, `cursor.warp_on_monitor_change` and `layers` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
@@ -33,6 +33,7 @@ A value the schema accepts must work in every version of its file.
 
 - **`general.gaps_in`, `general.gaps_out`, `input.follow_mouse_threshold`:** Hyprland sets no limits.
   The schema refuses negative numbers.
+- **`general.float_gaps`:** the same. In Hyprland, a negative side means "use `general.gaps_out`".
 - **`general.layout`:** layouts written in Lua are not listed, because their names are the user's.
 - **The options of each layout** do not depend on `general.layout` (`x-when`), because a workspace
   rule can give a workspace another layout. The page says which ones have an effect.
@@ -67,6 +68,10 @@ A value the schema accepts must work in every version of its file.
   as 0.
 - **`input.tablettool.eraser_button_override`:** the default and the three buttons a pen has in
   Linux. Hyprland takes the number of any button.
+- **`render.cm_sdr_eotf`:** four of the five names. `auto` is left out, because it ends up the same
+  as `gamma22`, and so are the numbers from 0 to 3, which are other names for the same four.
+- **`quirks.skip_non_kms_dmabuf_formats` (0.57):** on in 0.57.0 and off from 0.57.1 on. It uses
+  `x-defaultFromTarget`.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
 - **`input.touchpad.tap_button_map`:** the default is empty in Hyprland, which treats it as `lrm`.
@@ -80,16 +85,18 @@ A value the schema accepts must work in every version of its file.
 
 ## Not here yet
 
-`general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
-(0.57; it needs `render.use_shader_blur_blend`), `input.scroll_points` (it only works with a custom
-`input.accel_profile`), and the other categories (`render`, `xwayland`, `layers`, …).
+`input.scroll_points` (it only works with a custom `input.accel_profile`) and
+`decoration.screen_shader`: it is the path of a file with code that Hyprland runs on the graphics
+card, and the contract does not say yet whether that counts as a command (§13, rule 4).
+
+`debug` stays out, because it is for people who work on Hyprland itself.
 `dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
 them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
 
 Also out, because changing them does nothing in any of these versions:
-`binds.allow_workspace_cycles`, `misc.animate_manual_resizes`, `misc.animate_mouse_windowdragging`
-and `misc.layers_hog_keyboard_focus`. And `misc.disable_autoreload`, because with it on Hyprland no
-longer notices what HyprConfig saves.
+`binds.allow_workspace_cycles`, `misc.animate_manual_resizes`, `misc.animate_mouse_windowdragging`,
+`misc.layers_hog_keyboard_focus` and `layers.layers_hog_keyboard_focus` (0.57). And
+`misc.disable_autoreload`, because with it on Hyprland no longer notices what HyprConfig saves.
 
 Animation curves, key bindings, touchpad gestures, monitors and window rules are not options
 (contract §17, item 5).

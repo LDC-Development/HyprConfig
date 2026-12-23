@@ -76,7 +76,12 @@
         {
           "id": "gaps",
           "title": "Gaps",
-          "options": ["general.gaps_in", "general.gaps_out", "general.gaps_workspaces"]
+          "options": [
+            "general.gaps_in",
+            "general.gaps_out",
+            "general.float_gaps",
+            "general.gaps_workspaces"
+          ]
         },
         {
           "id": "border",
@@ -296,7 +301,11 @@
         {
           "id": "full_screen",
           "title": "Full screen",
-          "options": ["misc.on_focus_under_fullscreen", "misc.exit_window_retains_fullscreen"]
+          "options": [
+            "misc.on_focus_under_fullscreen",
+            "misc.exit_window_retains_fullscreen",
+            "layers.allow_new_top_layers_over_existing_fullscreen"
+          ]
         },
         {
           "id": "window_focus",
@@ -362,6 +371,7 @@
             "decoration.blur.new_optimizations",
             "decoration.blur.xray",
             "decoration.blur.ignore_opacity",
+            "decoration.blur.proportional",
             "decoration.blur.noise",
             "decoration.blur.contrast",
             "decoration.blur.brightness",
@@ -790,6 +800,60 @@
       ]
     },
     {
+      "id": "graphics",
+      "title": "Graphics",
+      "description": "Color, HDR and how frames reach the screen. The defaults suit most computers.",
+      "sections": [
+        {
+          "id": "color",
+          "title": "Color and HDR",
+          "options": [
+            "render.cm_enabled",
+            "render.cm_auto_hdr",
+            "quirks.prefer_hdr",
+            "render.cm_sdr_eotf",
+            "render.icc_vcgt_enabled",
+            "render.send_content_type",
+            "experimental.wp_cm_1_2"
+          ]
+        },
+        {
+          "id": "night_light",
+          "title": "Night light",
+          "options": ["render.ctm_animation", "render.non_shader_cm_interop"]
+        },
+        {
+          "id": "frames",
+          "title": "Speed and delay",
+          "options": [
+            "render.direct_scanout",
+            "render.new_render_scheduling",
+            "render.async_commit",
+            "render.not_shown_fifo_lock",
+            "render.commit_timing_enabled"
+          ]
+        },
+        {
+          "id": "quality",
+          "title": "Quality",
+          "options": [
+            "render.use_fp16",
+            "render.fp16_sdr_tf",
+            "render.keep_unmodified_copy",
+            "render.non_shader_cm",
+            "render.use_shader_blur_blend",
+            "render.expand_undersized_textures",
+            "render.xp_mode"
+          ]
+        },
+        {
+          "id": "drivers",
+          "title": "Drivers",
+          "options": ["opengl.nvidia_anti_flicker", "quirks.skip_non_kms_dmabuf_formats"]
+        }
+      ]
+    },
+    {
       "id": "system",
       "title": "System",
       "description": "Background, screens, lock screen and Hyprland's own messages.",
@@ -828,6 +892,17 @@
           ]
         },
         {
+          "id": "x11_apps",
+          "title": "X11 apps",
+          "options": [
+            "xwayland.enabled",
+            "xwayland.force_zero_scaling",
+            "xwayland.use_nearest_neighbor",
+            "xwayland.create_abstract_socket"
+          ]
+        },
+        {"id": "permissions", "title": "Permissions", "options": ["ecosystem.enforce_permissions"]},
+        {
           "id": "apps_messages",
           "title": "Apps that do not respond",
           "options": ["misc.enable_anr_dialog", "misc.anr_missed_pings"]
@@ -837,6 +912,9 @@
           "title": "Messages from Hyprland",
           "options": [
             "misc.font_family",
+            "general.locale",
+            "ecosystem.no_update_news",
+            "ecosystem.no_donation_nag",
             "misc.disable_scale_notification",
             "misc.disable_hyprland_guiutils_check",
             "misc.disable_watchdog_warning",
@@ -865,6 +943,14 @@
       "title": "Gaps at the screen edges",
       "description": "Space between the windows and the edges of the monitor.",
       "x-keywords": ["spacing", "margin"]
+    },
+    "general.float_gaps": {
+      "$ref": "#/$defs/gaps",
+      "default": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+      "title": "Gaps of floating windows at the screen edges",
+      "description": "Space left when a shortcut moves a floating window to the edge, or when it is kept on the screen.",
+      "x-keywords": ["spacing", "margin"],
+      "x-advanced": true
     },
     "general.gaps_workspaces": {
       "type": "integer",
@@ -1032,6 +1118,14 @@
       "description": "Lets windows chosen by a window rule show frames at once, with less delay and visible tearing. Does nothing without such a rule.",
       "x-advanced": true,
       "x-keywords": ["games", "latency", "vsync"]
+    },
+    "general.locale": {
+      "type": "string",
+      "maxLength": 64,
+      "default": "",
+      "title": "Language",
+      "description": "For Hyprland's own texts, such as pt_BR. Empty uses the language of the system.",
+      "x-keywords": ["locale", "translation"]
     },
     "dwindle.preserve_split": {
       "type": "boolean",
@@ -2021,6 +2115,19 @@
       "title": "Ignore window opacity",
       "description": "The blur keeps its full strength on windows made transparent by Hyprland.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-advanced": true
+    },
+    "decoration.blur.proportional": {
+      "type": "boolean",
+      "default": false,
+      "title": "Less blur behind faint pixels",
+      "description": "The more see-through a pixel is, the weaker the blur behind it.",
+      "x-when": {
+        "all": [
+          {"option": "decoration.blur.enabled", "equals": true},
+          {"option": "render.use_shader_blur_blend", "equals": true}
+        ]
+      },
       "x-advanced": true
     },
     "decoration.blur.noise": {
@@ -4375,12 +4482,354 @@
       "description": "Settings for one device can then tell them apart.",
       "x-keywords": ["on-screen keyboard"],
       "x-advanced": true
+    },
+    "layers.allow_new_top_layers_over_existing_fullscreen": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show new panels over full-screen windows",
+      "description": "Such as a menu or a bar that opens in the meantime. The ones that were already open stay hidden.",
+      "x-keywords": ["layer", "bar", "panel"],
+      "x-advanced": true
+    },
+    "render.cm_enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Color management",
+      "description": "Needed for HDR and for the color profiles of monitors.",
+      "x-apply": "restart",
+      "x-keywords": ["hdr", "icc"]
+    },
+    "render.cm_auto_hdr": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Yes, with the colors of the monitor"],
+      "x-enumDescriptions": [
+        "HDR stays as it is set for the monitor.",
+        "HDR turns on while the app is in full screen.",
+        "The same, with the color range the monitor says it has."
+      ],
+      "default": 1,
+      "title": "Turn HDR on for full-screen HDR apps",
+      "description": "Only on monitors that have HDR.",
+      "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-keywords": ["hdr"]
+    },
+    "render.cm_sdr_eotf": {
+      "type": "string",
+      "enum": ["default", "srgb", "gamma22", "gamma22force"],
+      "x-enumLabels": ["Default", "sRGB", "Gamma 2.2", "Always gamma 2.2"],
+      "x-enumDescriptions": [
+        "For now, the same as sRGB.",
+        "For apps that do not say which curve they use.",
+        "For apps that do not say which curve they use.",
+        "Also for apps that say they use sRGB."
+      ],
+      "default": "default",
+      "title": "Brightness curve of normal colors",
+      "description": "Dark tones look lighter with one curve and darker with the other. For apps without HDR.",
+      "x-apply": "restart",
+      "x-when": {"option": "render.cm_enabled", "equals": true},
+      "$comment": "Part of the change is seen at once, but the monitors only follow it when they are set up again.",
+      "x-keywords": ["sdr", "gamma", "eotf"],
+      "x-advanced": true
+    },
+    "render.icc_vcgt_enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the calibration in color profiles",
+      "description": "Some ICC profiles also correct the brightness of each color.",
+      "x-apply": "restart",
+      "$comment": "Read together with the profile, which happens when the monitor is set up.",
+      "x-keywords": ["icc", "vcgt"],
+      "x-advanced": true
+    },
+    "render.send_content_type": {
+      "type": "boolean",
+      "default": true,
+      "title": "Tell the monitor what is in full screen",
+      "description": "Such as a game or a film, so that it can change its own picture mode. The screen may go black for a moment.",
+      "x-keywords": ["content type"],
+      "x-advanced": true
+    },
+    "render.ctm_animation": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Automatic"],
+      "x-enumDescriptions": [
+        "The change is immediate.",
+        "The colors change little by little.",
+        "Yes, except with NVIDIA drivers older than 575."
+      ],
+      "default": 2,
+      "title": "Fade when the colors change",
+      "description": "For apps that change the colors of the whole screen, such as hyprsunset.",
+      "x-keywords": ["hyprsunset", "animation"]
+    },
+    "render.non_shader_cm_interop": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Except games, videos and photos"],
+      "x-enumDescriptions": [
+        "Full-screen windows keep their own colors.",
+        "Full-screen windows also change color.",
+        "Windows that say they are one of these keep their own colors."
+      ],
+      "default": 2,
+      "title": "Night light in full screen",
+      "description": "For full-screen windows whose colors the graphics card converts.",
+      "x-when": {"option": "render.non_shader_cm", "notEquals": 3},
+      "x-keywords": ["hyprsunset"],
+      "x-advanced": true
+    },
+    "render.direct_scanout": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Only games"],
+      "x-enumDescriptions": [
+        "Hyprland draws every frame.",
+        "When only one window is seen on the monitor.",
+        "Windows that say they are a game, or that a window rule marks as one."
+      ],
+      "default": 0,
+      "title": "Send full-screen windows straight to the screen",
+      "description": "Less delay. If the image has glitches, turn it off.",
+      "x-keywords": ["direct scanout", "latency", "games"]
+    },
+    "render.new_render_scheduling": {
+      "type": "boolean",
+      "default": false,
+      "title": "Triple buffering when needed",
+      "description": "More frames per second on slower graphics cards.",
+      "x-keywords": ["fps", "performance"]
+    },
+    "render.async_commit": {
+      "type": "boolean",
+      "default": false,
+      "title": "Send frames without waiting",
+      "description": "The pointer reacts faster, on graphics cards that support it. Triple buffering then has no effect.",
+      "x-keywords": ["latency", "cursor"],
+      "x-advanced": true
+    },
+    "render.not_shown_fifo_lock": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Yes", "Except windows a rule keeps drawing", "No"],
+      "x-enumDescriptions": [
+        "They wait until their window can be seen.",
+        "The window rule is render_unfocused.",
+        "They go on drawing."
+      ],
+      "default": 0,
+      "title": "Hold back windows out of sight",
+      "description": "For apps that wait until each frame is shown.",
+      "x-keywords": ["fifo", "vsync", "background"],
+      "x-advanced": true
+    },
+    "render.commit_timing_enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Let apps choose when a frame is shown",
+      "description": "Such as video players, for smoother playback.",
+      "x-apply": "restart",
+      "x-keywords": ["wayland", "protocol", "video"],
+      "x-advanced": true
+    },
+    "render.use_fp16": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Automatic"],
+      "x-enumDescriptions": [
+        "Always the normal precision.",
+        "On every monitor.",
+        "Only on monitors with more colors than sRGB, or with 10-bit color."
+      ],
+      "default": 2,
+      "title": "Draw with more color precision",
+      "description": "Uses more video memory.",
+      "x-keywords": ["fp16", "banding"],
+      "x-advanced": true
+    },
+    "render.fp16_sdr_tf": {
+      "type": "integer",
+      "enum": [0, 1],
+      "x-enumLabels": ["Like the monitor", "Linear"],
+      "x-enumDescriptions": [
+        "With the brightness curve of the monitor.",
+        "As light mixes in the real world."
+      ],
+      "default": 0,
+      "title": "How see-through colors are mixed",
+      "description": "Only matters with more color precision or with a color profile. HDR is always linear.",
+      "x-keywords": ["fp16", "blending"],
+      "x-advanced": true
+    },
+    "render.keep_unmodified_copy": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["In HDR, while sharing", "Always", "In HDR"],
+      "x-enumDescriptions": [
+        "A copy is only made while the screen is shared or mirrored.",
+        "A copy of every frame, in any mode.",
+        "A copy of every frame."
+      ],
+      "default": 2,
+      "title": "Keep the original colors for screen sharing",
+      "description": "In HDR, this only matters when the brightness or saturation of normal colors was changed. If screenshots come out see-through, choose Always.",
+      "x-keywords": ["screenshot", "recording"],
+      "x-advanced": true
+    },
+    "render.non_shader_cm": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "x-enumLabels": [
+        "No",
+        "When possible",
+        "Only when sent straight to the screen",
+        "No, and ignore differences"
+      ],
+      "x-enumDescriptions": [
+        "A window that needs its colors converted is not sent straight to the screen.",
+        "Hyprland only converts what the graphics card cannot.",
+        "For windows that Hyprland does not draw itself.",
+        "A window can be sent straight to the screen even if its colors are not exact."
+      ],
+      "default": 3,
+      "title": "Let the graphics card convert colors",
+      "description": "For full-screen windows.",
+      "x-keywords": ["ctm", "direct scanout"],
+      "x-advanced": true
+    },
+    "render.use_shader_blur_blend": {
+      "type": "boolean",
+      "default": false,
+      "title": "Newer way to mix blur",
+      "description": "Experimental. It can bring back blur that is missing with more color precision, but it has glitches on rotated screens.",
+      "x-advanced": true
+    },
+    "render.expand_undersized_textures": {
+      "type": "boolean",
+      "default": true,
+      "title": "Extend the edges of windows being resized",
+      "description": "Until the app catches up with the new size. When off, the whole content is stretched.",
+      "x-keywords": ["resize"],
+      "x-advanced": true
+    },
+    "render.xp_mode": {
+      "type": "boolean",
+      "default": false,
+      "title": "Do not draw the background",
+      "description": "Hides the wallpaper, and windows leave trails when they move, as in old systems.",
+      "x-keywords": ["windows xp"],
+      "x-advanced": true
+    },
+    "opengl.nvidia_anti_flicker": {
+      "type": "boolean",
+      "default": true,
+      "title": "Reduce flicker on NVIDIA",
+      "description": "It may lose frames on slower graphics cards. Other brands ignore it.",
+      "x-keywords": ["nvidia"],
+      "x-advanced": true
+    },
+    "experimental.wp_cm_1_2": {
+      "type": "boolean",
+      "default": true,
+      "title": "Newer version of color management for apps",
+      "description": "Hyprland calls it experimental. When off, apps get the first version.",
+      "x-apply": "restart",
+      "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-keywords": ["wayland", "protocol"],
+      "x-advanced": true
+    },
+    "quirks.prefer_hdr": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Only to gamescope"],
+      "x-enumDescriptions": [
+        "Apps are told what the monitor is using.",
+        "Every app is told to use HDR.",
+        "Only gamescope, which runs games in a window of its own, is told to use HDR."
+      ],
+      "default": 0,
+      "title": "Tell apps that HDR is preferred",
+      "description": "For apps that only use HDR when the monitor is already in HDR.",
+      "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-keywords": ["hdr", "games"],
+      "x-advanced": true
+    },
+    "quirks.skip_non_kms_dmabuf_formats": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide image formats the screen cannot show",
+      "description": "Apps then only get formats that can go straight to the screen.",
+      "x-defaultFromTarget": true,
+      "$comment": "On in 0.57.0 and off from 0.57.1 on.",
+      "x-keywords": ["dmabuf", "kms"],
+      "x-advanced": true
+    },
+    "xwayland.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Run X11 apps",
+      "description": "Older apps and many games need this. Turning it off closes the ones that are open.",
+      "x-keywords": ["xwayland"]
+    },
+    "xwayland.force_zero_scaling": {
+      "type": "boolean",
+      "default": false,
+      "title": "Do not scale X11 apps",
+      "description": "On monitors with a scale, they become sharp but small, unless the app has a scale of its own.",
+      "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-keywords": ["xwayland", "hidpi", "blurry"]
+    },
+    "xwayland.use_nearest_neighbor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Sharp pixels in scaled X11 apps",
+      "description": "When off, they look blurry instead of pixelated.",
+      "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-keywords": ["xwayland", "hidpi", "blurry"]
+    },
+    "xwayland.create_abstract_socket": {
+      "type": "boolean",
+      "default": false,
+      "title": "Abstract socket for X11 apps",
+      "description": "A second way for apps to connect. Sandboxes such as Flatpak have more trouble blocking it.",
+      "x-apply": "restart",
+      "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-keywords": ["xwayland", "flatpak"],
+      "x-advanced": true
+    },
+    "ecosystem.no_update_news": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the news after an update",
+      "description": "Shown the first time a new version of Hyprland starts.",
+      "x-apply": "restart",
+      "x-keywords": ["popup"]
+    },
+    "ecosystem.no_donation_nag": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the request for donations",
+      "description": "Shown at startup, at most twice a year.",
+      "x-apply": "restart",
+      "x-keywords": ["popup"]
+    },
+    "ecosystem.enforce_permissions": {
+      "type": "boolean",
+      "default": false,
+      "title": "Ask before apps do sensitive things",
+      "description": "Such as recording the screen or loading a plugin. Install the hyprland-guiutils package first: without it, Hyprland can crash when an app asks.",
+      "$comment": "The crash comes from reading the code of 0.56.2 and 0.57.2: askForPermission uses the dialog before it checks that there is one.",
+      "x-keywords": ["security", "privacy", "screen sharing"],
+      "x-advanced": true
     }
   },
   "storage": {
     "bindings": {
       "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
       "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
+      "general.float_gaps": {"global": {"location": "config", "path": ["general", "float_gaps"]}},
       "general.gaps_workspaces": {
         "global": {"location": "config", "path": ["general", "gaps_workspaces"]}
       },
@@ -4438,6 +4887,7 @@
       "general.allow_tearing": {
         "global": {"location": "config", "path": ["general", "allow_tearing"]}
       },
+      "general.locale": {"global": {"location": "config", "path": ["general", "locale"]}},
       "dwindle.preserve_split": {
         "global": {"location": "config", "path": ["dwindle", "preserve_split"]}
       },
@@ -4708,6 +5158,9 @@
       },
       "decoration.blur.ignore_opacity": {
         "global": {"location": "config", "path": ["decoration", "blur", "ignore_opacity"]}
+      },
+      "decoration.blur.proportional": {
+        "global": {"location": "config", "path": ["decoration", "blur", "proportional"]}
       },
       "decoration.blur.noise": {
         "global": {"location": "config", "path": ["decoration", "blur", "noise"]}
@@ -5360,6 +5813,84 @@
       "misc.bell_sound": {"global": {"location": "config", "path": ["misc", "bell_sound"]}},
       "misc.name_vk_after_proc": {
         "global": {"location": "config", "path": ["misc", "name_vk_after_proc"]}
+      },
+      "layers.allow_new_top_layers_over_existing_fullscreen": {
+        "global": {
+          "location": "config",
+          "path": ["layers", "allow_new_top_layers_over_existing_fullscreen"]
+        }
+      },
+      "render.cm_enabled": {"global": {"location": "config", "path": ["render", "cm_enabled"]}},
+      "render.cm_auto_hdr": {"global": {"location": "config", "path": ["render", "cm_auto_hdr"]}},
+      "render.cm_sdr_eotf": {"global": {"location": "config", "path": ["render", "cm_sdr_eotf"]}},
+      "render.icc_vcgt_enabled": {
+        "global": {"location": "config", "path": ["render", "icc_vcgt_enabled"]}
+      },
+      "render.send_content_type": {
+        "global": {"location": "config", "path": ["render", "send_content_type"]}
+      },
+      "render.ctm_animation": {
+        "global": {"location": "config", "path": ["render", "ctm_animation"]}
+      },
+      "render.non_shader_cm_interop": {
+        "global": {"location": "config", "path": ["render", "non_shader_cm_interop"]}
+      },
+      "render.direct_scanout": {
+        "global": {"location": "config", "path": ["render", "direct_scanout"]}
+      },
+      "render.new_render_scheduling": {
+        "global": {"location": "config", "path": ["render", "new_render_scheduling"]}
+      },
+      "render.async_commit": {"global": {"location": "config", "path": ["render", "async_commit"]}},
+      "render.not_shown_fifo_lock": {
+        "global": {"location": "config", "path": ["render", "not_shown_fifo_lock"]}
+      },
+      "render.commit_timing_enabled": {
+        "global": {"location": "config", "path": ["render", "commit_timing_enabled"]}
+      },
+      "render.use_fp16": {"global": {"location": "config", "path": ["render", "use_fp16"]}},
+      "render.fp16_sdr_tf": {"global": {"location": "config", "path": ["render", "fp16_sdr_tf"]}},
+      "render.keep_unmodified_copy": {
+        "global": {"location": "config", "path": ["render", "keep_unmodified_copy"]}
+      },
+      "render.non_shader_cm": {
+        "global": {"location": "config", "path": ["render", "non_shader_cm"]}
+      },
+      "render.use_shader_blur_blend": {
+        "global": {"location": "config", "path": ["render", "use_shader_blur_blend"]}
+      },
+      "render.expand_undersized_textures": {
+        "global": {"location": "config", "path": ["render", "expand_undersized_textures"]}
+      },
+      "render.xp_mode": {"global": {"location": "config", "path": ["render", "xp_mode"]}},
+      "opengl.nvidia_anti_flicker": {
+        "global": {"location": "config", "path": ["opengl", "nvidia_anti_flicker"]}
+      },
+      "experimental.wp_cm_1_2": {
+        "global": {"location": "config", "path": ["experimental", "wp_cm_1_2"]}
+      },
+      "quirks.prefer_hdr": {"global": {"location": "config", "path": ["quirks", "prefer_hdr"]}},
+      "quirks.skip_non_kms_dmabuf_formats": {
+        "global": {"location": "config", "path": ["quirks", "skip_non_kms_dmabuf_formats"]}
+      },
+      "xwayland.enabled": {"global": {"location": "config", "path": ["xwayland", "enabled"]}},
+      "xwayland.force_zero_scaling": {
+        "global": {"location": "config", "path": ["xwayland", "force_zero_scaling"]}
+      },
+      "xwayland.use_nearest_neighbor": {
+        "global": {"location": "config", "path": ["xwayland", "use_nearest_neighbor"]}
+      },
+      "xwayland.create_abstract_socket": {
+        "global": {"location": "config", "path": ["xwayland", "create_abstract_socket"]}
+      },
+      "ecosystem.no_update_news": {
+        "global": {"location": "config", "path": ["ecosystem", "no_update_news"]}
+      },
+      "ecosystem.no_donation_nag": {
+        "global": {"location": "config", "path": ["ecosystem", "no_donation_nag"]}
+      },
+      "ecosystem.enforce_permissions": {
+        "global": {"location": "config", "path": ["ecosystem", "enforce_permissions"]}
       }
     }
   }
