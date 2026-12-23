@@ -1,10 +1,13 @@
 #include "core/migrate.h"
 
+#include "core/optionrules.h"
 #include "core/scalarschema.h"
+#include "core/schemachoice.h"
 #include "core/schemamigrations.h"
 #include "core/storedcolor.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
+#include "core/versiondetect.h"
 
 #include <algorithm>
 #include <cmath>
@@ -160,12 +163,37 @@ const std::string *newName(const Migration &migration, const json::Value &value)
     return entry != migration.values.end() ? &entry->to : nullptr;
 }
 
+// The file of `schemas` that the core uses for `installed` (§11.1), or null.
+const SchemaFile *schemaOf(std::span<const SchemaFile> schemas, schema::Version installed)
+{
+    std::vector<schema::VersionRange> ranges;
+    ranges.reserve(schemas.size());
+    for (const SchemaFile &schema : schemas) {
+        ranges.push_back(schema.catalog.versions);
+    }
+    const version::Result detected{
+        .failure = version::Failure::None,
+        .version = installed,
+        .reported = {},
+        .distributor = {},
+    };
+    const auto index = version::chooseSchema(detected, ranges).index;
+    return index.has_value() ? &schemas[*index] : nullptr;
+}
+
+bool isValid(const schema::ValueSchema &shape, const json::Value &value,
+             schema::ColorEncoding colors)
+{
+    return validateValue(shape, readColors(shape, value, colors)).empty();
+}
+
 // The files of a target while migrations run on them.
 class Files
 {
   public:
-    Files(const schema::Locations &locations, std::span<const FileTree> files)
-        : m_locations(locations)
+    Files(std::span<const SchemaFile> schemas, const schema::Locations &locations,
+          schema::Version installed, std::span<const FileTree> files)
+        : m_locations(locations), m_version(installed), m_installed(schemaOf(schemas, installed))
     {
         for (const FileTree &file : files) {
             m_files.push_back({
@@ -192,7 +220,7 @@ class Files
             return std::nullopt;
         }
         const json::Value *old = valueAt(m_files[file].tree, migration.from.path);
-        if (old == nullptr) {
+        if (old == nullptr || isInUse(migration.from, *old)) {
             return std::nullopt;
         }
         Effect effect;
@@ -308,12 +336,9 @@ class Files
         return m_files.size() - 1;
     }
 
-    // converted() for the option that `schema` stores at `place`. Also nothing when the result is
-    // not valid for it, or when no option is there to say what is valid.
-    [[nodiscard]] std::optional<json::Value> convertedFor(const SchemaFile &schema,
-                                                          const Place &place,
-                                                          const json::Value &value,
-                                                          const Conversion &conversion) const
+    // The index of the option that `schema` stores at `place`.
+    [[nodiscard]] std::optional<std::size_t> optionAt(const SchemaFile &schema,
+                                                      const Place &place) const
     {
         const auto isHere = [this, &place](const std::optional<Place> &bound) {
             return bound.has_value() && rootOf(*bound) == rootOf(place) &&
@@ -325,13 +350,39 @@ class Files
         if (binding == schema.bindings.end()) {
             return std::nullopt;
         }
-        const auto option = static_cast<std::size_t>(binding - schema.bindings.begin());
-        const schema::ValueSchema &shape = resolved(schema.catalog.options[option].value);
+        return static_cast<std::size_t>(binding - schema.bindings.begin());
+    }
+
+    // Whether the installed version still uses the key at `place`, which holds `value`: it has an
+    // option there that the value is valid for. A deprecated one does not count, so that its value
+    // can move to the replacement.
+    [[nodiscard]] bool isInUse(const Place &place, const json::Value &value) const
+    {
+        const auto index = m_installed != nullptr ? optionAt(*m_installed, place) : std::nullopt;
+        if (!index.has_value()) {
+            return false;
+        }
+        const schema::Option &option = m_installed->catalog.options[*index];
+        return existsIn(option, m_version) && !annotations(option.value).deprecated &&
+               isValid(resolved(option.value), value, m_installed->bindings[*index].colors);
+    }
+
+    // converted() for the option that `schema` stores at `place`, which the loader checks is there.
+    // Also nothing when the result is not valid for it.
+    [[nodiscard]] std::optional<json::Value> convertedFor(const SchemaFile &schema,
+                                                          const Place &place,
+                                                          const json::Value &value,
+                                                          const Conversion &conversion) const
+    {
+        const auto option = optionAt(schema, place);
+        if (!option.has_value()) {
+            return std::nullopt;
+        }
+        const schema::ValueSchema &shape = resolved(schema.catalog.options[*option].value);
         const bool isInteger = shape.kind == schema::ValueSchema::Kind::Scalar &&
                                shape.scalar.type == schema::ScalarType::Integer;
         auto result = converted(value, conversion, isInteger);
-        if (result.has_value() &&
-            !validateValue(shape, readColors(shape, *result, binding->colors)).empty()) {
+        if (result.has_value() && !isValid(shape, *result, schema.bindings[*option].colors)) {
             result.reset();
         }
         return result;
@@ -344,6 +395,8 @@ class Files
     }
 
     const schema::Locations &m_locations;
+    schema::Version m_version;
+    const SchemaFile *m_installed; // null when no file is for the installed version
     std::vector<FileTree> m_files;
     std::vector<bool> m_changed;
 };
@@ -369,7 +422,7 @@ std::vector<FoundMigration> findMigrations(std::span<const SchemaFile> schemas,
     std::ranges::stable_sort(order, {},
                              [&at](const FoundMigration &found) { return at(found).in; });
 
-    const Files state(locations, files);
+    const Files state(schemas, locations, installed, files);
     std::vector<FoundMigration> result;
     std::set<std::string_view> ids;
     for (FoundMigration &found : order) {
@@ -406,8 +459,8 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
             return IssueCode::BadChoice;
         }
     }
-    const Files asked(locations, files);
-    Files state(locations, files);
+    const Files asked(schemas, locations, installed, files);
+    Files state(schemas, locations, installed, files);
     for (const auto &[index, choice] : choices) {
         const FoundMigration &one = found[index];
         const SchemaFile &schema = schemas[one.schema];

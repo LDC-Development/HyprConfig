@@ -48,6 +48,19 @@ const Locations &testLocations()
     return *locations;
 }
 
+SchemaFile parsedSchema(const std::string &text)
+{
+    auto result = parseSchemaFile(text, "test_shell", testLocations());
+    auto *schema = std::get_if<SchemaFile>(&result);
+    if (schema == nullptr) {
+        const auto &error = std::get<FileError>(result);
+        const auto *document = std::get_if<DocumentError>(&error);
+        qFatal("the test's schema is not valid: %s",
+               document != nullptr ? document->where.c_str() : "JSON");
+    }
+    return std::move(*schema);
+}
+
 // A schema with an option for each kind of value and these migrations. In the file main, `n` holds
 // an integer `whole`, one from 0 to 100 `percent`, a number `half`, a boolean `flag`, a `list` of
 // any of them or texts, and a list of colors `tints`, stored as #AARRGGBB. Next to it are an enum
@@ -96,15 +109,23 @@ SchemaFile schemaWith(std::string_view min, std::string_view max, std::string_vi
     put("MIN", std::string(min));
     put("MAX", max == "null" ? "null" : '"' + std::string(max) + '"');
     put("MIGRATIONS", std::string(migrations));
-    auto result = parseSchemaFile(text, "test_shell", testLocations());
-    auto *schema = std::get_if<SchemaFile>(&result);
-    if (schema == nullptr) {
-        const auto &error = std::get<FileError>(result);
-        const auto *document = std::get_if<DocumentError>(&error);
-        qFatal("the test's schema is not valid: %s",
-               document != nullptr ? document->where.c_str() : "JSON");
-    }
-    return std::move(*schema);
+    return parsedSchema(text);
+}
+
+// A schema with one option called `key`, stored at that key of the file main, and these migrations.
+SchemaFile schemaWithKey(const std::string &min, const std::string &max, const std::string &key,
+                         const std::string &node, const std::string &migrations)
+{
+    const std::string name = '"' + key + '"';
+    return parsedSchema(R"({ "hyprconfigSchema": 1, "target": "test_shell", "title": "Test",
+        "versions": { "min": ")" +
+                        min + R"(", "max": )" + (max == "null" ? max : '"' + max + '"') +
+                        R"( }, "groups": [ { "id": "all", "title": "All", "sections": [
+        { "id": "main", "options": [)" +
+                        name + R"(] } ] } ], "options": { )" + name + R"(: { "title": "Key", )" +
+                        node + R"( } }, "storage": { "bindings": { )" + name +
+                        R"(: { "global": { "location": "main", "path": [)" + name +
+                        R"(] } } }, "migrations": [)" + migrations + "] } }");
 }
 
 std::vector<SchemaFile> schemasWith(std::string_view migrations)
@@ -262,6 +283,9 @@ class MigrateTest : public QObject
     void neverReplacesWhatIsInTheWay();
     void refusesWrongChoices();
     void runningTwiceChangesNothing();
+    void migrationsThatUndoEachOther();
+    void aKeyInUseStays();
+    void aDeprecatedKeyIsNotInUse();
 };
 
 void MigrateTest::aRenameMovesTheValue()
@@ -330,11 +354,11 @@ void MigrateTest::removeOnlyWhenChosen()
     const auto schemas = schemasWith(R"(
         { "id": "gone", "in": "1.1.0", "op": "remove",
           "at": { "location": "main", "path": ["n", "gone"] } },
-        { "id": "command_gone", "in": "1.1.0", "op": "remove",
-          "at": { "location": "main", "path": ["run", "command"] } })");
-    const auto files = oneFile(R"({"n":{"gone":{"a":1},"b":2},"run":{"command":"ls"}})");
-    QCOMPARE(found(schemas, files), "gone 0 | command_gone 0");
-    QCOMPARE(applied(schemas, files, {{.found = 0}}), "main {n:{b:2},run:{command:'ls'}}");
+        { "id": "old_gone", "in": "1.1.0", "op": "remove",
+          "at": { "location": "main", "path": ["run", "old"] } })");
+    const auto files = oneFile(R"({"n":{"gone":{"a":1},"b":2},"run":{"old":"ls"}})");
+    QCOMPARE(found(schemas, files), "gone 0 | old_gone 0");
+    QCOMPARE(applied(schemas, files, {{.found = 0}}), "main {n:{b:2},run:{old:'ls'}}");
     QCOMPARE(applied(schemas, files, {{.found = 1}}), "main {n:{gone:{a:1},b:2},run:{}}");
 }
 
@@ -400,9 +424,6 @@ void MigrateTest::converters_data()
     row("scale", "percent", "-1", "");
     row("wrap_in_list", "tints", "\"#80FF0000\"", "['#80FF0000']");
     row("wrap_in_list", "tints", "\"red\"", "");
-    // No option is stored there.
-    row("scale", "gone", "2", "");
-    row("wrap_in_list", "gone", "2", "");
 }
 
 void MigrateTest::converters()
@@ -598,6 +619,83 @@ void MigrateTest::runningTwiceChangesNothing()
     QCOMPARE(found(schemas, files), "moved 0 | type 0 | names 0 | gone 0");
     QCOMPARE(all(schemas, files), "main {n:{list:['x'],whole:2000},style:'plain',keep:[]}");
     QCOMPARE(found(schemas, oneFile(R"({"n":{"whole":2000,"list":["x"]},"style":"plain"})")), "");
+}
+
+constexpr const char *kInteger = R"("type": "integer", "default": 1)";
+constexpr Version kOneOne{.major = 1, .minor = 1, .patch = 0};
+constexpr Version kOneTwo{.major = 1, .minor = 2, .patch = 0};
+
+// The key is `a`, then `b` in 1.1, then `a` again from 1.2 on.
+void MigrateTest::migrationsThatUndoEachOther()
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(schemaWithKey("1.0.0", "1.1.0", "a", kInteger, ""));
+    schemas.push_back(
+        schemaWithKey("1.1.0", "1.2.0", "b", kInteger, step("there", "1.1.0", "a", "b")));
+    schemas.push_back(
+        schemaWithKey("1.2.0", "2.0.0", "a", kInteger, step("back", "1.2.0", "b", "a")));
+
+    QCOMPARE(found(schemas, oneFile(R"({"a":1})"), kOneOne), "there 0");
+    QCOMPARE(found(schemas, oneFile(R"({"b":1})"), kOneOne), "");
+    for (const Version installed : {kOneTwo, kNewest}) { // newer than every schema: the last one
+        QCOMPARE(found(schemas, oneFile(R"({"a":1})"), installed), "");
+        QCOMPARE(found(schemas, oneFile(R"({"b":1})"), installed), "back 0");
+        QCOMPARE(found(schemas, oneFile(R"({"a":1,"b":2})"), installed), "back! 0");
+    }
+    QCOMPARE(all(schemas, oneFile(R"({"b":1})")), "main {a:1}");
+    // No longer what this version takes, so it is the old `a`.
+    QCOMPARE(found(schemas, oneFile(R"({"a":"x"})"), kOneTwo), "there 0");
+}
+
+void MigrateTest::aKeyInUseStays()
+{
+    const auto one = [](const std::string &node, const std::string &migration) {
+        std::vector<SchemaFile> schemas;
+        schemas.push_back(schemaWithKey("1.0.0", "null", "a", node, migration));
+        return schemas;
+    };
+    const std::string at = R"("at": { "location": "main", "path": ["a"] } })";
+
+    // Gone in 1.1, and back in 1.2.
+    const std::string gone = R"({ "id": "gone", "in": "1.1.0", "op": "remove", )" + at;
+    const auto back = one(std::string(kInteger) + R"(, "x-since": "1.2.0")", gone);
+    QCOMPARE(found(back, oneFile(R"({"a":1})"), kOneOne), "gone 0");
+    QCOMPARE(found(back, oneFile(R"({"a":1})"), kOneTwo), "");
+    QCOMPARE(found(back, oneFile(R"({"a":"x"})"), kOneTwo), "gone 0");
+
+    // In the version that reads the key for the last time, and in the next one.
+    const auto until = one(std::string(kInteger) + R"(, "x-until": "1.2.0")", gone);
+    QCOMPARE(found(until, oneFile(R"({"a":1})"), kOneOne), "");
+    QCOMPARE(found(until, oneFile(R"({"a":1})"), kOneTwo), "gone 0");
+
+    // The option takes the old form too.
+    const auto either =
+        one(R"("x-anyType": ["boolean", "integer"], "default": 1)",
+            R"({ "id": "type", "in": "1.1.0", "op": "retype", "convert": { "name": "bool_to_int" },
+                 )" +
+                at);
+    QCOMPARE(found(either, oneFile(R"({"a":true})")), "");
+    const auto names =
+        one(R"("type": "string", "enum": ["flat", "plain"], "x-enumLabels": ["Flat", "Plain"],
+               "default": "plain")",
+            R"({ "id": "names", "in": "1.1.0", "op": "rename_value",
+                 "values": { "flat": "plain", "round": "plain" }, )" +
+                at);
+    QCOMPARE(found(names, oneFile(R"({"a":"flat"})")), "");
+    // A command that this version still runs.
+    const auto command = one(R"("type": "string", "x-executes": true, "default": "")", gone);
+    QCOMPARE(found(command, oneFile(R"({"a":"ls"})")), "");
+    QCOMPARE(found(names, oneFile(R"({"a":"round"})")), "names 0");
+}
+
+void MigrateTest::aDeprecatedKeyIsNotInUse()
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(schemaWithKey("1.0.0", "null", "a",
+                                    std::string(kInteger) + R"(, "deprecated": true)",
+                                    step("moved", "1.1.0", "a", "b")));
+    QCOMPARE(found(schemas, oneFile(R"({"a":1})")), "moved 0");
+    QCOMPARE(all(schemas, oneFile(R"({"a":1})")), "main {b:1}");
 }
 
 } // namespace
