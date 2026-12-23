@@ -102,12 +102,17 @@ class BackupStore
     [[nodiscard]] const std::filesystem::path &dir() const { return dir_; }
 
     // Backs up `files`, the absolute paths a save is about to write. A path with no file is
-    // recorded as missing. Symbolic links are followed. Then removes backups beyond the
-    // retention rule. Error: BackupFailed (a path that is not absolute or not UTF-8, a file
-    // that cannot be read, is not a regular file or is larger than kMaxBackupFileBytes, or the
-    // backup cannot be written). On error nothing is left behind.
+    // recorded as missing. Symbolic links are followed. Older backups all stay: once the files are
+    // written, prune() removes those that are too many. Error: BackupFailed (a path that is not
+    // absolute or not UTF-8, a file that cannot be read, is not a regular file or is larger than
+    // kMaxBackupFileBytes, or the backup cannot be written). On error nothing is left behind.
     [[nodiscard]] BackupResult create(std::span<const std::filesystem::path> files,
                                       BackupReason reason);
+
+    // Removes the backups beyond the newest ones to keep, but for the first one of each file. Call
+    // it only after the save that made the last backup worked. A failed one may not cost the user a
+    // backup.
+    void prune() const;
 
     // Every complete backup, newest first. Anything else in the folder is ignored.
     [[nodiscard]] std::vector<BackupInfo> list() const;
@@ -116,7 +121,8 @@ class BackupStore
     // writes the backup's files back and removes the files that did not exist. `targetFiles`
     // are the paths the target owns; a backup that names any other path is refused, so a
     // changed manifest can never make HyprConfig write elsewhere.
-    // The result's id is the Restore backup; restoring it undoes this restore.
+    // The result's id is the Restore backup; restoring it undoes this restore. When everything
+    // worked, it ends with prune(), which can remove the backup that was restored.
     // Errors: NoSuchBackup (unknown or broken id, or a path outside targetFiles), ReadFailed (a
     // copy cannot be read), BackupFailed (the Restore backup failed; nothing written),
     // WriteFailed (a file could not be written; the files already changed are put back from the
@@ -152,7 +158,6 @@ class BackupStore
     [[nodiscard]] std::optional<IssueCode> load(std::string_view id,
                                                 std::span<const std::filesystem::path> targetFiles,
                                                 Loaded &out) const;
-    void prune() const;
 
     std::filesystem::path dir_;
     std::size_t keep_;

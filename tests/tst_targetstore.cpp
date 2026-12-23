@@ -693,6 +693,77 @@ class TestTargetStore : public QObject
         QVERIFY(parsed(contentOf(m_main)) == parsed(R"({"panel": {"size": 5}})"));
     }
 
+    void aFailureKeepsEveryBackup_data()
+    {
+        QTest::addColumn<bool>("undo");
+        QTest::addColumn<bool>("half"); // the files that were written can't be put back
+        QTest::newRow("save") << false << false;
+        QTest::newRow("save, half written") << false << true;
+        QTest::newRow("undo") << true << false;
+        QTest::newRow("undo, half written") << true << true;
+    }
+
+    // The next backup makes one too many. The oldest one only goes once the files are written: it
+    // can be the one that the user is going back to.
+    void aFailureKeepsEveryBackup()
+    {
+        QFETCH(const bool, undo);
+        QFETCH(const bool, half);
+        const auto now = std::chrono::system_clock::time_point(std::chrono::seconds(1));
+        const fs::path backups = m_state / "backups" / "test_shell";
+        TargetStore files(*m_module, testSchema(), kFirst, m_state, [now] { return now; });
+        QVERIFY(!files.load().has_value());
+        const std::vector large{change("size", "5"), change("gap", "4")};
+        const std::vector small{change("size", "6"), change("gap", "3")};
+        m_module->padding = std::size_t{128} * 1024;
+        QCOMPARE(save(files, large).outcome, StoreOutcome::Done);
+        m_module->padding = 0;
+        for (std::size_t i = 0; i < kDefaultBackupsKept; ++i) {
+            const std::string value = std::to_string((i % 2) + 1);
+            QCOMPARE(save(files, {change("size", value), change("gap", value)}).outcome,
+                     StoreOutcome::Done);
+        }
+        const auto idsOf = [](const std::vector<BackupInfo> &all) {
+            std::vector<std::string> ids;
+            ids.reserve(all.size());
+            std::ranges::transform(all, std::back_inserter(ids), &BackupInfo::id);
+            return ids;
+        };
+        const std::vector<std::string> before = idsOf(files.backups());
+        QCOMPARE(before.size(), kDefaultBackupsKept + 1); // with the first one of all
+        const std::string &oldest = before[before.size() - 2];
+        const Settings settings = settingsOf(files);
+
+        m_module->padding = std::size_t{128} * 1024;
+        {
+            const LargeWrites limit(std::size_t{64} * 1024,
+                                    half ? backups / "19700101T000001.000Z-52" : backups / "none",
+                                    backups / "gone");
+            const StoreResult result = undo ? files.restore(oldest) : save(files, large);
+            QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
+            QCOMPARE(result.rollbackFailed, half);
+        }
+        QCOMPARE(fs::exists(backups / "gone"), half);
+        QCOMPARE(idsOf(files.backups()), before);
+
+        // Then it works, and the oldest one goes.
+        m_module->padding = 0;
+        QVERIFY(!files.load().has_value());
+        files.acceptChangedOwnFile();
+        const StoreResult result = undo ? files.restore(oldest) : save(files, small);
+        QCOMPARE(result.outcome, StoreOutcome::Done);
+        const std::vector<std::string> after = idsOf(files.backups());
+        QCOMPARE(after.size(), kDefaultBackupsKept + 1);
+        QCOMPARE(after.front(), result.backupId);
+        QVERIFY(std::ranges::find(after, oldest) == after.end());
+        QCOMPARE(after.back(), before.back());
+        if (undo) {
+            QCOMPARE(settingsOf(files), (Settings{{"gap", "4"}, {"size", "5"}}));
+        } else if (!half) {
+            QVERIFY(settingsOf(files) != settings);
+        }
+    }
+
     void oneFileUnderTwoNamesIsNotWrittenTwice()
     {
         const fs::path other = m_config / "monitors" / "DP-2" / "shell.json";
