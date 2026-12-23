@@ -107,6 +107,71 @@
       ]
     },
     {
+      "id": "layouts",
+      "title": "Layouts",
+      "description": "Settings of each layout. Only those of a layout in use have an effect: the one chosen on the Windows page, or one that a workspace rule sets.",
+      "sections": [
+        {
+          "id": "dwindle",
+          "title": "Dwindle",
+          "options": [
+            "dwindle.preserve_split",
+            "dwindle.force_split",
+            "dwindle.smart_split",
+            "dwindle.use_active_for_splits",
+            "dwindle.default_split_ratio",
+            "dwindle.split_bias",
+            "dwindle.split_width_multiplier",
+            "dwindle.smart_resizing",
+            "dwindle.precise_mouse_move",
+            "dwindle.permanent_direction_override"
+          ]
+        },
+        {
+          "id": "master",
+          "title": "Master",
+          "options": [
+            "master.orientation",
+            "master.mfact",
+            "master.new_status",
+            "master.new_on_top",
+            "master.new_on_active",
+            "master.slave_count_for_center_master",
+            "master.center_master_fallback",
+            "master.center_ignores_reserved",
+            "master.always_keep_position",
+            "master.focus_master_on_close",
+            "master.allow_small_split",
+            "master.smart_resizing",
+            "master.drop_at_cursor"
+          ]
+        },
+        {
+          "id": "scrolling",
+          "title": "Scrolling",
+          "options": [
+            "scrolling.direction",
+            "scrolling.column_width",
+            "scrolling.explicit_column_widths",
+            "scrolling.fullscreen_on_one_column",
+            "scrolling.focus_fit_method",
+            "scrolling.follow_focus",
+            "scrolling.follow_min_visible",
+            "scrolling.wrap_focus",
+            "scrolling.wrap_swapcol"
+          ]
+        },
+        {
+          "id": "single_window",
+          "title": "A window alone on the screen",
+          "options": [
+            "layout.single_window_aspect_ratio",
+            "layout.single_window_aspect_ratio_tolerance"
+          ]
+        }
+      ]
+    },
+    {
       "id": "decoration",
       "title": "Appearance",
       "description": "Corners, transparency, shadows, blur and dimming.",
@@ -456,6 +521,298 @@
       "description": "Lets windows chosen by a window rule show frames at once, with less delay and visible tearing. Does nothing without such a rule.",
       "x-advanced": true,
       "x-keywords": ["games", "latency", "vsync"]
+    },
+    "dwindle.preserve_split": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep the direction of splits",
+      "description": "Windows side by side stay side by side, and stacked ones stay stacked, when their space changes shape. The command that turns a split only works with this on.",
+      "x-when": {
+        "all": [
+          {"option": "dwindle.smart_split", "equals": false},
+          {"option": "dwindle.precise_mouse_move", "equals": false}
+        ]
+      },
+      "x-keywords": ["togglesplit"]
+    },
+    "dwindle.force_split": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["Follow the pointer", "Left or top", "Right or bottom"],
+      "default": 0,
+      "title": "Side of new windows",
+      "description": "Where a new window goes when it splits the space of another one.",
+      "x-when": {"option": "dwindle.smart_split", "equals": false}
+    },
+    "dwindle.smart_split": {
+      "type": "boolean",
+      "default": false,
+      "title": "Choose the side with the pointer",
+      "description": "A new window goes to the side of the other window the pointer is closest to: left, right, top or bottom. Splits then keep their direction."
+    },
+    "dwindle.use_active_for_splits": {
+      "type": "boolean",
+      "default": true,
+      "title": "Split the window in use",
+      "description": "New windows share the space of the window in use. When off, they share the space of the window under the pointer."
+    },
+    "dwindle.default_split_ratio": {
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 1.85,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Split ratio",
+      "description": "How a space is divided when a window opens. 1 makes both parts equal, and 1.5 gives one of them three quarters.",
+      "$comment": "Hyprland says 0.1 to 1.9 and refuses those very numbers, because it compares them with rounded ones."
+    },
+    "dwindle.split_bias": {
+      "type": "integer",
+      "enum": [0, 1],
+      "x-enumLabels": ["The left or top one", "The one that was there"],
+      "default": 0,
+      "title": "Window the split ratio is for",
+      "description": "The other window gets the rest.",
+      "x-when": {"option": "dwindle.default_split_ratio", "notEquals": 1},
+      "x-advanced": true
+    },
+    "dwindle.split_width_multiplier": {
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 3,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Width needed to split side by side",
+      "description": "A space is split side by side when it is wider than its height times this number. Otherwise the windows are stacked.",
+      "x-when": {"option": "dwindle.smart_split", "equals": false},
+      "x-advanced": true,
+      "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one."
+    },
+    "dwindle.smart_resizing": {
+      "type": "boolean",
+      "default": true,
+      "title": "Resize from the closest edges",
+      "description": "The edges closest to the pointer are the ones that move when a window is resized with the mouse.",
+      "x-advanced": true
+    },
+    "dwindle.precise_mouse_move": {
+      "type": "boolean",
+      "default": false,
+      "title": "Drop windows on the closest side",
+      "description": "A window dragged onto another one goes to the side the pointer is closest to: left, right, top or bottom. Splits then keep their direction.",
+      "x-when": {"option": "dwindle.smart_split", "equals": false},
+      "x-advanced": true
+    },
+    "dwindle.permanent_direction_override": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep the preselected direction",
+      "description": "The direction chosen with the preselect command is used for every window that opens, not only for the next one.",
+      "x-advanced": true
+    },
+    "master.orientation": {
+      "type": "string",
+      "enum": ["left", "right", "top", "bottom", "center"],
+      "x-enumLabels": ["Left", "Right", "Top", "Bottom", "Center"],
+      "default": "left",
+      "title": "Place of the main window",
+      "description": "The other windows are stacked in the rest of the screen."
+    },
+    "master.mfact": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.95,
+      "x-step": 0.05,
+      "default": 0.55,
+      "title": "Size of the main window",
+      "description": "Part of the screen the main window takes. 0.5 is half of it.",
+      "x-keywords": ["ratio", "width"],
+      "$comment": "Hyprland takes 0 to 1, which would leave a window with no size. These are the limits it uses when the window is resized."
+    },
+    "master.new_status": {
+      "type": "string",
+      "enum": ["slave", "master", "inherit"],
+      "x-enumLabels": ["In the stack", "As the main window", "Like the window in use"],
+      "default": "slave",
+      "title": "Where new windows go",
+      "x-enumDescriptions": [
+        "The main window stays.",
+        "The window that was there goes to the stack.",
+        "Next to the window in use: as the main window when that is the main one, otherwise in the stack."
+      ]
+    },
+    "master.new_on_top": {
+      "type": "boolean",
+      "default": false,
+      "title": "New windows at the top of the stack",
+      "description": "When off, they go to the end of it."
+    },
+    "master.new_on_active": {
+      "type": "string",
+      "enum": ["none", "before", "after"],
+      "x-enumLabels": [
+        "Top or end of the stack",
+        "Before the window in use",
+        "After the window in use"
+      ],
+      "default": "none",
+      "title": "Position of new windows in the stack",
+      "x-when": {"option": "master.new_status", "notEquals": "master"},
+      "x-advanced": true
+    },
+    "master.slave_count_for_center_master": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 2,
+      "title": "Windows needed to center the main one",
+      "description": "With fewer windows in the stack, the main window goes to one side.",
+      "x-when": {"option": "master.orientation", "equals": "center"}
+    },
+    "master.center_master_fallback": {
+      "type": "string",
+      "enum": ["left", "right", "top", "bottom"],
+      "x-enumLabels": ["Left", "Right", "Top", "Bottom"],
+      "default": "left",
+      "title": "Place with too few windows to center",
+      "description": "Where the main window goes until the stack has enough windows. With Right, the stack also starts on the right side of a centered window.",
+      "x-when": {"option": "master.orientation", "equals": "center"},
+      "x-advanced": true
+    },
+    "master.center_ignores_reserved": {
+      "type": "boolean",
+      "default": false,
+      "title": "Center on the whole screen",
+      "description": "The main window is centered without counting the space that bars take on the left and right.",
+      "x-when": {"option": "master.orientation", "equals": "center"},
+      "x-advanced": true
+    },
+    "master.always_keep_position": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep the size of a lone main window",
+      "description": "A window alone on the workspace keeps the size and place of the main window instead of filling the screen."
+    },
+    "master.focus_master_on_close": {
+      "type": "boolean",
+      "default": false,
+      "title": "Go to the main window after closing one",
+      "description": "When off, the closest window gets the focus."
+    },
+    "master.allow_small_split": {
+      "type": "boolean",
+      "default": false,
+      "title": "Allow a workspace with only main windows",
+      "description": "The last window of the stack can become a main window too. When a main window closes, one from the stack takes its place.",
+      "x-advanced": true
+    },
+    "master.smart_resizing": {
+      "type": "boolean",
+      "default": true,
+      "title": "Resize from the closest edges",
+      "description": "The edges closest to the pointer are the ones that move when a window is resized with the mouse.",
+      "x-advanced": true
+    },
+    "master.drop_at_cursor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Drop windows at the pointer",
+      "description": "A dragged window goes where the pointer is, not to the top or the end of the stack.",
+      "x-advanced": true
+    },
+    "scrolling.direction": {
+      "type": "string",
+      "enum": ["right", "left", "down", "up"],
+      "x-enumLabels": ["Right", "Left", "Down", "Up"],
+      "default": "right",
+      "title": "Direction",
+      "description": "Where new columns appear and the view scrolls to."
+    },
+    "scrolling.column_width": {
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.5,
+      "title": "Column width",
+      "description": "Part of the screen a new column takes. 1 is the whole screen.",
+      "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one."
+    },
+    "scrolling.explicit_column_widths": {
+      "type": "string",
+      "default": "0.333, 0.5, 0.667, 1.0",
+      "title": "Preset column widths",
+      "description": "Widths the resize command steps through, from the narrowest to the widest, separated by commas. 1 is the whole screen.",
+      "x-keywords": ["colresize"],
+      "x-advanced": true,
+      "$comment": "Hyprland skips the parts that are not numbers and keeps the others between 0.05 and 1."
+    },
+    "scrolling.fullscreen_on_one_column": {
+      "type": "boolean",
+      "default": true,
+      "title": "A lone column fills the screen",
+      "description": "When off, a column alone on the workspace keeps its width."
+    },
+    "scrolling.focus_fit_method": {
+      "type": "integer",
+      "enum": [1, 0],
+      "x-enumLabels": ["As little as needed", "To the center"],
+      "default": 1,
+      "title": "How far the view moves",
+      "description": "Where a column ends up on the screen when the view moves to it."
+    },
+    "scrolling.follow_focus": {
+      "type": "boolean",
+      "default": true,
+      "title": "The view follows the focus",
+      "description": "The view moves to the window that gets the focus. When off, it only moves in a few cases, such as when a window opens."
+    },
+    "scrolling.follow_min_visible": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.4,
+      "title": "Visible part needed to follow the mouse",
+      "description": "The view only follows the mouse to a window that already covers this much of the screen. 0 always follows.",
+      "x-when": {"option": "scrolling.follow_focus", "equals": true},
+      "x-advanced": true
+    },
+    "scrolling.wrap_focus": {
+      "type": "boolean",
+      "default": true,
+      "title": "Go around when changing the focus",
+      "description": "After the last column, the focus command of this layout goes to the first one, and the other way round.",
+      "x-when": {"option": "general.no_focus_fallback", "equals": false},
+      "x-advanced": true
+    },
+    "scrolling.wrap_swapcol": {
+      "type": "boolean",
+      "default": true,
+      "title": "Go around when moving columns",
+      "description": "After the last place, the command that swaps columns goes to the first one, and the other way round.",
+      "x-advanced": true
+    },
+    "layout.single_window_aspect_ratio": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 1000, "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [0, 0],
+      "title": "Proportion",
+      "description": "Width and height, such as 4 and 3. The window is centered and the rest of the screen stays empty. 0 and 0 fill the screen. The Scrolling layout does not use it.",
+      "x-keywords": ["aspect ratio", "ultrawide"]
+    },
+    "layout.single_window_aspect_ratio_tolerance": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.1,
+      "title": "Smallest empty space",
+      "description": "The proportion is only used when each empty side takes more than this part of the screen.",
+      "x-advanced": true
     },
     "decoration.rounding": {
       "type": "integer",
@@ -1272,6 +1629,92 @@
       },
       "general.allow_tearing": {
         "global": {"location": "config", "path": ["general", "allow_tearing"]}
+      },
+      "dwindle.preserve_split": {
+        "global": {"location": "config", "path": ["dwindle", "preserve_split"]}
+      },
+      "dwindle.force_split": {"global": {"location": "config", "path": ["dwindle", "force_split"]}},
+      "dwindle.smart_split": {"global": {"location": "config", "path": ["dwindle", "smart_split"]}},
+      "dwindle.use_active_for_splits": {
+        "global": {"location": "config", "path": ["dwindle", "use_active_for_splits"]}
+      },
+      "dwindle.default_split_ratio": {
+        "global": {"location": "config", "path": ["dwindle", "default_split_ratio"]}
+      },
+      "dwindle.split_bias": {"global": {"location": "config", "path": ["dwindle", "split_bias"]}},
+      "dwindle.split_width_multiplier": {
+        "global": {"location": "config", "path": ["dwindle", "split_width_multiplier"]}
+      },
+      "dwindle.smart_resizing": {
+        "global": {"location": "config", "path": ["dwindle", "smart_resizing"]}
+      },
+      "dwindle.precise_mouse_move": {
+        "global": {"location": "config", "path": ["dwindle", "precise_mouse_move"]}
+      },
+      "dwindle.permanent_direction_override": {
+        "global": {"location": "config", "path": ["dwindle", "permanent_direction_override"]}
+      },
+      "master.orientation": {"global": {"location": "config", "path": ["master", "orientation"]}},
+      "master.mfact": {"global": {"location": "config", "path": ["master", "mfact"]}},
+      "master.new_status": {"global": {"location": "config", "path": ["master", "new_status"]}},
+      "master.new_on_top": {"global": {"location": "config", "path": ["master", "new_on_top"]}},
+      "master.new_on_active": {
+        "global": {"location": "config", "path": ["master", "new_on_active"]}
+      },
+      "master.slave_count_for_center_master": {
+        "global": {"location": "config", "path": ["master", "slave_count_for_center_master"]}
+      },
+      "master.center_master_fallback": {
+        "global": {"location": "config", "path": ["master", "center_master_fallback"]}
+      },
+      "master.center_ignores_reserved": {
+        "global": {"location": "config", "path": ["master", "center_ignores_reserved"]}
+      },
+      "master.always_keep_position": {
+        "global": {"location": "config", "path": ["master", "always_keep_position"]}
+      },
+      "master.focus_master_on_close": {
+        "global": {"location": "config", "path": ["master", "focus_master_on_close"]}
+      },
+      "master.allow_small_split": {
+        "global": {"location": "config", "path": ["master", "allow_small_split"]}
+      },
+      "master.smart_resizing": {
+        "global": {"location": "config", "path": ["master", "smart_resizing"]}
+      },
+      "master.drop_at_cursor": {
+        "global": {"location": "config", "path": ["master", "drop_at_cursor"]}
+      },
+      "scrolling.direction": {"global": {"location": "config", "path": ["scrolling", "direction"]}},
+      "scrolling.column_width": {
+        "global": {"location": "config", "path": ["scrolling", "column_width"]}
+      },
+      "scrolling.explicit_column_widths": {
+        "global": {"location": "config", "path": ["scrolling", "explicit_column_widths"]}
+      },
+      "scrolling.fullscreen_on_one_column": {
+        "global": {"location": "config", "path": ["scrolling", "fullscreen_on_one_column"]}
+      },
+      "scrolling.focus_fit_method": {
+        "global": {"location": "config", "path": ["scrolling", "focus_fit_method"]}
+      },
+      "scrolling.follow_focus": {
+        "global": {"location": "config", "path": ["scrolling", "follow_focus"]}
+      },
+      "scrolling.follow_min_visible": {
+        "global": {"location": "config", "path": ["scrolling", "follow_min_visible"]}
+      },
+      "scrolling.wrap_focus": {
+        "global": {"location": "config", "path": ["scrolling", "wrap_focus"]}
+      },
+      "scrolling.wrap_swapcol": {
+        "global": {"location": "config", "path": ["scrolling", "wrap_swapcol"]}
+      },
+      "layout.single_window_aspect_ratio": {
+        "global": {"location": "config", "path": ["layout", "single_window_aspect_ratio"]}
+      },
+      "layout.single_window_aspect_ratio_tolerance": {
+        "global": {"location": "config", "path": ["layout", "single_window_aspect_ratio_tolerance"]}
       },
       "decoration.rounding": {"global": {"location": "config", "path": ["decoration", "rounding"]}},
       "decoration.rounding_power": {
