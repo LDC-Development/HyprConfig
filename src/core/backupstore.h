@@ -60,6 +60,9 @@ struct BackupResult
     // restore() only: a write failed (WriteFailed), and putting back the files it had already
     // changed failed too, so they are partly restored. The bridge has to say so.
     bool rollbackFailed = false;
+    // restore() and putBack() only: the folders they had to create, the outermost first. They stay,
+    // also after an error.
+    std::vector<std::filesystem::path> newFolders;
 
     [[nodiscard]] bool ok() const { return !error.has_value(); }
 };
@@ -109,14 +112,16 @@ class BackupStore
     // copy cannot be read), BackupFailed (the Restore backup failed; nothing written),
     // WriteFailed (a file could not be written; the files already changed are put back from the
     // Restore backup, and rollbackFailed says if that failed too).
-    // A file that is there keeps its current permissions; one made again gets the backup's.
+    // A file that is there keeps its current permissions; one made again gets the backup's. When
+    // its folder is gone, createParentFolders() makes it again.
     [[nodiscard]] BackupResult restore(std::string_view id,
                                        std::span<const std::filesystem::path> targetFiles);
 
     // Puts the files of a backup back without making a new backup: for a save whose write
-    // failed (ui-bridge §8.1, step 3). Same checks and errors as restore(), minus BackupFailed.
-    [[nodiscard]] std::optional<IssueCode>
-    putBack(std::string_view id, std::span<const std::filesystem::path> targetFiles);
+    // failed (ui-bridge §8.1, step 3). Same checks and errors as restore(), minus BackupFailed. The
+    // result has no id.
+    [[nodiscard]] BackupResult putBack(std::string_view id,
+                                       std::span<const std::filesystem::path> targetFiles);
 
   private:
     struct Loaded;
