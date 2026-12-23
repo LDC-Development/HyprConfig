@@ -1,4 +1,6 @@
 qt_add_library(hyprconfig_core STATIC
+    appplaces.cpp
+    appplaces.h
     atomicfile.cpp
     atomicfile.h
     backupstore.cpp

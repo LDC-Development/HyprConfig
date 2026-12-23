@@ -36,6 +36,7 @@ set(QT_QML_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 # The core is a library separate from the UI, so a CLI can reuse it later.
 add_subdirectory(src/core)
+add_subdirectory(src/modules/hyprland)
 
 # The UI, in QML modules that the app and the tests share.
 add_subdirectory(qml/controls)
@@ -53,7 +54,7 @@ qt_add_qml_module(hyprconfig
 )
 
 target_link_libraries(hyprconfig PRIVATE
-    hyprconfig_core hyprconfig_bridge hyprconfig_bridgeplugin
+    hyprconfig_core hyprconfig_bridge hyprconfig_bridgeplugin hyprconfig_hyprland
     hyprconfig_controlsplugin hyprconfig_windowplugin
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
@@ -96,6 +97,8 @@ install(DIRECTORY schemas/ DESTINATION "${CMAKE_INSTALL_DATADIR}/hyprconfig/sche
     FILES_MATCHING PATTERN "*.json")
 if(NOT PROJECT_BINARY_DIR STREQUAL PROJECT_SOURCE_DIR)
     file(CREATE_LINK "${PROJECT_SOURCE_DIR}/schemas" "${PROJECT_BINARY_DIR}/schemas" SYMBOLIC)
+    # Never installed: only an app in the build tree asks it (src/core/appplaces.h).
+    file(COPY tools/fake-hyprctl DESTINATION "${PROJECT_BINARY_DIR}")
 endif()
 
 install(TARGETS hyprconfig RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
