@@ -10,12 +10,16 @@ qt_add_library(hyprconfig_core STATIC
     issue.h
     json.cpp
     json.h
+    jsonwriter.cpp
+    jsonwriter.h
     luaescape.cpp
     luaescape.h
     luawriter.cpp
     luawriter.h
     optionrules.cpp
     optionrules.h
+    optionsearch.cpp
+    optionsearch.h
     optionvalues.cpp
     optionvalues.h
     scalarcheck.cpp
@@ -42,6 +46,10 @@ qt_add_library(hyprconfig_core STATIC
     schematext.h
     schematranslation.cpp
     schematranslation.h
+    storedcolor.cpp
+    storedcolor.h
+    targetfile.cpp
+    targetfile.h
     valuecheck.cpp
     valuecheck.h
     valueedit.cpp

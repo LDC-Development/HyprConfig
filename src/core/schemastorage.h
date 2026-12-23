@@ -3,9 +3,12 @@
 #include "core/json.h"
 #include "core/scalarschema.h"
 #include "core/schemabindings.h"
+#include "core/schemacatalog.h"
+#include "core/schemamigrations.h"
 #include "core/valueschema.h"
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -13,11 +16,12 @@
 #include <vector>
 
 // Internal to the readers of a schema file's `storage` (schemabindings.cpp and
-// schemamigrations.cpp): what they share. Not part of the core's interface.
+// schemamigrations.cpp) and to the loader (schemaloader.cpp): what they share. Not part of the
+// core's interface.
 namespace hyprconfig::core::schema::detail {
 
 // Paths with one path root, to find overlaps (docs/contracts/schema-format.md §9.2) without
-// comparing every pair. Paths in it never overlap each other.
+// comparing every pair.
 class PathTree
 {
   public:
@@ -25,7 +29,7 @@ class PathTree
     // has kMonitorPlaceholder where the other has a name, with equal segments before.
     [[nodiscard]] bool overlaps(const std::vector<std::string> &path) const;
 
-    // Adds a path that overlaps none.
+    // Adds a path. It may overlap others, such as those of another schema file.
     void add(const std::vector<std::string> &path);
 
   private:
@@ -61,6 +65,27 @@ class ContentsReader
     const Contents &readDefinition(const ValueSchema &definition);
 
     std::map<const ValueSchema *, Contents> m_definitions;
+};
+
+// Where the options that hold a command are stored, in one schema file or in all those of a target.
+class CommandPlaces
+{
+  public:
+    // `locations` must outlive this object.
+    explicit CommandPlaces(const Locations &locations) : m_locations(locations) {}
+
+    // Adds the commands of a file.
+    void add(const Catalog &catalog, const std::vector<Binding> &bindings);
+
+    // Whether the migration leaves them alone (§11.3): it is a Remove, or none of its paths
+    // overlaps one of theirs.
+    [[nodiscard]] bool allow(const Migration &migration) const;
+
+  private:
+    [[nodiscard]] bool meet(const Place &place) const;
+
+    const Locations &m_locations;
+    std::map<std::string, PathTree, std::less<>> m_paths; // by path root
 };
 
 // Reads an object with a `location` and a `path`, and nothing else. The location is one of

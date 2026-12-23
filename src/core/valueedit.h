@@ -116,4 +116,10 @@ applyEdit(const ValueSchema &schema, const CurrentValue &current, const ValueEdi
 [[nodiscard]] bool givesBack(const ValueSchema &schema, const json::Value &saved,
                              const json::Value &value);
 
+// Whether both values set the same command fields, at the same places and to the same: writing one
+// where the other is would then not touch a command (schema contract §13, rule 4). Null stands for
+// a value that is not set.
+[[nodiscard]] bool sameCommands(const ValueSchema &schema, const json::Value *a,
+                                const json::Value *b);
+
 } // namespace hyprconfig::core::schema

@@ -14,8 +14,14 @@
 namespace hyprconfig::core::schema {
 
 OptionValues::OptionValues(const Catalog &catalog, Version version, std::vector<SavedValue> saved)
-    : m_catalog(catalog), m_version(version), m_options(catalog.options.size())
+    : m_catalog(catalog), m_version(version)
 {
+    setSaved(std::move(saved));
+}
+
+void OptionValues::setSaved(std::vector<SavedValue> saved)
+{
+    m_options = std::vector<Scopes>(m_catalog.options.size());
     for (SavedValue &entry : saved) {
         const auto value = std::make_shared<const json::Value>(std::move(entry.value));
         m_options[entry.option].insert_or_assign(std::move(entry.monitor),
@@ -185,8 +191,63 @@ void OptionValues::discard()
         std::erase_if(scopes, [](const auto &scope) { return scope.second.saved == nullptr; });
         for (auto &[monitor, values] : scopes) {
             values.current = values.saved;
+            values.conflict = false;
         }
     }
+}
+
+void OptionValues::updateSaved(std::vector<SavedValue> saved)
+{
+    const std::vector<Scopes> before = std::move(m_options);
+    setSaved(std::move(saved));
+    for (std::size_t option = 0; option < before.size(); ++option) {
+        for (const auto &[monitor, old] : before[option]) {
+            if (old.current == old.saved) {
+                continue;
+            }
+            const SharedValue now = this->saved(option, monitor);
+            const bool untouched =
+                now == nullptr || old.saved == nullptr
+                    ? now == old.saved
+                    : givesBack(m_catalog.options[option].value, *old.saved, *now);
+            change(option, monitor, old.current);
+            if (isModified(option, monitor)) {
+                m_options[option].find(monitor)->second.conflict = old.conflict || !untouched;
+            }
+        }
+    }
+}
+
+std::vector<ValueConflict> OptionValues::conflicts() const
+{
+    std::vector<ValueConflict> found;
+    for (const std::size_t option : modifiedOptions()) {
+        for (const auto &[monitor, values] : m_options[option]) {
+            if (values.conflict) {
+                found.push_back({.option = option, .monitor = monitor});
+            }
+        }
+    }
+    return found;
+}
+
+std::vector<Issue> OptionValues::resolve(std::size_t option, std::string_view monitor,
+                                         bool keepMine)
+{
+    const auto found = m_options[option].find(monitor);
+    if (found == m_options[option].end() || !found->second.conflict) {
+        return refused(option, IssueCode::NoSuchConflict);
+    }
+    if (!keepMine) {
+        revert(option, monitor);
+        return {};
+    }
+    Values &values = found->second;
+    if (!sameCommands(m_catalog.options[option].value, values.current.get(), values.saved.get())) {
+        return refused(option, IssueCode::CommandInside);
+    }
+    values.conflict = false;
+    return {};
 }
 
 const OptionValues::Values *OptionValues::find(std::size_t option, std::string_view monitor) const
@@ -216,8 +277,11 @@ void OptionValues::change(std::size_t option, std::string_view monitor, SharedVa
         }
         return;
     }
-    scopes.insert_or_assign(std::string(monitor),
-                            Values{.saved = std::move(before), .current = std::move(value)});
+    const auto old = scopes.find(monitor);
+    const bool conflict = old != scopes.end() && old->second.conflict && value != before;
+    scopes.insert_or_assign(
+        std::string(monitor),
+        Values{.saved = std::move(before), .current = std::move(value), .conflict = conflict});
 }
 
 } // namespace hyprconfig::core::schema

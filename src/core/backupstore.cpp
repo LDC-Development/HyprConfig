@@ -275,6 +275,11 @@ bool removeFile(const fs::path &path)
     return fs::remove(path, error) && !error;
 }
 
+BackupResult failure(IssueCode error)
+{
+    return {.id = {}, .error = error, .newFolders = {}};
+}
+
 } // namespace
 
 // ---- BackupStore -------------------------------------------------------------------------------
@@ -340,7 +345,7 @@ std::optional<std::string> BackupStore::nextId(system_clock::time_point time) co
 
 BackupResult BackupStore::create(std::span<const fs::path> files, BackupReason reason)
 {
-    const auto failed = [] { return BackupResult{.id = {}, .error = IssueCode::BackupFailed}; };
+    const auto failed = [] { return failure(IssueCode::BackupFailed); };
     if (files.empty()) {
         return failed();
     }
@@ -422,7 +427,7 @@ BackupResult BackupStore::create(std::span<const fs::path> files, BackupReason r
     }
 
     prune();
-    return {.id = id, .error = std::nullopt};
+    return {.id = id, .error = std::nullopt, .newFolders = {}};
 }
 
 std::vector<BackupInfo> BackupStore::list() const
@@ -526,6 +531,7 @@ struct Applied
     bool ok = true;
     // The paths that were written or removed.
     std::vector<fs::path> changed;
+    std::vector<fs::path> newFolders;
 };
 
 // Writes the files of a loaded backup back, and removes those it recorded as missing. Goes on
@@ -544,7 +550,8 @@ Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nu
         if (entry.file.existed) {
             std::error_code error;
             const bool there = fs::symlink_status(path, error).type() != fs::file_type::not_found;
-            done = writeFileAtomically(path, entry.bytes,
+            done = (there || createParentFolders(path, result.newFolders)) &&
+                   writeFileAtomically(path, entry.bytes,
                                        there ? std::nullopt : std::optional(entry.permissions));
         } else {
             done = removeFile(path);
@@ -560,24 +567,25 @@ Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nu
 
 } // namespace
 
-std::optional<IssueCode> BackupStore::putBack(std::string_view id,
-                                              std::span<const fs::path> targetFiles)
+BackupResult BackupStore::putBack(std::string_view id, std::span<const fs::path> targetFiles)
 {
     Loaded loaded;
     if (const auto error = load(id, targetFiles, loaded)) {
-        return error;
+        return failure(*error);
     }
-    if (!applyEntries(loaded.entries).ok) {
-        return IssueCode::WriteFailed;
+    Applied applied = applyEntries(loaded.entries);
+    BackupResult result{.id = {}, .error = {}, .newFolders = std::move(applied.newFolders)};
+    if (!applied.ok) {
+        result.error = IssueCode::WriteFailed;
     }
-    return std::nullopt;
+    return result;
 }
 
 BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path> targetFiles)
 {
     Loaded loaded;
     if (const auto error = load(id, targetFiles, loaded)) {
-        return {.id = {}, .error = error};
+        return failure(*error);
     }
 
     std::vector<fs::path> paths;
@@ -590,13 +598,15 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
     if (!made.ok()) {
         return made;
     }
-    const Applied applied = applyEntries(loaded.entries);
+    Applied applied = applyEntries(loaded.entries);
+    made.newFolders = std::move(applied.newFolders);
     if (!applied.ok) {
         // Put back the files this restore changed, from the backup it just made.
         Loaded before;
         const bool rolledBack = !load(made.id, targetFiles, before) &&
                                 applyEntries(before.entries, &applied.changed).ok;
-        return {.id = made.id, .error = IssueCode::WriteFailed, .rollbackFailed = !rolledBack};
+        made.error = IssueCode::WriteFailed;
+        made.rollbackFailed = !rolledBack;
     }
     return made;
 }

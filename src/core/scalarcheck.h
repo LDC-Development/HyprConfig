@@ -72,8 +72,8 @@ enum class Format : std::uint8_t
 
 // §5.3 `hyprland-option`: 1 to 8 segments separated by `:`, at most 128 characters in total.
 // Each segment starts with a lowercase ASCII letter, followed by lowercase ASCII letters, digits,
-// `_`, `.` or `-`, and contains neither `--` nor `..`. Syntax only: it does not check that
-// Hyprland has the option.
+// `_`, `.` or `-`, contains neither `--` nor `..`, and does not end in `.` or `-`. Syntax only: it
+// does not check that Hyprland has the option.
 [[nodiscard]] bool isHyprlandOption(std::string_view text);
 
 // Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name`, `workspace` and

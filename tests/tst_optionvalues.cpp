@@ -195,6 +195,13 @@ class TestOptionValues : public QObject
     void commandsCannotBeReset();
     void conditions();
     void randomChanges();
+    void changedOutside_data();
+    void changedOutside();
+    void changedOutsideTwice();
+    void conflictsEndWithTheChange();
+    void oldCommandsAreNotWrittenBack_data();
+    void oldCommandsAreNotWrittenBack();
+    void randomMerges();
 };
 
 void TestOptionValues::inheritance()
@@ -561,6 +568,269 @@ void TestOptionValues::randomChanges()
         }
     }
     QVERIFY(modifiedSeen > 5000);
+}
+
+void TestOptionValues::changedOutside_data()
+{
+    // Of the option "margins" at the global scope; nothing stands for "not set". `value` is what
+    // the user has afterwards.
+    QTest::addColumn<QString>("before");
+    QTest::addColumn<QString>("mine");
+    QTest::addColumn<QString>("theirs");
+    QTest::addColumn<QString>("value");
+    QTest::addColumn<bool>("modified");
+    QTest::addColumn<bool>("conflict");
+    const QString one = R"({"a":1})";
+    const QString two = R"({"a":2})";
+    const QString three = R"({"a":3})";
+    const QString none;
+    QTest::newRow("nobody changed it") << one << one << one << one << false << false;
+    QTest::newRow("only they changed it") << one << one << two << two << false << false;
+    QTest::newRow("only they set it") << none << none << two << two << false << false;
+    QTest::newRow("only they removed it") << one << one << none << none << false << false;
+    QTest::newRow("only I changed it") << one << two << one << two << true << false;
+    QTest::newRow("only I set it") << none << two << none << two << true << false;
+    QTest::newRow("only I reset it") << one << none << one << none << true << false;
+    QTest::newRow("both, the same") << one << two << two << two << false << false;
+    QTest::newRow("both set it, the same") << none << two << two << two << false << false;
+    QTest::newRow("both removed it") << one << none << none << none << false << false;
+    QTest::newRow("both, not the same") << one << two << three << two << true << true;
+    QTest::newRow("both set it") << none << two << three << two << true << true;
+    QTest::newRow("I reset, they changed") << one << none << three << none << true << true;
+    QTest::newRow("I changed, they removed") << one << two << none << two << true << true;
+    // The order of the fields says nothing; a field that the schema does not know does.
+    QTest::newRow("the same in another order")
+        << R"({"a":1,"b":2})" << R"({"a":5,"b":2})" << R"({"b":2,"a":1})" << R"({"a":5,"b":2})"
+        << true << false;
+    QTest::newRow("they changed an unknown field")
+        << R"({"a":1,"z":1})" << R"({"a":2,"z":1})" << R"({"a":1,"z":2})" << R"({"a":2,"z":1})"
+        << true << true;
+}
+void TestOptionValues::changedOutside()
+{
+    QFETCH(const QString, before);
+    QFETCH(const QString, mine);
+    QFETCH(const QString, theirs);
+    QFETCH(const QString, value);
+    QFETCH(const bool, modified);
+    QFETCH(const bool, conflict);
+    const std::string old = before.toStdString();
+    const std::string given = mine.toStdString();
+    const std::string now = theirs.toStdString();
+    const std::size_t margins = indexOf("margins");
+    const auto files = [](const std::string &text) {
+        std::vector<SavedValue> saved;
+        if (!text.empty()) {
+            saved.push_back({.option = indexOf("margins"), .monitor = "", .value = parsed(text)});
+        }
+        return saved;
+    };
+
+    for (const bool keepMine : {true, false}) {
+        OptionValues values(catalog(), Version{.major = 1}, files(old));
+        if (given.empty()) {
+            QCOMPARE(outcome(values.reset(margins, "")), "ok");
+        } else if (given != old) {
+            QCOMPARE(set(values, "margins", "", QString(mine).remove(",\"z\":1").toStdString()),
+                     "ok");
+        }
+        QVERIFY(holds(values.value(margins, ""), given));
+
+        values.updateSaved(files(now));
+        QVERIFY(holds(values.value(margins, ""), value.toStdString()));
+        QVERIFY(holds(values.saved(margins, ""), now));
+        QCOMPARE(values.isModified(margins, ""), modified);
+        QCOMPARE(values.conflicts().size(), std::size_t{conflict ? 1U : 0U});
+
+        const std::vector<Issue> done = values.resolve(margins, "", keepMine);
+        QCOMPARE(outcome(done), conflict ? "ok" : "NoSuchConflict margins");
+        QVERIFY(values.conflicts().empty());
+        const bool kept = keepMine || !conflict;
+        QVERIFY(holds(values.value(margins, ""), kept ? value.toStdString() : now));
+        QCOMPARE(values.isModified(margins, ""), kept && modified);
+        QVERIFY(holds(values.saved(margins, ""), now));
+    }
+}
+
+void TestOptionValues::changedOutsideTwice()
+{
+    const std::size_t size = indexOf("size");
+    const auto update = [](OptionValues &values, std::string_view text) {
+        std::vector<SavedValue> saved;
+        saved.push_back({.option = indexOf("size"), .monitor = "DP-1", .value = parsed(text)});
+        values.updateSaved(std::move(saved));
+    };
+    OptionValues values = valuesOf({{"size", "DP-1", "1"}});
+    QCOMPARE(set(values, "size", "DP-1", "2"), "ok");
+    update(values, "3");
+    // Nothing changed since, but the user still has to pick.
+    update(values, "3");
+    QCOMPARE(values.conflicts().size(), std::size_t{1});
+    QCOMPARE(values.conflicts()[0].option, size);
+    QCOMPARE(values.conflicts()[0].monitor, "DP-1");
+    update(values, "4");
+    QCOMPARE(values.conflicts().size(), std::size_t{1});
+    QVERIFY(holds(values.saved(size, "DP-1"), "4"));
+    // Once the user picked, only a new change asks again.
+    QCOMPARE(outcome(values.resolve(size, "DP-1", true)), "ok");
+    update(values, "4");
+    QVERIFY(values.conflicts().empty());
+    update(values, "5");
+    QCOMPARE(values.conflicts().size(), std::size_t{1});
+    // They end up with what the user has.
+    update(values, "2");
+    QVERIFY(values.conflicts().empty());
+    QVERIFY(!values.isModified(size, "DP-1"));
+}
+
+void TestOptionValues::conflictsEndWithTheChange()
+{
+    const std::size_t size = indexOf("size");
+    const auto conflicting = [size] {
+        OptionValues values = valuesOf({{"size", "", "1"}});
+        const std::string done = set(values, "size", "", "2");
+        std::vector<SavedValue> saved;
+        saved.push_back({.option = size, .monitor = "", .value = parsed("3")});
+        values.updateSaved(std::move(saved));
+        if (done != "ok" || values.conflicts().size() != 1) {
+            qFatal("there should be a conflict");
+        }
+        return values;
+    };
+    OptionValues another = conflicting();
+    QCOMPARE(set(another, "size", "", "4"), "ok");
+    QCOMPARE(another.conflicts().size(), std::size_t{1});
+    QCOMPARE(set(another, "size", "", "3"), "ok"); // the same as in the file
+    QVERIFY(another.conflicts().empty());
+    QCOMPARE(set(another, "size", "", "4"), "ok");
+    QVERIFY(another.conflicts().empty());
+
+    OptionValues reverted = conflicting();
+    reverted.revert(size, "");
+    QVERIFY(reverted.conflicts().empty());
+    QVERIFY(holds(reverted.value(size, ""), "3"));
+
+    OptionValues discarded = conflicting();
+    discarded.discard();
+    QVERIFY(discarded.conflicts().empty());
+    QVERIFY(holds(discarded.value(size, ""), "3"));
+    // The next change is a new one, not the discarded conflict again.
+    QCOMPARE(set(discarded, "size", "", "4"), "ok");
+    QVERIFY(discarded.conflicts().empty());
+}
+
+void TestOptionValues::oldCommandsAreNotWrittenBack_data()
+{
+    // The file had [{"on":true,"run":"old"}], and the user turned "on" off.
+    QTest::addColumn<QString>("theirs");
+    QTest::addColumn<bool>("allowed");
+    QTest::newRow("another command") << R"([{"on":true,"run":"new"}])" << false;
+    QTest::newRow("no command any more") << R"([{"on":true}])" << false;
+    QTest::newRow("no step any more") << "[]" << false;
+    QTest::newRow("not set any more") << "" << false;
+    QTest::newRow("one more step") << R"([{"on":true,"run":"old"},{"run":"new"}])" << false;
+    QTest::newRow("another order") << R"([{"on":true},{"run":"old"}])" << false;
+    QTest::newRow("another type") << R"({"on":true,"run":"old"})" << false;
+    QTest::newRow("a step of another type") << R"(["old"])" << false;
+    QTest::newRow("the same command") << R"([{"on":true,"run":"old","new":1}])" << true;
+    QTest::newRow("one more step without a command")
+        << R"([{"on":true,"run":"old"},{"on":true}])" << true;
+}
+void TestOptionValues::oldCommandsAreNotWrittenBack()
+{
+    QFETCH(const QString, theirs);
+    QFETCH(const bool, allowed);
+    const std::size_t steps = indexOf("steps");
+    OptionValues values = valuesOf({{"steps", "", R"([{"on":true,"run":"old"}])"}});
+    QCOMPARE(set(values, "steps", "", "false", {std::size_t{0}, "on"}), "ok");
+    std::vector<SavedValue> saved;
+    if (!theirs.isEmpty()) {
+        saved.push_back({.option = steps, .monitor = "", .value = parsed(theirs.toStdString())});
+    }
+    values.updateSaved(std::move(saved));
+    QCOMPARE(values.conflicts().size(), std::size_t{1});
+    QCOMPARE(outcome(values.resolve(steps, "", true)), allowed ? "ok" : "CommandInside steps");
+    QCOMPARE(values.conflicts().empty(), allowed);
+    if (!allowed) {
+        // The file's value can always be taken.
+        QCOMPARE(outcome(values.resolve(steps, "", false)), "ok");
+        QVERIFY(holds(values.value(steps, ""), theirs.toStdString()));
+        QVERIFY(values.modifiedOptions().empty());
+    }
+}
+
+void TestOptionValues::randomMerges()
+{
+    // Against a simple model of one option in three scopes: what the file has, what the user has,
+    // and whether they wait for the user.
+    struct Scope
+    {
+        std::string file;
+        std::string mine;
+        bool conflict = false;
+    };
+    const std::size_t size = indexOf("size");
+    const std::vector<std::string> names{"", "DP-1", "DP-2"};
+    const std::vector<std::string> choices{"", "1", "2", "3"};
+    constexpr std::uint32_t seed = 20261223; // the same run every time
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
+    std::mt19937 random(seed);
+    const auto pick = [&random](const std::vector<std::string> &from) -> const std::string & {
+        return from[std::uniform_int_distribution<std::size_t>(0, from.size() - 1)(random)];
+    };
+    OptionValues values = valuesOf({});
+    std::map<std::string, Scope> model{{"", {}}, {"DP-1", {}}, {"DP-2", {}}};
+    int conflictsSeen = 0;
+    for (int step = 0; step < 5000; ++step) {
+        const int action = std::uniform_int_distribution(0, 9)(random);
+        const std::string &name = pick(names);
+        Scope &scope = model[name];
+        if (action < 3) {
+            std::vector<SavedValue> saved;
+            for (auto &[monitor, at] : model) {
+                const std::string &now = pick(choices);
+                if (!now.empty()) {
+                    saved.push_back({.option = size, .monitor = monitor, .value = parsed(now)});
+                }
+                if (at.mine == at.file) {
+                    at.mine = now;
+                }
+                at.conflict = at.mine != now && (at.conflict || now != at.file);
+                at.file = now;
+            }
+            values.updateSaved(std::move(saved));
+        } else if (action < 5) {
+            const bool keepMine = action == 3;
+            QCOMPARE(outcome(values.resolve(size, name, keepMine)),
+                     scope.conflict ? "ok" : "NoSuchConflict size");
+            if (scope.conflict && !keepMine) {
+                scope.mine = scope.file;
+            }
+            scope.conflict = false;
+        } else {
+            scope.mine = pick(choices);
+            QCOMPARE(scope.mine.empty() ? outcome(values.reset(size, name))
+                                        : set(values, "size", name, scope.mine),
+                     "ok");
+            scope.conflict = scope.conflict && scope.mine != scope.file;
+        }
+        std::vector<std::string> conflicts;
+        for (const auto &[monitor, at] : model) {
+            QVERIFY(holds(values.saved(size, monitor), at.file));
+            QVERIFY(holds(values.value(size, monitor), at.mine));
+            QCOMPARE(values.isModified(size, monitor), at.mine != at.file);
+            if (at.conflict) {
+                conflicts.push_back(monitor);
+            }
+        }
+        std::vector<std::string> found;
+        for (const ValueConflict &conflict : values.conflicts()) {
+            found.push_back(conflict.monitor);
+        }
+        QCOMPARE(found, conflicts);
+        conflictsSeen += static_cast<int>(found.size());
+    }
+    QVERIFY(conflictsSeen > 1000);
 }
 
 } // namespace
