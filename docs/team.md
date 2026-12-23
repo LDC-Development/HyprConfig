@@ -47,6 +47,8 @@ written against it, and changed only by a PR both maintainers approve:
 
 - `docs/contracts/schema-format.md` — the schema format (core ↔ UI ↔ modules).
 - `docs/contracts/ui-bridge.md` — what the C++ core exposes to QML (core ↔ UI).
+- `docs/contracts/module-interface.md` — what each module tells the core, and what the core does
+  for it (core ↔ modules).
 - `docs/contracts/analysis-helper.md` — what the analysis asks the privileged helper to do
   (analysis ↔ helper, Phase 3).
 
