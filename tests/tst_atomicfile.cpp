@@ -12,6 +12,7 @@
 #include <string>
 #include <system_error>
 #include <variant>
+#include <vector>
 
 using namespace hyprconfig::core;
 namespace fs = std::filesystem;
@@ -139,6 +140,44 @@ class TestAtomicFile : public QObject
         const auto path = home() / "missing" / "file";
         QVERIFY(!writeFileAtomically(path, "x"));
         QVERIFY(!fs::exists(path.parent_path()));
+    }
+
+    void createsTheMissingFolders()
+    {
+        fs::create_directory(home() / "there");
+        std::vector<fs::path> created;
+        QVERIFY(createParentFolders(home() / "there/a/b/file", created));
+        QCOMPARE(created, (std::vector<fs::path>{home() / "there/a", home() / "there/a/b"}));
+        QCOMPARE(modeOf(home() / "there/a"), fs::perms::owner_all);
+        QCOMPARE(modeOf(home() / "there/a/b"), fs::perms::owner_all);
+        QVERIFY(!fs::exists(home() / "there/a/b/file"));
+
+        // Nothing is left to do.
+        created.clear();
+        QVERIFY(createParentFolders(home() / "there/a/b/file", created));
+        QVERIFY(created.empty());
+    }
+
+    void createsFoldersBehindALink()
+    {
+        fs::create_directory(home() / "dotfiles");
+        fs::create_directory_symlink(home() / "dotfiles", home() / "config");
+        std::vector<fs::path> created;
+        QVERIFY(createParentFolders(home() / "config/a/file", created));
+        QCOMPARE(created, (std::vector<fs::path>{home() / "config/a"}));
+        QVERIFY(fs::is_directory(home() / "dotfiles/a"));
+    }
+
+    void createsNoFolderWhereSomethingElseIs()
+    {
+        QVERIFY(writeFileAtomically(home() / "file", "x"));
+        fs::create_symlink(home() / "nowhere", home() / "broken");
+        std::vector<fs::path> created;
+        QVERIFY(!createParentFolders(home() / "file/a/b", created));
+        QVERIFY(!createParentFolders(home() / "broken/a/b", created));
+        QVERIFY(created.empty());
+        QVERIFY(!fs::exists(home() / "nowhere"));
+        QCOMPARE(contentOf(home() / "file"), std::string("x"));
     }
 
     void leavesNoTemporaryFiles()
