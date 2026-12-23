@@ -28,6 +28,9 @@ namespace hyprconfig::core::schema {
 // The segment of a path that stands for the name of a monitor (§9.2).
 inline constexpr std::string_view kMonitorPlaceholder = "{monitor}";
 
+// The most segments a path has (§9.2). Lua refuses a file whose tables nest almost 200 deep.
+inline constexpr std::size_t kMaxPathSegments = 16;
+
 // The format of a location's file (§9.1).
 enum class FileFormat : std::uint8_t
 {
@@ -43,6 +46,13 @@ enum class Scope : std::uint8_t
     Monitor,
 };
 
+// How a location of the monitor scope keeps the monitors apart (§9.1).
+enum class MonitorsIn : std::uint8_t
+{
+    Files, // each has a file, or a part of one, that the module picks by the monitor's name
+    Keys,  // all are in one tree of keys, and the path has kMonitorPlaceholder
+};
+
 // A place the target's module knows how to read and write (§9.1).
 struct Location
 {
@@ -51,6 +61,7 @@ struct Location
     Scope scope = Scope::Global;
     std::string pathRoot; // an id shared by the locations whose paths start at the same point of
                           // the same file; its own id when there is no other
+    std::optional<MonitorsIn> monitorsIn = std::nullopt; // set exactly for the monitor scope
 };
 
 // The locations of one module. Made only by makeLocations().
@@ -70,9 +81,9 @@ class Locations
 };
 
 // Checks what §9.1 asks of a module's locations: ids and path roots with the syntax of §3, no
-// repeated id, and one format for the locations that share a path root. Returns nothing when one
-// of these does not hold, which is a mistake in the module. Whether locations of the same file have
-// the right path roots is up to the module.
+// repeated id, one format for the locations that share a path root, and `monitorsIn` for the
+// monitor scope only. Returns nothing when one of these does not hold, which is a mistake in the
+// module. Whether locations of the same file have the right path roots is up to the module.
 [[nodiscard]] std::optional<Locations> makeLocations(std::vector<Location> locations);
 
 // Where an option is stored for one scope.
@@ -80,13 +91,14 @@ struct Place
 {
     std::size_t location = 0; // index in Locations::all()
 
-    // The keys that lead to the value, at least one. All but the one at `monitorAt` pass
+    // The keys that lead to the value, 1 to kMaxPathSegments. All but the one at `monitorAt` pass
     // isPathSegment(), and in a `lua` location isLuaPathSegment().
     std::vector<std::string> path;
 
-    // The index in `path` of kMonitorPlaceholder, only for the monitor scope. Before the path is
-    // used, that segment is replaced by a monitor name that passes isMonitorName(). In Lua the name
-    // is written as an escaped string key, never as a bare one (§9.2).
+    // The index in `path` of kMonitorPlaceholder. In a binding it is set exactly when the location
+    // keeps its monitors in keys, so no two monitors share a key. Before the path is used, that
+    // segment is replaced by a monitor name that passes isMonitorName(). In Lua the name is written
+    // as an escaped string key, never as a bare one (§9.2).
     std::optional<std::size_t> monitorAt;
 };
 

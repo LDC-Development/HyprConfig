@@ -117,6 +117,24 @@ class ConformanceTest(unittest.TestCase):
                 if not case["valid"]:
                     self.assertIn(case["where"], [p.where for p in problems])
 
+    def test_targets(self):
+        base = read(CONFORMANCE / "documents.json")["base"]
+        for case in read(CONFORMANCE / "targets.json")["cases"]:
+            with self.subTest(case["name"]), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp) / "example_shell"
+                folder.mkdir()
+                for name, changes in case["files"].items():
+                    (folder / name).write_text(json.dumps(change(base, changes)), encoding="utf-8")
+                # By whether it is a warning. One place can break a rule twice.
+                found = {True: set(), False: set()}
+                for path, problems in new_checker().check_target(folder).items():
+                    for problem in problems:
+                        found[problem.warning].add((path.name, problem.where))
+                expected = set() if case["valid"] else {(case["file"], case["where"])}
+                self.assertEqual(found[False], expected)
+                warnings = {(w["file"], w["where"]) for w in case.get("warnings", [])}
+                self.assertEqual(found[True], warnings)
+
     def test_translations(self):
         meta = new_checker().meta
         cases = read(CONFORMANCE / "translations.json")
@@ -255,6 +273,26 @@ class OverlapTest(unittest.TestCase):
                     self.assertIsNone(tree.add(first, "first"))
                     found = tree.add(second, "second") is not None
                     self.assertEqual(found, check.paths_overlap(first, second))
+
+
+class LocationsTest(unittest.TestCase):
+    """The list of locations is ours, so a mistake in it stops the checker."""
+
+    def load(self, location):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "locations.json"
+            path.write_text(json.dumps({"targets": {"x": {"main": location}}}), encoding="utf-8")
+            return check.load_locations([path])
+
+    def test_monitors_in(self):
+        shared = {"format": "json", "pathRoot": "main"}
+        for good in ({"scope": "global"}, {"scope": "monitor", "monitorsIn": "files"},
+                     {"scope": "monitor", "monitorsIn": "keys"}):
+            self.assertEqual(self.load(shared | good), {"x": {"main": shared | good}})
+        for bad in ({"scope": "monitor"}, {"scope": "global", "monitorsIn": "files"},
+                    {"scope": "monitor", "monitorsIn": "both"}):
+            with self.subTest(bad), self.assertRaises(check.CheckerError):
+                self.load(shared | bad)
 
 
 class MetaSchemaTest(unittest.TestCase):

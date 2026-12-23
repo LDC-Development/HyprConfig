@@ -24,13 +24,13 @@ Locations are defined by a module in C++, never by a schema (contract §9.1), an
 rejects a schema that uses a location its module does not define. To load this file, a test
 defines a fake `example_shell` module with these locations:
 
-| Location id | Format | Scope | Path root | Meaning |
-|---|---|---|---|---|
-| `main` | json | global | `main` | The main config file. |
-| `main_monitor` | json | monitor | `main_monitor` | One file per monitor, overriding `main`. |
-| `secrets` | json | global | `secrets` | A separate file for tokens. |
-| `extras` | lua | global | `extras` | A Lua file the shell reads. |
-| `extras_monitor` | lua | monitor | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
+| Location id | Format | Scope | Monitors in | Path root | Meaning |
+|---|---|---|---|---|---|
+| `main` | json | global | | `main` | The main config file. |
+| `main_monitor` | json | monitor | `files` | `main_monitor` | One file per monitor, overriding `main`. |
+| `secrets` | json | global | | `secrets` | A separate file for tokens. |
+| `extras` | lua | global | | `extras` | A Lua file the shell reads. |
+| `extras_monitor` | lua | monitor | `keys` | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
 
 `locations.json`, next to this file, holds the same table for the tests and for
 `tools/check_schemas.py`.
@@ -73,7 +73,7 @@ which has `"x-until": "1.5.0"`.
 | §9.3 `colorEncoding` | `hex_rgb` (`panel.accent`), `hex_argb` (`panel.border`), `hypr_rgba` (`game_mode.border_color`), `hex_rgba` written out (`appearance.highlight_gradients`) and by default (`panel.inactive_border`) |
 | §10 plain text | the default of `notifications.battery_warning` contains markup and must be shown as written, never rendered |
 | §11.2 `x-since`, `x-until` | `media.visualizer_rate` (since 1.2.0), `general.legacy_mode` (until 1.5.0) |
-| §11.3 migrations | `rename` (`wallpaper_mode_renamed`, plus `_monitor` for the per-monitor files), `rename` across locations with a `note` (`weather_token_moved`), `rename` with `int_to_bool` (`osd_mode_became_enabled`) and with `scale` (`idle_timeout_now_in_ms`), `retype` with `bool_to_int` (`pointer_follow_became_mode`) and `wrap_in_list` (`hidden_items_became_list`), `rename_value` (`visibility_values_renamed`), `remove` (`legacy_mode_removed`), and a `rename` without `convert` of a command field (`lock_command_moved`) |
+| §11.3 migrations | `rename` (`wallpaper_mode_renamed`, plus `_monitor` for the per-monitor files), `rename` across locations with a `note` (`weather_token_moved`), `rename` with `int_to_bool` (`osd_mode_became_enabled`) and with `scale` (`idle_timeout_now_in_ms`), `retype` with `bool_to_int` (`pointer_follow_became_mode`) and `wrap_in_list` (`hidden_items_became_list`), `rename_value` (`visibility_values_renamed`), and `remove` (`legacy_mode_removed`) |
 
 ### Translations
 

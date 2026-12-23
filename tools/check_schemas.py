@@ -14,11 +14,13 @@ It checks every schema and translation file of a target, in three steps:
 2. The structure, with the meta-schema in tools/schema-format.meta.json: known keywords only,
    each with the right kind of value.
 3. The rules a JSON Schema cannot express: defaults that are valid, bounds that leave a value,
-   every option in one section and with one binding, paths that do not overlap, conditions
-   without cycles, plain texts, version ranges and translation keys.
+   every option in one section and with one binding, paths that do not overlap, migrations that
+   leave the commands of every file alone, conditions without cycles, plain texts, version ranges
+   and translation keys.
 
 Step 3 only runs on a file that passed the first two. The exit code is 1 when a file breaks the
-contract. A translation key that matches nothing is only a warning, as in the contract.
+contract. Two things are only warnings: a translation key that matches nothing, as in the
+contract, and an option without a command stored where another file of the target has one.
 
 The core's loader has the last word at run time. Both run the shared cases in
 tests/data/schemas/conformance/, so they accept and reject the same files.
@@ -983,12 +985,27 @@ def parse_version(text: str) -> Version | None:
 # --------------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class BoundPlace:
+    """Where an option is stored for one scope."""
+
+    option: str
+    scope: str
+    root: str  # the path root of its location
+    path: list[str]
+    command: bool  # the option holds a command somewhere in its value
+
+    def meets(self, root: str | None, path: list[str]) -> bool:
+        return self.root == root and paths_overlap(self.path, path)
+
+
 @dataclass
 class SchemaFile:
     """What the target needs to know about one of its files, after the file was checked."""
 
     name: str
     document: dict[str, Any] | None = None  # only when the structure is right
+    places: list[BoundPlace] = field(default_factory=list)  # as document
     low: Version | None = None
     high: Version | None = None
     problems: list[Problem] = field(default_factory=list)
@@ -1205,10 +1222,6 @@ class DocumentChecker:
     def _place(self, name: str, option: dict[str, Any], scope: str, place: dict[str, Any],
                where: str, trees: dict[str, PathTree]) -> Iterator[Problem]:
         path = place["path"]
-        if path.count(MONITOR_PLACEHOLDER) > (1 if scope == "monitor" else 0):
-            yield Problem(step(where, "path"),
-                          f"{MONITOR_PLACEHOLDER} may appear once, and only in the monitor scope")
-            return
         yield from self._location(place, where)
         location = self.locations.get(place["location"])
         if location is None:
@@ -1216,6 +1229,13 @@ class DocumentChecker:
         if location["scope"] != scope:
             yield Problem(step(where, "location"),
                           f"is a location for the {location['scope']} scope")
+            return
+        in_keys = location.get("monitorsIn") == "keys"
+        if path.count(MONITOR_PLACEHOLDER) != (1 if in_keys else 0):
+            yield Problem(step(where, "path"),
+                          f"needs {MONITOR_PLACEHOLDER} exactly once" if in_keys else
+                          f"{MONITOR_PLACEHOLDER} is only for locations with monitors in keys")
+            return
         if location["format"] == "lua":
             for node in self.nodes.below(option):
                 for field_name in node.get("properties", {}):
@@ -1240,12 +1260,7 @@ class DocumentChecker:
 
     def _migrations(self) -> Iterator[Problem]:
         ids: set[str] = set()
-        commands = [
-            (name, place)
-            for name, option in self.options.items()
-            if any(node.get("x-executes") for node in self.nodes.below(option))
-            for place in self._places(name)
-        ]
+        places = self.places()
         for i, migration in enumerate(self.document["storage"].get("migrations", [])):
             where = step("/storage/migrations", i)
             if migration["id"] in ids:
@@ -1259,28 +1274,40 @@ class DocumentChecker:
             for key in ("from", "to", "at"):
                 if key in migration:
                     yield from self._location(migration[key], step(where, key))
-                    yield from self._command_rule(migration, migration[key], commands, where)
+                    location = self.locations.get(migration[key]["location"], {})
+                    if location.get("monitorsIn") == "keys":
+                        yield Problem(step(step(where, key), "location"),
+                                      "keeps its monitors in keys, so it can't be migrated")
+            if migration["op"] == "rename":
+                yield from self._rename(migration, step(where, "to"))
+            for name in changed_commands(migration, places, self.locations):
+                yield Problem(where, f"only a remove may touch {name}, which holds a command")
             if migration["op"] == "rename_value":
-                yield from self._renamed_values(migration, where)
+                yield from self._renamed_values(migration, places, where)
 
-    def _places(self, option: str) -> list[dict[str, Any]]:
-        binding = self.bindings.get(option, {})
-        return [binding[scope] for scope in ("global", "monitor") if scope in binding]
+    def places(self) -> list[BoundPlace]:
+        """Where each option is stored, in the order of the options."""
+        return [
+            BoundPlace(name, scope, location["pathRoot"], place["path"],
+                       any(node.get("x-executes") for node in self.nodes.below(option)))
+            for name, option in self.options.items()
+            for scope, place in self.bindings.get(name, {}).items()
+            if scope != "colorEncoding"
+            and (location := self.locations.get(place["location"])) is not None
+        ]
 
-    def _same_root(self, a: dict[str, Any], b: dict[str, Any]) -> bool:
-        first, second = (self.locations.get(place["location"]) for place in (a, b))
-        return bool(first and second) and first["pathRoot"] == second["pathRoot"]
-
-    def _command_rule(self, migration: dict[str, Any], place: dict[str, Any],
-                      commands: list[tuple[str, dict[str, Any]]], where: str) -> Iterator[Problem]:
-        moves_only = migration["op"] == "rename" and "convert" not in migration
-        if moves_only or migration["op"] == "remove":
+    def _rename(self, migration: dict[str, Any], where: str) -> Iterator[Problem]:
+        old, new = migration["from"], migration["to"]
+        first, second = (self.locations.get(place["location"]) for place in (old, new))
+        if first is None or second is None:
             return
-        for name, bound in commands:
-            if self._same_root(place, bound) and paths_overlap(place["path"], bound["path"]):
-                yield Problem(where, f"would convert {name}, which holds a command")
+        if first["scope"] != second["scope"]:
+            yield Problem(step(where, "location"), f"has another scope than {old['location']}")
+        if first["pathRoot"] == second["pathRoot"] and paths_overlap(old["path"], new["path"]):
+            yield Problem(step(where, "path"), "overlaps the path in from")
 
-    def _renamed_values(self, migration: dict[str, Any], where: str) -> Iterator[Problem]:
+    def _renamed_values(self, migration: dict[str, Any], places: list[BoundPlace],
+                        where: str) -> Iterator[Problem]:
         values = migration["values"]
         place = step(where, "values")
         for name, value in values.items():
@@ -1288,14 +1315,29 @@ class DocumentChecker:
                 yield Problem(step(place, name), "is not a valid string value")
         if values.keys() & set(values.values()):
             yield Problem(place, "uses a value both as an old and as a new one")
-        for name in self.options:
-            if not any(bound == migration["at"] for bound in self._places(name)):
-                continue
+        at = migration["at"]
+        root = self.locations.get(at["location"], {}).get("pathRoot")
+        stored = [p.option for p in places if (p.root, p.path) == (root, at["path"])]
+        if not stored:
+            yield Problem(step(where, "at"), "no option of this file is stored there")
+        for name in stored:
             node = self.nodes.values.resolve(self.options[name])
             if node.get("type") != "string" or "enum" not in node:
                 yield Problem(place, f"{name} has no string enum")
             elif not set(values.values()) <= set(node["enum"]):
                 yield Problem(place, f"a new value is not in the enum of {name}")
+
+
+def changed_commands(migration: dict[str, Any], places: list[BoundPlace],
+                     locations: dict[str, dict[str, str]]) -> list[str]:
+    """The options with a command that the migration would change (section 11.3)."""
+    if migration["op"] == "remove":
+        return []
+    touched = [(locations.get(migration[key]["location"], {}).get("pathRoot"),
+                migration[key]["path"]) for key in ("from", "to", "at") if key in migration]
+    names = [place.option for place in places
+             if place.command and any(place.meets(root, path) for root, path in touched)]
+    return list(dict.fromkeys(names))
 
 
 def is_lua_name(segment: str) -> bool:
@@ -1387,9 +1429,12 @@ def load_locations(files: list[Path]) -> dict[str, dict[str, dict[str, str]]]:
         for target, locations in document["targets"].items():
             formats: dict[str, str] = {}
             for name, location in locations.items():
-                if location.keys() != {"format", "scope", "pathRoot"} \
+                monitors = location.get("scope") == "monitor"
+                if location.keys() != {"format", "scope", "pathRoot",
+                                       *(["monitorsIn"] if monitors else [])} \
                         or location["format"] not in ("json", "toml", "lua") \
                         or location["scope"] not in ("global", "monitor") \
+                        or (monitors and location["monitorsIn"] not in ("files", "keys")) \
                         or formats.setdefault(location["pathRoot"],
                                               location["format"]) != location["format"]:
                     raise CheckerError(f"{file}: {target}/{name} is not a valid location")
@@ -1413,6 +1458,7 @@ class Checker:
                 problems.append(Problem("/target", "no locations are listed for this target"))
             checker = DocumentChecker(document, self.locations.get(target, {}))
             problems += checker.check()
+            result.places = checker.places()
             result.low, result.high = checker.low, checker.high
         return problems, result
 
@@ -1453,6 +1499,7 @@ class Checker:
         if not files:
             results[folder] = [Problem("", "holds no schema file")]
         self._check_ranges(folder, files, results)
+        self._check_commands(folder, files, results)
 
         translations = folder / "i18n"
         if translations.is_dir() and not translations.is_symlink():
@@ -1475,6 +1522,34 @@ class Checker:
             if first.high is None or (second.low and first.high > second.low):
                 results[folder / second.name].append(
                     Problem("/versions", f"overlaps the range of {first.name}"))
+
+    def _check_commands(self, folder: Path, files: list[SchemaFile],
+                        results: dict[Path, list[Problem]]) -> None:
+        """Compares each file with the commands of the others (section 11.3).
+
+        The core runs the migrations of every file, so an old key of a command counts for all.
+        """
+        locations = self.locations.get(folder.name, {})
+        for file in files:
+            storage = file.document["storage"] if file.document else {}
+            problems = results[folder / file.name]
+            for other in files:
+                if other is file:
+                    continue
+                for i, migration in enumerate(storage.get("migrations", [])):
+                    for name in changed_commands(migration, other.places, locations):
+                        problems.append(Problem(
+                            step("/storage/migrations", i),
+                            f"only a remove may touch {name}, which holds a command in "
+                            f"{other.name}"))
+                commands = [place for place in other.places if place.command]
+                for place in file.places:
+                    met = [c.option for c in commands if c.meets(place.root, place.path)]
+                    if met and not place.command:
+                        where = step(step("/storage/bindings", place.option), place.scope)
+                        problems.append(Problem(
+                            where, f"holds no command, but {met[0]} of {other.name} does there",
+                            warning=True))
 
 
 def target_folders(root: Path) -> list[Path]:

@@ -29,6 +29,7 @@ Q_IMPORT_QML_PLUGIN(HyprConfig_WindowPlugin)
 using namespace hyprconfig;
 using namespace hyprconfig::bridge;
 using core::schema::FileFormat;
+using core::schema::MonitorsIn;
 using core::schema::Scope;
 
 namespace {
@@ -48,6 +49,7 @@ const core::schema::Locations &locations()
             .format = FileFormat::Json,
             .scope = Scope::Monitor,
             .pathRoot = "main_monitor",
+            .monitorsIn = MonitorsIn::Files,
         },
         {
             .id = "secrets",
@@ -66,6 +68,7 @@ const core::schema::Locations &locations()
             .format = FileFormat::Lua,
             .scope = Scope::Monitor,
             .pathRoot = "extras",
+            .monitorsIn = MonitorsIn::Keys,
         },
     });
     if (!all) {

@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <functional>
 #include <map>
 #include <set>
 #include <span>
@@ -140,20 +139,16 @@ class MigrationReader
   public:
     MigrationReader(const Catalog &catalog, const std::vector<Binding> &bindings,
                     const Locations &locations)
-        : m_catalog(catalog), m_locations(locations)
+        : m_catalog(catalog), m_locations(locations), m_commands(locations)
     {
-        detail::ContentsReader contents;
         for (std::size_t i = 0; i < bindings.size(); ++i) {
-            const bool hasCommand = contents.read(catalog.options[i].value).hasCommand;
             for (const std::optional<Place> *place : {&bindings[i].global, &bindings[i].monitor}) {
                 if (*place) {
-                    m_bound.emplace(Key{(*place)->location, (*place)->path}, i);
-                    if (hasCommand) {
-                        m_commands[rootOf(**place)].add((*place)->path);
-                    }
+                    m_bound.emplace(Key{locationOf(**place).pathRoot, (*place)->path}, i);
                 }
             }
         }
+        m_commands.add(catalog, bindings);
     }
 
     // Errors are in the migration.
@@ -184,26 +179,18 @@ class MigrationReader
                 return inChild(std::move(*failure), memberIndex(node, "convert"));
             }
         }
-        const bool converts = out.conversion || out.op == Op::RenameValue;
-        if (converts && (meetsCommand(out.from) || (out.to && meetsCommand(*out.to)))) {
-            return error(SchemaErrorCode::ConvertsCommand);
+        if (!m_commands.allow(out)) {
+            return error(SchemaErrorCode::ChangesCommand);
         }
         return out.op == Op::RenameValue ? readValues(node, out) : std::nullopt;
     }
 
   private:
-    using Key = std::pair<std::size_t, std::vector<std::string>>; // a location and a path
+    using Key = std::pair<std::string, std::vector<std::string>>; // a path root and a path
 
-    [[nodiscard]] const std::string &rootOf(const Place &place) const
+    [[nodiscard]] const Location &locationOf(const Place &place) const
     {
-        return m_locations.all()[place.location].pathRoot;
-    }
-
-    // Whether the place overlaps that of an option that holds a command.
-    [[nodiscard]] bool meetsCommand(const Place &place) const
-    {
-        const auto paths = m_commands.find(rootOf(place));
-        return paths != m_commands.end() && paths->second.overlaps(place.path);
+        return m_locations.all()[place.location];
     }
 
     Failure readPlaces(const json::Value &node, Migration &out) const
@@ -214,7 +201,27 @@ class MigrationReader
         if (auto failure = readPlace(node, "from", out.from)) {
             return failure;
         }
-        return readPlace(node, "to", out.to.emplace());
+        Place &to = out.to.emplace();
+        if (auto failure = readPlace(node, "to", to)) {
+            return failure;
+        }
+        const std::size_t at = memberIndex(node, "to");
+        const json::Value &place = node.members()[at].value;
+        // Between a global value and one per monitor, nothing says which monitor is meant.
+        if (locationOf(out.from).scope != locationOf(to).scope) {
+            return inChild(
+                error(SchemaErrorCode::WrongLocationScope, memberIndex(place, "location")), at);
+        }
+        // Something would still be at `from` afterwards, and the rename would apply again.
+        if (locationOf(out.from).pathRoot == locationOf(to).pathRoot) {
+            detail::PathTree from;
+            from.add(out.from.path);
+            if (from.overlaps(to.path)) {
+                return inChild(error(SchemaErrorCode::OverlappingPaths, memberIndex(place, "path")),
+                               at);
+            }
+        }
+        return std::nullopt;
     }
 
     // Reads the place in the field `name`, which is there.
@@ -228,6 +235,10 @@ class MigrationReader
         if (out.monitorAt) {
             return inChild(inChild(error(SchemaErrorCode::BadKeywordValue, *out.monitorAt),
                                    memberIndex(place, "path")),
+                           at);
+        }
+        if (locationOf(out).monitorsIn == MonitorsIn::Keys) {
+            return inChild(error(SchemaErrorCode::MonitorsInKeys, memberIndex(place, "location")),
                            at);
         }
         return std::nullopt;
@@ -253,19 +264,21 @@ class MigrationReader
             }
             out.values.push_back({.from = all[i].key, .to = std::string(to.string())});
         }
-        // The option stored there, if any, must be able to hold the new values.
-        const auto bound = m_bound.find(Key{out.from.location, out.from.path});
-        if (bound != m_bound.end()) {
-            const ValueSchema &schema = resolved(m_catalog.options[bound->second].value);
-            const bool isTextEnum = schema.kind == ValueSchema::Kind::Scalar &&
-                                    schema.scalar.type == ScalarType::String &&
-                                    !schema.scalar.enumValues.empty();
-            const auto fits = [&](const json::Member &value) {
-                return isEnumMember(schema.scalar.enumValues, value.value, false);
-            };
-            if (!isTextEnum || !std::ranges::all_of(all, fits)) {
-                return error(SchemaErrorCode::BadRenamedValues, at);
-            }
+        // An option must be stored there, and be able to hold the new values. Otherwise text of the
+        // schema could end up at a key that nothing here describes, such as an old command's.
+        const auto bound = m_bound.find(Key{locationOf(out.from).pathRoot, out.from.path});
+        if (bound == m_bound.end()) {
+            return error(SchemaErrorCode::BadRenamedValues, memberIndex(node, "at"));
+        }
+        const ValueSchema &schema = resolved(m_catalog.options[bound->second].value);
+        const bool isTextEnum = schema.kind == ValueSchema::Kind::Scalar &&
+                                schema.scalar.type == ScalarType::String &&
+                                !schema.scalar.enumValues.empty();
+        const auto fits = [&](const json::Member &value) {
+            return isEnumMember(schema.scalar.enumValues, value.value, false);
+        };
+        if (!isTextEnum || !std::ranges::all_of(all, fits)) {
+            return error(SchemaErrorCode::BadRenamedValues, at);
         }
         return std::nullopt;
     }
@@ -273,7 +286,7 @@ class MigrationReader
     const Catalog &m_catalog;
     const Locations &m_locations;
     std::map<Key, std::size_t> m_bound; // where each option is stored, by index in the catalog
-    std::map<std::string, detail::PathTree, std::less<>> m_commands; // by path root
+    detail::CommandPlaces m_commands;
 };
 
 } // namespace

@@ -773,13 +773,6 @@
         "to": { "location": "main_monitor", "path": ["wallpaper", "fillMode"] }
       },
       {
-        "id": "lock_command_moved",
-        "in": "1.0.0",
-        "op": "rename",
-        "from": { "location": "main", "path": ["general", "lockCommand"] },
-        "to": { "location": "main", "path": ["idle", "lockCommand"] }
-      },
-      {
         "id": "weather_token_moved",
         "in": "1.0.0",
         "op": "rename",

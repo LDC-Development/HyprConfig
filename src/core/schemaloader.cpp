@@ -1,6 +1,7 @@
 #include "core/schemaloader.h"
 
 #include "core/characters.h"
+#include "core/schemastorage.h"
 #include "core/schemasyntax.h"
 
 #include <algorithm>
@@ -81,6 +82,42 @@ schemaFileNames(const std::filesystem::path &folder)
     return names;
 }
 
+// A file of a target, and its name.
+struct Loaded
+{
+    std::string name;
+    SchemaFile file;
+};
+
+// The first migration that would change a command of any of the files (§11.3), if there is one.
+// parseSchemaFile() has compared each file with itself, but an older or a newer one may have a
+// command where this one has none.
+std::optional<LoadError> findChangedCommand(const std::vector<Loaded> &files,
+                                            const Locations &locations)
+{
+    detail::CommandPlaces commands(locations);
+    for (const Loaded &one : files) {
+        commands.add(one.file.catalog, one.file.bindings);
+    }
+    for (const Loaded &one : files) {
+        const std::vector<Migration> &all = one.file.migrations;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            if (!commands.allow(all[i])) {
+                return LoadError{
+                    .file = one.name,
+                    .error =
+                        DocumentError{
+                            .code = SchemaErrorCode::ChangesCommand,
+                            .valueIssue = std::nullopt,
+                            .where = "/storage/migrations/" + std::to_string(i),
+                        },
+                };
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 std::variant<SchemaFile, FileError> loadFile(const std::filesystem::path &path,
                                              std::string_view target, const Locations &locations)
 {
@@ -143,11 +180,6 @@ loadSchemas(const std::filesystem::path &root, std::string_view target, const Lo
         return LoadError{.file = {}, .error = *failure};
     }
 
-    struct Loaded
-    {
-        std::string name;
-        SchemaFile file;
-    };
     std::vector<Loaded> loaded;
     for (const std::string &name : std::get<std::vector<std::string>>(listed)) {
         auto file = loadFile(folder / name, target, locations);
@@ -158,6 +190,10 @@ loadSchemas(const std::filesystem::path &root, std::string_view target, const Lo
     }
     std::ranges::stable_sort(loaded, {},
                              [](const Loaded &one) { return one.file.catalog.versions.min(); });
+
+    if (auto failure = findChangedCommand(loaded, locations)) {
+        return std::move(*failure);
+    }
 
     std::vector<SchemaFile> files;
     files.reserve(loaded.size());
