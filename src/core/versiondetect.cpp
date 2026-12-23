@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QTimer>
@@ -56,6 +57,19 @@ std::string distributorFrom(std::string_view lines)
         return {};
     }
     return std::string(lines.substr(0, end));
+}
+
+// Takes the next line off `text`, without its newline. Nothing when no newline is left, so text
+// that was cut short is never taken for a whole line.
+std::optional<std::string_view> takeLine(std::string_view &text)
+{
+    const auto end = text.find('\n');
+    if (end == std::string_view::npos) {
+        return std::nullopt;
+    }
+    const auto line = text.substr(0, end);
+    text.remove_prefix(end + 1);
+    return line;
 }
 
 Result notDetected()
@@ -123,8 +137,39 @@ Result parseCaelestiaVersion(std::string_view output)
     return result;
 }
 
-Detector::Detector(Kind kind, QString program, QObject *parent)
-    : QObject(parent), m_kind(kind), m_program(std::move(program)), m_timer(new QTimer(this))
+Result parseCaelestiaVersionFile(std::string_view text)
+{
+    constexpr std::string_view kVersion = "Version=";
+    constexpr std::string_view kDistributor = "Distributor=";
+
+    bool inComponent = false;
+    std::optional<std::string_view> version;
+    std::string_view distributor;
+    while (const auto line = takeLine(text)) {
+        if (line->starts_with('[')) {
+            inComponent = *line == "[Component]";
+        } else if (inComponent && line->starts_with(kVersion)) {
+            if (version) {
+                return notDetected();
+            }
+            version = line->substr(kVersion.size());
+        } else if (inComponent && line->starts_with(kDistributor)) {
+            distributor = line->substr(kDistributor.size());
+        }
+    }
+    if (!version) {
+        return notDetected();
+    }
+    Result result = resultFor(*version);
+    if (isReportable(distributor)) {
+        result.distributor = std::string(distributor);
+    }
+    return result;
+}
+
+Detector::Detector(Kind kind, QString program, QString versionFile, QObject *parent)
+    : QObject(parent), m_kind(kind), m_program(std::move(program)),
+      m_versionFile(std::move(versionFile)), m_timer(new QTimer(this))
 {
     m_timer->setSingleShot(true);
     connect(m_timer, &QTimer::timeout, this, &Detector::onTimeout);
@@ -151,6 +196,11 @@ void Detector::start()
     }
     m_running = true;
     m_output.clear();
+
+    if (std::optional<Result> fromFile = readVersionFile()) {
+        finish(std::move(*fromFile));
+        return;
+    }
 
     // Never started: a relative path would be looked up in PATH or the working directory.
     if (m_program.isEmpty() || !QDir::isAbsolutePath(m_program)) {
@@ -180,6 +230,22 @@ void Detector::start()
 
     m_timer->start(m_timeout);
     m_process->start(QIODevice::ReadOnly);
+}
+
+std::optional<Result> Detector::readVersionFile() const
+{
+    if (m_kind != Kind::Caelestia || !QDir::isAbsolutePath(m_versionFile)) {
+        return std::nullopt;
+    }
+    const auto text =
+        json::readFile(QFile::encodeName(m_versionFile).toStdString(), kMaxOutputBytes);
+    if (const auto *failure = std::get_if<json::ReadError>(&text)) {
+        if (failure->code == json::ReadErrorCode::NotFound) {
+            return std::nullopt;
+        }
+        return notDetected();
+    }
+    return parseCaelestiaVersionFile(std::get<std::string>(text));
 }
 
 void Detector::onReadyRead()

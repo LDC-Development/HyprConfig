@@ -9,7 +9,9 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace hyprconfig::bridge {
 
@@ -300,13 +302,17 @@ EditResultValue OptionBridge::renameKey(const QVariantList &mapPath, const QStri
 
 EditResultValue OptionBridge::reset()
 {
-    return finish(m_target->values().reset(m_index, toText(m_target->scopeMonitor())));
+    return change([this](schema::OptionValues &values, std::string_view scope) {
+        return values.reset(m_index, scope);
+    });
 }
 
 EditResultValue OptionBridge::revert()
 {
-    m_target->values().revert(m_index, toText(m_target->scopeMonitor()));
-    return finish({});
+    return change([this](schema::OptionValues &values, std::string_view scope) {
+        values.revert(m_index, scope);
+        return std::vector<core::Issue>{};
+    });
 }
 
 QVariant OptionBridge::forQml(const schema::SharedValue &value) const
@@ -323,11 +329,20 @@ IssueValue OptionBridge::forQml(const core::Issue &issue)
 
 EditResultValue OptionBridge::edit(const schema::ValueEdit &edit)
 {
-    return finish(m_target->values().edit(m_index, toText(m_target->scopeMonitor()), edit));
+    return change([this, &edit](schema::OptionValues &values, std::string_view scope) {
+        return values.edit(m_index, scope, edit);
+    });
 }
 
-EditResultValue OptionBridge::finish(const std::vector<core::Issue> &issues)
+EditResultValue OptionBridge::change(
+    const std::function<std::vector<core::Issue>(schema::OptionValues &, std::string_view)> &change)
 {
+    std::vector<core::Issue> issues;
+    if (const auto code = m_target->refuseChange()) {
+        issues.push_back({.code = *code, .path = {}, .optionId = {}});
+    } else {
+        issues = change(m_target->values(), toText(m_target->scopeMonitor()));
+    }
     EditResultValue result;
     for (const core::Issue &issue : issues) {
         result.issues.append(forQml(issue));

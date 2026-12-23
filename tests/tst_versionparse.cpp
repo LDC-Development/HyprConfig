@@ -81,6 +81,8 @@ class TestVersionParse : public QObject
     void hyprctlVersion();
     void caelestiaVersion();
     void caelestiaDistributor();
+    void caelestiaVersionFile();
+    void caelestiaVersionFileDistributor();
     void chooseReasonsComeFirst();
     void chooseByRange();
     void newerThanEveryRangeIsUntested();
@@ -313,6 +315,122 @@ void TestVersionParse::caelestiaVersion()
                 .reported = "",
             },
         });
+}
+
+void TestVersionParse::caelestiaVersionFile()
+{
+    checkOutputs(
+        parseCaelestiaVersionFile,
+        {
+            {
+                .name = "AUR package",
+                .output = "[Component]\nVersion=2.7.0\n"
+                          "Distributor=AUR (package: caelestia-shell)\n"
+                          "GitRevision=0000000000000000000000000000000000000000\n",
+                .valid = true,
+                .reported = "2.7.0",
+            },
+            {
+                .name = "only the version",
+                .output = "[Component]\nVersion=2.7.0\n",
+                .valid = true,
+                .reported = "2.7.0",
+            },
+            {
+                .name = "other lines and sections",
+                .output = "; note\nVersion=1.0.0\n[Other]\nVersion=1.1.0\n\n[Component]\nName=x\n"
+                          "Version=2.7.0\n[Last]\nVersion=1.2.0\n",
+                .valid = true,
+                .reported = "2.7.0",
+            },
+
+            {.name = "empty", .output = "", .valid = false, .reported = ""},
+            {
+                .name = "no section",
+                .output = "Version=2.7.0\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "other section",
+                .output = "[Components]\nVersion=2.7.0\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "no version",
+                .output = "[Component]\nDistributor=Unset\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "empty version",
+                .output = "[Component]\nVersion=\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "two versions",
+                .output = "[Component]\nVersion=2.7.0\nVersion=2.8.0\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "cut short",
+                .output = "[Component]\nVersion=2.7.1",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "CRLF",
+                .output = "[Component]\r\nVersion=2.7.0\r\n",
+                .valid = false,
+                .reported = "",
+            },
+            {
+                .name = "leading v kept for display",
+                .output = "[Component]\nVersion=v2.7.0\n",
+                .valid = false,
+                .reported = "v2.7.0",
+            },
+            {
+                .name = "escape sequence",
+                .output = "[Component]\nVersion=\x1b[2J2.7.0\n",
+                .valid = false,
+                .reported = "",
+            },
+        });
+}
+
+void TestVersionParse::caelestiaVersionFileDistributor()
+{
+    struct Case
+    {
+        const char *name;
+        std::string_view line;
+        std::string_view expected;
+    };
+    const std::string tooLong = "Distributor=" + std::string(129, 'a') + "\n";
+    const std::vector<Case> cases = {
+        {
+            .name = "git build",
+            .line = "Distributor=AUR (package: caelestia-shell-git)\n",
+            .expected = "AUR (package: caelestia-shell-git)",
+        },
+        {.name = "missing", .line = "", .expected = ""},
+        {.name = "empty", .line = "Distributor=\n", .expected = ""},
+        {.name = "cut short", .line = "Distributor=AUR (pack", .expected = ""},
+        {.name = "escape sequence", .line = "Distributor=\x1b[2JAUR\n", .expected = ""},
+        {.name = "not ASCII", .line = "Distributor=AUR \xc3\xa9\n", .expected = ""},
+        {.name = "too long", .line = tooLong, .expected = ""},
+    };
+    for (const Case &c : cases) {
+        const std::string text = "[Component]\nVersion=2.7.0\n" + std::string(c.line);
+        const Result result = parseCaelestiaVersionFile(text);
+        // Whatever this line says, the version is still found.
+        QVERIFY2(result.version == v(2, 7, 0), c.name);
+        QVERIFY2(show(result.distributor) == show(c.expected), c.name);
+    }
 }
 
 void TestVersionParse::chooseReasonsComeFirst()

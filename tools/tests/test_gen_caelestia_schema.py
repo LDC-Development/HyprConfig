@@ -26,6 +26,7 @@ from pathlib import Path
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 SCRIPT = TOOLS_DIR / "gen_caelestia_schema.py"
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "caelestia-shell"
+NODE_CASES = TOOLS_DIR.parent / "tests" / "data" / "schemas" / "conformance" / "nodes.json"
 
 
 def load_script():
@@ -244,6 +245,22 @@ class ReaderTest(unittest.TestCase):
         self.assertIsNotNone(gen.text_problem("a‮b", 80, False))
         self.assertIsNotNone(gen.text_problem("a\nb", 80, False))
         self.assertIsNone(gen.text_problem("a\nb", 1000, True))
+
+    def test_hyprland_option_names(self):
+        # The names that the core and tools/check_schemas.py are tested with too.
+        cases = json.loads(NODE_CASES.read_text(encoding="utf-8"))["cases"]
+        nodes = [(case["node"], case["valid"]) for case in cases if isinstance(case["node"], dict)]
+        names = {
+            node["default"]: valid
+            for node, valid in nodes
+            if node.get("format") == "hyprland-option" and "default" in node
+        }
+        self.assertIn(True, names.values())
+        self.assertIn(False, names.values())
+        names |= {"": False, "a": True, "a-:b": False, "a:b.": False, "general:gaps_in\n": False}
+        for name, valid in names.items():
+            with self.subTest(name=name):
+                self.assertEqual(gen.is_hyprland_option(name), valid)
 
     def test_version_range(self):
         self.assertEqual(gen.version_range("2.10.4"), {"min": "2.10.0", "max": "2.11.0"})

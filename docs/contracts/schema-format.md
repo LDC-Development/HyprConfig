@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -38,8 +38,8 @@ The words **MUST**, **MUST NOT**, **SHOULD** and **MAY** are used as in RFC 2119
 4. **Closed format.** HyprConfig is stricter than JSON Schema. A keyword, format, unit, scope,
    location, color encoding or converter that this contract does not list makes the **whole
    file invalid**. A schema can never smuggle in behavior through a field the core ignores.
-5. **The app writes only what the user changed.** Defaults are never written to the target's
-   files. See [§12](#12-writing-rules).
+5. **The app writes only what the user changed.** An option the user did not change is never
+   written, so its default never reaches the target's files. See [§12](#12-writing-rules).
 
 ---
 
@@ -112,6 +112,9 @@ Rules:
 
 - An option id is HyprConfig's own name for the option. It does not have to match the key in
   the target's file; that is what `storage` is for.
+- An option id MUST NOT be `target` or `group`. Translation keys start with these words (§10):
+  `target:title` could be the title of the target or of that option. Longer ids, such as
+  `group.insert_after_current`, are fine.
 - **Option ids are stable.** Once released, an id keeps its meaning in every later file of the
   same target. If a target changes an option's meaning, the schema adds a new id and removes
   the old one (with a migration, §11.3). Translations and the UI rely on this.
@@ -173,7 +176,8 @@ Only these JSON Schema keywords are allowed, at any nesting level:
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` |
 | Strings | `minLength`, `maxLength`, `format` (values from §5.3 only) |
 | Lists | `items`, `minItems`, `maxItems`, `uniqueItems` |
-| Groups and maps | `properties`, `required`, `additionalProperties` (schema only), `propertyNames`, `minProperties`, `maxProperties` |
+| Groups | `properties`, `required` |
+| Maps | `additionalProperties` (schema only), `propertyNames`, `minProperties`, `maxProperties` |
 | Annotations | `title`, `description`, `default`, `deprecated`, `readOnly`, `$comment` |
 | Reuse | `$ref` (local only, §5.6) |
 
@@ -225,7 +229,8 @@ the target's file (§12).
 Two values are equal as in JSON Schema (core §4.2.2): numbers when they have the same
 mathematical value (`1` and `1.0`), strings when they have the same code points, arrays when
 they have equal items in the same order, and objects when they have the same keys with equal
-values. This equality applies to duplicates in `enum`, to `uniqueItems` and to `x-when`.
+values. This equality applies to duplicates in `enum`, to `uniqueItems` and to `x-when`, with one
+exception for enums that are read without regard to case (§8).
 
 ### 5.3 Formats
 
@@ -267,8 +272,11 @@ not fit this check and are not supported in format version 1.
 - A segment MUST NOT contain `--` or `..`. Why: a target may paste the segments into Lua code
   without escaping them (Caelestia does, §16), and in Lua `--` starts a comment and `..` joins
   strings, so either one could change the code the target builds.
+- A segment MUST NOT end in `.` or `-`. Otherwise a target that joins the segments with one of
+  these characters would make the same thing: `a.:b` would become `a..b`.
 - Examples: `general:gaps_in`, `decoration:shadow:enabled`, `general:col.active_border`,
-  `input:touchpad:tap-to-click`. All 353 option names in Hyprland 0.56.2 match (§16).
+  `input:touchpad:tap-to-click`. All 353 option names in Hyprland 0.56.2 match (§16), and all
+  407 in 0.57.2.
 - Spaces, quotes, brackets, `;`, `=` and `,` are not allowed. A name can therefore never carry
   a second keyword, a value or code when a target passes it on to Hyprland.
 - The core checks the syntax only. It does not check that the option exists.
@@ -372,7 +380,8 @@ Rules for **maps**:
 - `propertyNames` MAY restrict keys, using only `format` (`identifier`, `monitor`,
   `workspace` or `hyprland-option`), `minLength` and `maxLength`. No other keyword is allowed
   in it, annotations included. Without it, keys use the `identifier` format.
-- `maxProperties` is required (at most 1000).
+- `maxProperties` is required (at most 1000). It and `minProperties` are for maps only: a group
+  has the fields its schema lists.
 - Entries are matched by key when writing. When the user renames a key, the entry keeps its
   unknown fields under the new key.
 
@@ -564,7 +573,12 @@ each section lists option ids in display order.
 
 - `x-scopes` MUST NOT be empty. An option MAY omit `global` when it only exists per monitor.
 - **Inheritance:** the effective value is the first one present in this order: monitor,
-  global, `default` (or, with `x-defaultFromTarget`, whatever the target works out; §8).
+  global, set outside HyprConfig (below), `default` (or, with `x-defaultFromTarget`, whatever
+  the target works out; §8).
+- **Set outside HyprConfig.** Some targets can also be configured in files the app never reads,
+  such as the user's own `hyprland.lua`. The core asks the running target which options are set
+  there, and never reads those files to find out. When it cannot tell, `default` stands in as
+  the effective value, and the UI does not present it as the value in use (ui-bridge.md §6.8).
 - **Presence matters.** An override that equals the inherited value is still an override; the
   UI MUST show it as one. "Reset" at the monitor scope removes the override, so the value is
   inherited again.
@@ -610,7 +624,10 @@ format is data with a fixed set of operators. There is no expression language.
 - `in` is an array with at least one value and no duplicates (equality as in §5.2).
 - Every value in `equals`, `notEquals` and `in` MUST have the referenced option's type (a
   whole number for `integer`, any finite number for `number`). When the referenced option
-  has an `enum`, every value MUST be one of its `enum` values.
+  has an `enum`, every value MUST be one of its `enum` values, spelled the same way.
+- When the referenced option has `x-enumCaseInsensitive`, its effective value is compared as in
+  §5.4, without regard to case. With `"equals": "Left"`, a `"left"` in the user's file makes the
+  condition true, because the target reads it as `Left`.
 - `all` and `any` each hold an array of at least one condition.
 - `all` and `any` combine conditions. The condition tree is at most 3 levels deep: a lone
   leaf is 1 level, and each `all` or `any` adds one. An `all` that holds an `any` that holds
@@ -1040,11 +1057,20 @@ They apply in two ways:
   Lua, and it never reads or writes the user's `hyprland.lua` (`CLAUDE.md`). Rules 3 and 6
   do not apply to these files, because nothing in them comes from anywhere else.
 
-1. **Only changes are written.** The app writes a value only when the user set it. A
-   schema's `default` is never written to a target's file.
+1. **Only changes are written.** The app writes an option only when the user set it. The
+   `default` of any other option is never written to a target's file.
+
+   A group, list or map counts as one value. When the user edits a part of one that is not set in
+   the scope, the edit starts from what the scope inherits (§7), and the whole value is written:
+   the part the user changed, and the inherited values of the others, which can be defaults. The
+   core refuses the edit when that would write a command (§13, rule 4).
+
+   That value holds only fields the schema knows, because an unknown one could be a command, and
+   it must be valid as a whole: if an inherited part is not, the edit is refused. When nothing is
+   inherited (`x-defaultFromTarget`), only the whole value can be set.
 2. **Reset removes.** Resetting an option deletes its key (global scope) or its override
-   (narrower scope). A parent object left empty by a reset MAY be removed, only if its path is
-   part of a binding.
+   (narrower scope). What applies then follows §7, so it is not always the `default`. A parent
+   object left empty by a reset MAY be removed, only if its path is part of a binding.
 3. **Unknown content is preserved.** Keys the schema does not describe stay as they are.
    Unknown fields inside groups, including groups inside lists, are kept. To keep them in
    lists, the core matches each item it writes with the item it read **by original
@@ -1095,8 +1121,9 @@ every PR that touches `schemas/` or this contract.
    texts. Option values and defaults are different. They are the target's data and MAY hold
    what the target accepts, such as a command (`x-executes`), a regular expression
    (`format: regex`) or a path (`format: path`, including target-specific forms such as
-   `root:/assets/…`). HyprConfig never runs, compiles, opens or loads them (rule 8), and a
-   default is shown, never written (§12, rule 1).
+   `root:/assets/…`). HyprConfig never runs, compiles, opens or loads them (rule 8). A default is
+   shown, and written only as part of an option the user edits (§12, rule 1). The default of a
+   command is never written (rule 4).
 3. **No paths in the structure.** Files are reached through module-defined location ids
    (§9.1). A monitor name used to build a file path MUST match: ASCII letters, digits, `_`,
    `-` and `.`, 1 to 64 characters, and not `.` or `..`. If a name fails, per-monitor
@@ -1104,7 +1131,9 @@ every PR that touches `schemas/` or this contract.
 4. **Commands are read-only in format version 1.** The rule applies **per field**: every
    value whose schema has `"x-executes": true`, at any nesting level, is a command field.
    - The UI shows its current value and a note that it can only be changed by editing the
-     target's file. Other fields next to it, in the same group or list item, stay editable.
+     target's file. Other fields next to it, in the same group or list item, stay editable when
+     the option is set in that scope, or when the inherited value holds no command (ui-bridge
+     §6.6).
    - The core MUST NOT write, reset, move or convert a command field, apart from deleting one
      with a `remove` migration the user confirmed (§11.3). It never fills one from a `default`.
    - When the core rewrites a value that contains command fields (for example a list whose
@@ -1436,7 +1465,8 @@ What the research changed compared to the first draft:
 - Every target keeps options differently (JSON, TOML, Lua; one file or several; overrides in
   separate files or inside the same file). Hence the `storage` section and location ids.
 - Most targets store only what changed. Hence "reset removes" and "defaults are never
-  written", which is also a safety property: a bad default in a schema never reaches a file.
+  written" for an option the user did not change, which is also a safety property: a bad default
+  in a schema does not reach a file on its own.
 - All five use composite values. Hence lists, groups and maps in format version 1.
 - Three of the shells rename, move and retype keys between releases, and handle conflicts.
   Hence migrations as data, always confirmed by the user.

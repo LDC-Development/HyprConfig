@@ -511,6 +511,58 @@ class TestBackupStore : public QObject
         QCOMPARE(modeOf(m_shell), fs::perms::owner_read | fs::perms::owner_write);
     }
 
+    void restoreCreatesAMissingFolder()
+    {
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save);
+        const fs::path monitors = home() / ".config/caelestia/monitors";
+        fs::remove_all(monitors);
+
+        m_now = 1000;
+        const auto undo = backups.restore(save.id, m_files);
+        QVERIFY(undo.ok());
+        QCOMPARE(contentOf(m_monitor), std::string("monitor before"));
+        QCOMPARE(undo.newFolders, (std::vector<fs::path>{monitors, monitors / "DP-1"}));
+
+        // Undoing that removes the file again, but never a folder.
+        const auto redo = backups.restore(undo.id, m_files);
+        QVERIFY(redo.ok());
+        QVERIFY(!fs::exists(m_monitor));
+        QVERIFY(fs::is_directory(monitors / "DP-1"));
+        QVERIFY(redo.newFolders.empty());
+    }
+
+    void restoreCreatesNoFolderForAFileThatDidNotExist()
+    {
+        put(m_shell, "before");
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save); // no monitor file yet
+        const auto undo = backups.restore(save.id, m_files);
+        QVERIFY(undo.ok());
+        QVERIFY(undo.newFolders.empty());
+        QVERIFY(!fs::exists(m_monitor.parent_path()));
+    }
+
+    void restoreStopsAtAFileInPlaceOfAFolder()
+    {
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save);
+        put(m_shell, "after");
+        fs::remove_all(home() / ".config/caelestia/monitors");
+        put(home() / ".config/caelestia/monitors", "not a folder");
+
+        m_now = 1000;
+        const auto undo = backups.restore(save.id, m_files);
+        QVERIFY(undo.error == IssueCode::WriteFailed);
+        QVERIFY(!undo.rollbackFailed);
+        QCOMPARE(contentOf(m_shell), std::string("after"));
+        QCOMPARE(contentOf(home() / ".config/caelestia/monitors"), std::string("not a folder"));
+    }
+
     void restoreKeepsTheCurrentPermissions()
     {
         // The user tightened the file after the backup: undo must not loosen it again.
@@ -584,7 +636,7 @@ class TestBackupStore : public QObject
         put(victim, "changed later");
 
         QVERIFY(backups.restore(save.id, m_files).error == IssueCode::NoSuchBackup);
-        QVERIFY(backups.putBack(save.id, m_files) == IssueCode::NoSuchBackup);
+        QVERIFY(backups.putBack(save.id, m_files).error == IssueCode::NoSuchBackup);
         QCOMPARE(contentOf(victim), std::string("changed later"));
     }
 
@@ -649,7 +701,9 @@ class TestBackupStore : public QObject
         const auto save = backups.create(m_files, BackupReason::Save);
         put(m_shell, "half of a failed save");
         m_now = 1000;
-        QCOMPARE(backups.putBack(save.id, m_files), std::nullopt);
+        const auto done = backups.putBack(save.id, m_files);
+        QVERIFY(done.ok());
+        QVERIFY(done.id.empty());
         QCOMPARE(contentOf(m_shell), std::string("before"));
         QCOMPARE(backups.list().size(), std::size_t{1});
     }
