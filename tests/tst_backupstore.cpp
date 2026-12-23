@@ -525,7 +525,6 @@ class TestBackupStore : public QObject
         QVERIFY(undo.ok());
         QCOMPARE(contentOf(m_monitor), std::string("monitor before"));
         QCOMPARE(undo.newFolders, (std::vector<fs::path>{monitors, monitors / "DP-1"}));
-        QCOMPARE(modeOf(monitors), fs::perms::owner_all);
 
         // Undoing that removes the file again, but never a folder.
         const auto redo = backups.restore(undo.id, m_files);

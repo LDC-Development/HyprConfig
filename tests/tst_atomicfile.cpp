@@ -148,8 +148,9 @@ class TestAtomicFile : public QObject
         std::vector<fs::path> created;
         QVERIFY(createParentFolders(home() / "there/a/b/file", created));
         QCOMPARE(created, (std::vector<fs::path>{home() / "there/a", home() / "there/a/b"}));
-        QCOMPARE(modeOf(home() / "there/a"), fs::perms::owner_all);
-        QCOMPARE(modeOf(home() / "there/a/b"), fs::perms::owner_all);
+        // The same permissions as any other new folder.
+        QCOMPARE(modeOf(home() / "there/a"), modeOf(home() / "there"));
+        QCOMPARE(modeOf(home() / "there/a/b"), modeOf(home() / "there"));
         QVERIFY(!fs::exists(home() / "there/a/b/file"));
 
         // Nothing is left to do.

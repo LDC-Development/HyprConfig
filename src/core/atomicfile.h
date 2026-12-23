@@ -24,7 +24,7 @@ namespace hyprconfig::core {
                                        std::optional<std::filesystem::perms> permissions = {});
 
 // Creates the folder that the file at `path` goes in, and the ones above it that do not exist
-// either. Only the owner can enter them (0700), as the XDG spec asks of a config folder.
+// either, with the usual permissions (0777 minus the umask), as Caelestia does.
 //
 // Each folder it creates is added to `created`, the outermost first, also when a later one fails:
 // nothing removes them again. The target may need to know about them, as Caelestia does not watch a

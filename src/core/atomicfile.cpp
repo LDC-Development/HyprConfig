@@ -6,7 +6,6 @@
 #include <QSaveFile>
 #include <QString>
 #include <ranges>
-#include <sys/stat.h>
 #include <system_error>
 
 namespace hyprconfig::core {
@@ -73,7 +72,7 @@ bool createParentFolders(const std::filesystem::path &path,
         missing.push_back(folder);
     }
     for (const fs::path &folder : std::views::reverse(missing)) {
-        if (::mkdir(folder.c_str(), S_IRWXU) == 0) {
+        if (fs::create_directory(folder, error)) {
             created.push_back(folder);
         } else if (!fs::is_directory(folder, error)) { // unless another program was faster
             return false;

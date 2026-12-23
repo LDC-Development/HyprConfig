@@ -100,9 +100,8 @@ the old one. A reader or a crash sees the old file or the new one, never half of
 - A symbolic link is followed and stays a link (dotfiles managed with stow and similar tools).
 - An existing file keeps its current permissions, also on undo. A file restored after it was
   deleted gets the permissions it had in the backup, set before any byte is written.
-- A new folder (`createParentFolders()`) can only be entered by its owner (0700), as the XDG spec
-  asks of a config folder. The caller gets the list of the folders it created, because a target may
-  have to restart to see them.
+- A new folder (`createParentFolders()`) gets the usual permissions, as Caelestia does. The caller
+  gets the list of the folders it created, because a target may have to restart to see them.
 
 ## Limits
 
