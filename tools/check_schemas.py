@@ -492,7 +492,7 @@ def check_keywords(words: list[str], where: str) -> Iterator[Problem]:
 COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?")
 MONITOR_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 IDENTIFIER_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
-HYPRLAND_SEGMENT_RE = re.compile(r"[a-z][a-z0-9_.-]*")
+HYPRLAND_SEGMENT_RE = re.compile(r"[a-z]([a-z0-9_.-]*[a-z0-9_])?")
 
 
 def is_color(text: str, alpha: bool) -> bool:
@@ -1011,6 +1011,10 @@ class SchemaFile:
     problems: list[Problem] = field(default_factory=list)
 
 
+# An option called `target` would make the translation key `target:title` ambiguous (section 3).
+RESERVED_OPTION_IDS = ("target", "group")
+
+
 class DocumentChecker:
     """The rules about a whole schema file. The structure is already checked."""
 
@@ -1035,6 +1039,9 @@ class DocumentChecker:
         if broken:
             return  # nothing that uses a broken definition can be checked
         for name, option in self.options.items():
+            if name in RESERVED_OPTION_IDS:
+                yield Problem(step("/options", name), "a reserved word: translation keys start "
+                                                      "with it, so an option can't have it as id")
             for problem in self.nodes.check(option, step("/options", name)):
                 broken = True
                 yield problem
@@ -1261,6 +1268,7 @@ class DocumentChecker:
     def _migrations(self) -> Iterator[Problem]:
         ids: set[str] = set()
         places = self.places()
+        commands = [place for place in places if place.command]
         for i, migration in enumerate(self.document["storage"].get("migrations", [])):
             where = step("/storage/migrations", i)
             if migration["id"] in ids:
@@ -1280,7 +1288,7 @@ class DocumentChecker:
                                       "keeps its monitors in keys, so it can't be migrated")
             if migration["op"] == "rename":
                 yield from self._rename(migration, step(where, "to"))
-            for name in changed_commands(migration, places, self.locations):
+            for name in changed_commands(migration, commands, self.locations):
                 yield Problem(where, f"only a remove may touch {name}, which holds a command")
             if migration["op"] == "rename_value":
                 yield from self._renamed_values(migration, places, where)
@@ -1328,15 +1336,15 @@ class DocumentChecker:
                 yield Problem(place, f"a new value is not in the enum of {name}")
 
 
-def changed_commands(migration: dict[str, Any], places: list[BoundPlace],
+def changed_commands(migration: dict[str, Any], commands: list[BoundPlace],
                      locations: dict[str, dict[str, str]]) -> list[str]:
-    """The options with a command that the migration would change (section 11.3)."""
+    """The options of `commands` that the migration would change (section 11.3)."""
     if migration["op"] == "remove":
         return []
     touched = [(locations.get(migration[key]["location"], {}).get("pathRoot"),
                 migration[key]["path"]) for key in ("from", "to", "at") if key in migration]
-    names = [place.option for place in places
-             if place.command and any(place.meets(root, path) for root, path in touched)]
+    names = [place.option for place in commands
+             if any(place.meets(root, path) for root, path in touched)]
     return list(dict.fromkeys(names))
 
 
@@ -1536,13 +1544,13 @@ class Checker:
             for other in files:
                 if other is file:
                     continue
+                commands = [place for place in other.places if place.command]
                 for i, migration in enumerate(storage.get("migrations", [])):
-                    for name in changed_commands(migration, other.places, locations):
+                    for name in changed_commands(migration, commands, locations):
                         problems.append(Problem(
                             step("/storage/migrations", i),
                             f"only a remove may touch {name}, which holds a command in "
                             f"{other.name}"))
-                commands = [place for place in other.places if place.command]
                 for place in file.places:
                     met = [c.option for c in commands if c.meets(place.root, place.path)]
                     if met and not place.command:
