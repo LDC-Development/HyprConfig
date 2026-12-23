@@ -7,6 +7,7 @@
 #include "core/valueschema.h"
 
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <QString>
 #include <QStringList>
@@ -24,6 +25,9 @@ namespace hyprconfig::bridge {
 [[nodiscard]] QStringList toQStringList(const std::vector<std::string_view> &texts);
 [[nodiscard]] QString toQString(core::schema::Version version);
 [[nodiscard]] QStringList toQStringList(const std::vector<std::string> &texts);
+
+// The path of a file as the user reads it, such as `~/.config/caelestia/shell.json`.
+[[nodiscard]] QString displayName(const std::filesystem::path &file);
 
 // The text in UTF-8. One with half a surrogate pair gives a text that is not UTF-8, so the core
 // refuses it; Qt would put a `?` in its place, and change what the user typed.

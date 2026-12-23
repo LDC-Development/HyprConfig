@@ -198,6 +198,9 @@ class OptionBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> disabledBy() const;
     [[nodiscard]] bool ineffective() const { return isSet() && disabled(); }
 
+    // An issue about a value of this option.
+    [[nodiscard]] IssueValue forQml(const core::Issue &issue);
+
     [[nodiscard]] bool invalid() const { return !m_state.problems.empty(); }
     [[nodiscard]] QList<IssueValue> problems();
 
@@ -242,7 +245,6 @@ class OptionBridge : public QObject
   private:
     [[nodiscard]] ValueSchemaBridge *nodeAt(const core::schema::ValuePath &path);
     [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
-    [[nodiscard]] IssueValue forQml(const core::Issue &issue);
     EditResultValue edit(const core::schema::ValueEdit &edit);
     // Runs `change` on the values, for the current scope, and tells the target about it. Changes
     // nothing when the target takes no changes now, or when `change` returns issues, which say why.

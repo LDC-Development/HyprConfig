@@ -1,0 +1,32 @@
+#pragma once
+
+#include "core/backupstore.h"
+#include "core/bridge/operationbridge.h"
+#include "core/module.h"
+#include "core/modulecall.h"
+#include "core/schemaloader.h"
+#include "core/schemasyntax.h"
+#include "core/targetstore.h"
+
+#include <filesystem>
+#include <utility>
+
+namespace hyprconfig::bridge {
+
+// What a TargetBridge has once it reads and writes the files of its target.
+struct TargetFiles
+{
+    // The arguments are those of core::TargetStore.
+    TargetFiles(core::Module &module, const core::schema::SchemaFile &schema,
+                core::schema::Version version, const std::filesystem::path &state,
+                core::BackupStore::Clock clock)
+        : store(module, schema, version, state, std::move(clock)), call(module)
+    {
+    }
+
+    core::TargetStore store;
+    core::ModuleCall call;
+    OperationResultValue result; // of the operation that is running, as far as it is known
+};
+
+} // namespace hyprconfig::bridge

@@ -1,19 +1,25 @@
 #pragma once
 
+#include "core/backupstore.h"
 #include "core/bridge/issuebridge.h"
+#include "core/bridge/operationbridge.h"
 #include "core/confirmedversions.h"
 #include "core/issue.h"
+#include "core/module.h"
 #include "core/optionsearch.h"
 #include "core/optionvalues.h"
 #include "core/schemacatalog.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
 #include "core/schematranslation.h"
+#include "core/targetedit.h"
+#include "core/targetstore.h"
 #include "core/versiondetect.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -32,12 +38,14 @@ namespace hyprconfig::bridge {
 
 class OptionBridge;
 class OptionPageBridge;
+struct TargetFiles;
 
 // `Target` of the bridge (docs/contracts/ui-bridge.md §5): one program that HyprConfig configures.
 //
 // It starts as Detecting, and shows what the core finds out in the three steps below:
-// setDetected(), setSaved() and setUnreadable(). It is never busy yet: the list of monitors,
-// saving, backups, conflicts and migrations are not here.
+// setDetected(), and then openFiles(), from which on it reads and writes the files by itself. The
+// list of monitors, the list of conflicts, migrations, and noticing that a file changed before a
+// save finds out are not here yet.
 class TargetBridge : public QObject
 {
     Q_OBJECT
@@ -107,6 +115,11 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
                    modifiedOptionsChanged)
+    Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> restartOptions READ restartOptions NOTIFY
+                   restartOptionsChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
 
   public:
     // `id` and `title` are the target's own names in its module. The untested versions that the
@@ -134,8 +147,14 @@ class TargetBridge : public QObject
     setDetected(const core::version::Result &detected,
                 std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> files,
                 core::schema::Translation translation = {});
-    // Then, each time that the user's files are read: what they set. The target is Ready. Changes
-    // that are not saved stay, on top of the new values (OptionValues::updateSaved()).
+    // Then, once, while it is Loading: reads the user's files. From here on it reads them again and
+    // writes them when that is needed, and nothing else calls the two steps below. `module` is that
+    // of this target and outlives this object. For `state` and `clock`, see core::TargetStore.
+    void openFiles(core::Module &module, const std::filesystem::path &state,
+                   core::BackupStore::Clock clock = {});
+    // Or, without the files themselves, each time that they are read: what they set. The target is
+    // Ready. Changes that are not saved stay, on top of the new values
+    // (OptionValues::updateSaved()).
     void setSaved(std::vector<core::schema::SavedValue> saved);
     // Or why they can't be read. The target is Failed, and its options keep their values.
     void setUnreadable(const std::vector<UnreadableFile> &files);
@@ -144,8 +163,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QString title() const { return m_state.title; }
     [[nodiscard]] Status status() const { return m_state.status; }
     [[nodiscard]] QList<IssueValue> problems() const { return m_state.problems; }
-    [[nodiscard]] static QList<IssueValue> notices() { return {}; }
-    [[nodiscard]] static bool busy() { return false; }
+    [[nodiscard]] QList<IssueValue> notices() const { return m_state.notices; }
+    [[nodiscard]] bool busy() const { return m_state.busy; }
     [[nodiscard]] VersionState versionState() const { return m_state.versionState; }
     [[nodiscard]] QString detectedVersion() const { return m_state.detectedVersion; }
     [[nodiscard]] QString reportedVersion() const { return m_state.reportedVersion; }
@@ -158,6 +177,10 @@ class TargetBridge : public QObject
     [[nodiscard]] QString scopeMonitor() const { return m_scopeMonitor; }
     [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
+    [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
+    [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
+    [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
+    [[nodiscard]] bool canUndo() const;
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
@@ -167,6 +190,15 @@ class TargetBridge : public QObject
     Q_INVOKABLE hyprconfig::bridge::EditResultValue setScopeMonitor(const QString &name);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue discardChanges();
     Q_INVOKABLE hyprconfig::bridge::EditResultValue confirmUntestedVersion();
+
+    // The operations (§8). Each one runs later, from the event loop, and ends with one
+    // operationFinished(). The target is busy meanwhile. All but restoring a backup need a target
+    // that is Ready, and all need openFiles(): TargetNotReady without it.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue save();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue undoLastSave();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue restoreBackup(const QString &id);
+    // This one is no operation: it is done at once.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue acceptChangedOwnFile();
 
     // For the objects below the target, which are there once a schema is loaded. An index is one of
     // Catalog::options.
@@ -198,9 +230,15 @@ class TargetBridge : public QObject
     void scopeMonitorChanged();
     void hasUnsavedChangesChanged();
     void modifiedOptionsChanged();
+    void restartNeededChanged();
+    void restartOptionsChanged();
+    void backupsChanged();
+    void canUndoChanged();
+    // After the signals of everything that the operation changed, `busy` included.
+    void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
 
   private:
-    // What the properties of §5.1 and §5.2 say.
+    // What the properties of §5.1 and §5.2 say, and those that only an operation changes.
     struct State
     {
         Status status = Detecting;
@@ -213,6 +251,10 @@ class TargetBridge : public QObject
         QString schemaMin;
         QString schemaMax;
         bool untestedConfirmed = false;
+        bool busy = false;
+        QList<IssueValue> notices;
+        QList<OptionBridge *> restartOptions; // in the order in which they were saved
+        QList<BackupBridge *> backups;        // children of this object, newest first
     };
 
     // The schema that was chosen, and all that is made from it.
@@ -235,8 +277,9 @@ class TargetBridge : public QObject
 
     void load(core::schema::SchemaFile schema, core::schema::Version version,
               core::schema::Translation translation);
-    // Takes the new state, updates every option, and then tells QML what changed.
-    void become(State next);
+    // Takes the new state, updates every option, and then tells QML what changed. `tellLast` emits
+    // what comes after that.
+    void become(State next, const std::function<void()> &tellLast = {});
     void tellChanges(const State &before, const State &now);
     // Updates these options, and then tells QML what changed, theirs and the target's. `tellMore`
     // emits what else is new.
@@ -248,18 +291,33 @@ class TargetBridge : public QObject
     void tell(std::function<void()> emitSignals);
     // As refuseEdit(), for a change that a target takes in any state.
     [[nodiscard]] std::optional<core::IssueCode> refuseChange();
+    // As refuseChange(), for one that cannot happen during an operation either.
+    [[nodiscard]] std::optional<core::IssueCode> refuseWhileBusy();
     // The catalog of the options that QML can see: none until the target is Ready for the first
     // time.
     [[nodiscard]] const core::schema::Catalog *shown() const;
     [[nodiscard]] std::vector<OptionBridge *> allOptions() const;
 
+    // The steps of an operation, in targetoperations.cpp. start() makes the target busy, run()
+    // writes, finishApplied() has the answer of the module, and finish() ends it.
+    void start(Operations::Kind kind, const QString &backup = {});
+    void run(const std::string &backup);
+    void finishApplied(const core::ApplyResult &answer);
+    void finish(State next);
+    // Puts in `next` and in the options what the store has: values or a problem, and the backups.
+    void showFiles(State &next);
+    [[nodiscard]] std::vector<core::ValueChange> unsavedChanges() const;
+    [[nodiscard]] QList<IssueValue> issuesOf(const core::StoreResult &result) const;
+
     QString m_id;
     core::version::ConfirmedVersions *m_confirmed;
     State m_state;
-    std::unique_ptr<Loaded> m_loaded; // null until setDetected() finds a schema
+    std::unique_ptr<Loaded> m_loaded;     // null until setDetected() finds a schema
+    std::unique_ptr<TargetFiles> m_files; // null until openFiles(). It reads from m_loaded
     bool m_wasReady = false;
     QString m_scopeMonitor;
     QList<OptionBridge *> m_modifiedOptions;
+    bool m_couldUndo = false;                   // when canUndo was last told
     std::deque<std::function<void()>> m_untold; // the first one is being told
     std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
 };

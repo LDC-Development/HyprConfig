@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <QDir>
+#include <QFile>
 #include <QJSValue>
 #include <QVariantMap>
 #include <utility>
@@ -139,6 +141,13 @@ QStringList toQStringList(const std::vector<std::string> &texts)
         list.append(toQString(text));
     }
     return list;
+}
+
+QString displayName(const std::filesystem::path &file)
+{
+    const QString path = QFile::decodeName(file.c_str());
+    const QString home = QDir::homePath() + u'/';
+    return path.startsWith(home) ? u"~/" + path.sliced(home.size()) : path;
 }
 
 std::string toText(const QString &text)

@@ -3,6 +3,7 @@
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/qmlvalue.h"
+#include "core/bridge/targetfiles.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
 #include "core/scalarcheck.h"
@@ -18,12 +19,6 @@ namespace version = core::version;
 
 namespace {
 
-EditResultValue refused(core::IssueCode code)
-{
-    const core::Issue issue{.code = code, .path = {}, .optionId = {}};
-    return {.issues = {IssueValue::from(issue, nullptr)}};
-}
-
 // A problem of the whole target.
 IssueValue problem(core::IssueCode code, const QString &message)
 {
@@ -31,19 +26,6 @@ IssueValue problem(core::IssueCode code, const QString &message)
         IssueValue::from(core::Issue{.code = code, .path = {}, .optionId = {}}, nullptr);
     issue.message = message;
     return issue;
-}
-
-// `%1` is the name of the file.
-QString whyUnreadable(core::IssueCode why)
-{
-    switch (why) {
-    case core::IssueCode::ParseFailed:
-        return TargetBridge::tr("%1 has a mistake, so it can't be read.");
-    case core::IssueCode::FileTooLarge:
-        return TargetBridge::tr("%1 is too large to be read.");
-    default:
-        return TargetBridge::tr("%1 can't be opened.");
-    }
 }
 
 IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &title,
@@ -168,7 +150,7 @@ void TargetBridge::setUnreadable(const std::vector<UnreadableFile> &files)
     next.status = Failed;
     next.problems.clear();
     for (const auto &[why, name] : files) {
-        next.problems.append(problem(why, whyUnreadable(why).arg(name)));
+        next.problems.append(IssueValue::about(why, name));
     }
     become(std::move(next));
 }
@@ -238,16 +220,16 @@ QList<OptionBridge *> TargetBridge::findOptions(const QString &text) const
 EditResultValue TargetBridge::setScopeMonitor(const QString &name)
 {
     if (!name.isEmpty() && !hasMonitorScope()) {
-        return refused(core::IssueCode::NoMonitorScope);
+        return EditResultValue::refused(core::IssueCode::NoMonitorScope);
     }
     if (!name.isEmpty() && !schema::isMonitorName(toText(name))) {
-        return refused(core::IssueCode::UnsupportedMonitor);
+        return EditResultValue::refused(core::IssueCode::UnsupportedMonitor);
     }
     if (name == m_scopeMonitor) {
         return {};
     }
     if (const auto code = refuseChange()) {
-        return refused(*code);
+        return EditResultValue::refused(*code);
     }
     m_scopeMonitor = name;
     refresh(allOptions(), [this] { emit scopeMonitorChanged(); });
@@ -256,8 +238,8 @@ EditResultValue TargetBridge::setScopeMonitor(const QString &name)
 
 EditResultValue TargetBridge::discardChanges()
 {
-    if (const auto code = refuseChange()) {
-        return refused(*code);
+    if (const auto code = refuseWhileBusy()) {
+        return EditResultValue::refused(*code);
     }
     if (m_loaded != nullptr) {
         m_loaded->values.discard();
@@ -269,7 +251,7 @@ EditResultValue TargetBridge::discardChanges()
 EditResultValue TargetBridge::confirmUntestedVersion()
 {
     if (m_state.versionState != VersionUntested) {
-        return refused(core::IssueCode::NotUntested);
+        return EditResultValue::refused(core::IssueCode::NotUntested);
     }
     if (!m_state.untestedConfirmed) {
         if (m_confirmed != nullptr && !m_confirmed->add(toText(m_id), m_loaded->version)) {
@@ -285,7 +267,12 @@ EditResultValue TargetBridge::confirmUntestedVersion()
 
 std::optional<core::IssueCode> TargetBridge::refuseEdit()
 {
-    return m_state.status == Ready ? refuseChange() : core::IssueCode::TargetNotReady;
+    return m_state.status == Ready ? refuseWhileBusy() : core::IssueCode::TargetNotReady;
+}
+
+std::optional<core::IssueCode> TargetBridge::refuseWhileBusy()
+{
+    return m_state.busy ? core::IssueCode::Busy : refuseChange();
 }
 
 std::optional<core::IssueCode> TargetBridge::refuseChange()
@@ -311,16 +298,25 @@ void TargetBridge::valueChanged(std::size_t index)
     refresh(options);
 }
 
-void TargetBridge::become(State next)
+void TargetBridge::become(State next, const std::function<void()> &tellLast)
 {
     const State before = std::exchange(m_state, std::move(next));
     const bool firstReady = m_state.status == Ready && !m_wasReady;
     m_wasReady = m_wasReady || firstReady;
-    refresh(allOptions(), [this, before, now = m_state, firstReady] {
+    refresh(allOptions(), [this, before, now = m_state, firstReady, tellLast] {
         if (firstReady) {
             emit pagesChanged();
         }
         tellChanges(before, now);
+        if (tellLast) {
+            tellLast();
+        }
+        // QML may still use the objects of a list until it knows that the list changed (§3).
+        for (BackupBridge *backup : before.backups) {
+            if (!now.backups.contains(backup)) {
+                backup->deleteLater();
+            }
+        }
     });
 }
 
@@ -340,6 +336,13 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::schemaMax, &TargetBridge::schemaMaxChanged);
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
+    tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::backups, &TargetBridge::backupsChanged);
+    tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
+    if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
+        emit restartNeededChanged();
+    }
+    tell(&State::busy, &TargetBridge::busyChanged);
     tell(&State::status, &TargetBridge::statusChanged);
 }
 
@@ -369,14 +372,20 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
         }
     }
 
+    const bool undo = canUndo();
+    const bool undoChanged = undo != std::exchange(m_couldUndo, undo);
+
     tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions,
-          tellMore] {
+          undoChanged, tellMore] {
         // First, so that Core has told its own before a handler of an option makes another change.
         if (modified.isEmpty() != modifiedBefore.isEmpty()) {
             emit hasUnsavedChangesChanged();
         }
         if (modified != modifiedBefore) {
             emit modifiedOptionsChanged();
+        }
+        if (undoChanged) {
+            emit canUndoChanged();
         }
         for (const Change &change : changes) {
             change.option->tellChanges(change.before, change.now);
