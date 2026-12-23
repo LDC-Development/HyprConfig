@@ -1,0 +1,606 @@
+// Tests for finding and running the migrations of the user's files (core/migrate.h). No file is
+// written: they compare trees.
+
+#include "core/issue.h"
+#include "core/json.h"
+#include "core/migrate.h"
+#include "core/schemabindings.h"
+#include "core/schemaloader.h"
+#include "core/schemasyntax.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <QTest>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace hyprconfig::core;
+using namespace hyprconfig::core::schema;
+
+namespace {
+
+const Locations &testLocations()
+{
+    static const std::optional<Locations> locations = makeLocations({
+        {.id = "main", .pathRoot = "main"},
+        {
+            .id = "main_monitor",
+            .scope = Scope::Monitor,
+            .pathRoot = "main_monitor",
+            .monitorsIn = MonitorsIn::Files,
+        },
+        {.id = "secrets", .pathRoot = "secrets"},
+        {
+            .id = "extra_monitor",
+            .scope = Scope::Monitor,
+            .pathRoot = "extra_monitor",
+            .monitorsIn = MonitorsIn::Files,
+        },
+    });
+    if (!locations.has_value()) {
+        qFatal("the test's locations are not valid");
+    }
+    return *locations;
+}
+
+// A schema with an option for each kind of value and these migrations. In the file main, `n` holds
+// an integer `whole`, one from 0 to 100 `percent`, a number `half`, a boolean `flag`, a `list` of
+// any of them or texts, and a list of colors `tints`, stored as #AARRGGBB. Next to it are an enum
+// `style` and a command `run.command`.
+SchemaFile schemaWith(std::string_view min, std::string_view max, std::string_view migrations)
+{
+    std::string text = R"j({
+      "hyprconfigSchema": 1, "target": "test_shell", "title": "Test",
+      "versions": { "min": "MIN", "max": MAX },
+      "groups": [ { "id": "all", "title": "All", "sections": [
+        { "id": "main", "options": ["whole", "percent", "half", "flag", "list", "tints", "style",
+                                    "command"] }
+      ] } ],
+      "options": {
+        "whole": { "type": "integer", "default": 1, "title": "Whole" },
+        "percent": { "type": "integer", "minimum": 0, "maximum": 100, "default": 1,
+                     "title": "Percent" },
+        "half": { "type": "number", "default": 1, "title": "Half" },
+        "flag": { "type": "boolean", "default": false, "title": "Flag" },
+        "list": { "type": "array", "maxItems": 9, "default": [], "title": "List",
+                  "items": { "x-anyType": ["number", "boolean", "string"] } },
+        "tints": { "type": "array", "maxItems": 9, "default": [], "title": "Tints",
+                   "items": { "type": "string", "format": "color" } },
+        "style": { "type": "string", "enum": ["plain", "rounded"], "default": "plain",
+                   "x-enumLabels": ["Plain", "Rounded"], "title": "Style" },
+        "command": { "type": "string", "default": "", "title": "Run", "x-executes": true }
+      },
+      "storage": {
+        "bindings": {
+          "whole": { "global": { "location": "main", "path": ["n", "whole"] } },
+          "percent": { "global": { "location": "main", "path": ["n", "percent"] } },
+          "half": { "global": { "location": "main", "path": ["n", "half"] } },
+          "flag": { "global": { "location": "main", "path": ["n", "flag"] } },
+          "list": { "global": { "location": "main", "path": ["n", "list"] } },
+          "tints": { "global": { "location": "main", "path": ["n", "tints"] },
+                     "colorEncoding": "hex_argb" },
+          "style": { "global": { "location": "main", "path": ["style"] } },
+          "command": { "global": { "location": "main", "path": ["run", "command"] } }
+        },
+        "migrations": [MIGRATIONS]
+      }
+    })j";
+    const auto put = [&text](std::string_view name, const std::string &value) {
+        text.replace(text.find(name), name.size(), value);
+    };
+    put("MIN", std::string(min));
+    put("MAX", max == "null" ? "null" : '"' + std::string(max) + '"');
+    put("MIGRATIONS", std::string(migrations));
+    auto result = parseSchemaFile(text, "test_shell", testLocations());
+    auto *schema = std::get_if<SchemaFile>(&result);
+    if (schema == nullptr) {
+        const auto &error = std::get<FileError>(result);
+        const auto *document = std::get_if<DocumentError>(&error);
+        qFatal("the test's schema is not valid: %s",
+               document != nullptr ? document->where.c_str() : "JSON");
+    }
+    return std::move(*schema);
+}
+
+std::vector<SchemaFile> schemasWith(std::string_view migrations)
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(schemaWith("1.0.0", "null", migrations));
+    return schemas;
+}
+
+json::Value parsed(std::string_view text)
+{
+    auto result = json::parse(text, json::schemaFileLimits);
+    auto *value = std::get_if<json::Value>(&result);
+    if (value == nullptr) {
+        qFatal("the test's JSON is not valid: %s", std::string(text).c_str());
+    }
+    return std::move(*value);
+}
+
+// NOLINTNEXTLINE(misc-no-recursion): test data
+std::string dump(const json::Value &value)
+{
+    std::string text;
+    switch (value.kind()) {
+    case json::Kind::Null:
+        return "null";
+    case json::Kind::Boolean:
+        return value.boolean() ? "true" : "false";
+    case json::Kind::String:
+        return "'" + std::string(value.string()) + "'";
+    case json::Kind::Array:
+        for (const json::Value &item : value.items()) {
+            text += (text.empty() ? "" : ",") + dump(item);
+        }
+        return "[" + text + "]";
+    case json::Kind::Object:
+        for (const json::Member &member : value.members()) {
+            text += (text.empty() ? "" : ",") + member.key + ":" + dump(member.value);
+        }
+        return "{" + text + "}";
+    case json::Kind::Integer:
+        return std::to_string(value.integer().value_or(0));
+    case json::Kind::Number:
+        return QString::number(value.number()).toStdString();
+    }
+    return {};
+}
+
+// A file of the path root `name`, or of a monitor: "main_monitor/DP-1".
+FileTree file(const std::string &name, std::string_view text)
+{
+    const std::size_t slash = name.find('/');
+    return {
+        .pathRoot = name.substr(0, slash),
+        .monitor = slash != std::string::npos ? name.substr(slash + 1) : "",
+        .tree = parsed(text),
+    };
+}
+
+std::vector<FileTree> oneFile(std::string_view text)
+{
+    std::vector<FileTree> files;
+    files.push_back(file("main", text));
+    return files;
+}
+
+constexpr Version kNewest{.major = 9, .minor = 0, .patch = 0};
+
+// "size 0,2 | mode! 0": the ids, the files, and `!` for a conflict.
+std::string found(const std::vector<SchemaFile> &schemas, const std::vector<FileTree> &files,
+                  Version installed = kNewest)
+{
+    std::string text;
+    for (const FoundMigration &one : findMigrations(schemas, testLocations(), installed, files)) {
+        text += text.empty() ? "" : " | ";
+        text += schemas[one.schema].migrations[one.migration].id;
+        text += one.conflicts.empty() ? "" : "!";
+        for (const std::size_t index : one.files) {
+            text += index == one.files.front() ? " " : ",";
+            text += std::to_string(index);
+        }
+    }
+    return text;
+}
+
+// The files that changed, or the error: "main {a:1} | secrets {b:2}".
+std::string applied(const std::vector<SchemaFile> &schemas, const std::vector<FileTree> &files,
+                    const std::vector<ChosenMigration> &chosen)
+{
+    const auto result = applyMigrations(schemas, testLocations(), kNewest, files, chosen);
+    if (const auto *error = std::get_if<IssueCode>(&result)) {
+        return std::string(issueCodeName(*error));
+    }
+    std::string text;
+    for (const FileTree &one : std::get<std::vector<FileTree>>(result)) {
+        text += text.empty() ? "" : " | ";
+        text += one.pathRoot;
+        text += one.monitor.empty() ? "" : "/" + one.monitor;
+        text += ' ' + dump(one.tree);
+    }
+    return text;
+}
+
+// Every migration that is found, with `choice`.
+std::string all(const std::vector<SchemaFile> &schemas, const std::vector<FileTree> &files,
+                MigrationChoice choice = MigrationChoice::Apply)
+{
+    std::vector<ChosenMigration> chosen;
+    const auto count = findMigrations(schemas, testLocations(), kNewest, files).size();
+    chosen.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        chosen.push_back({.found = i, .choice = choice});
+    }
+    return applied(schemas, files, chosen);
+}
+
+// A migration from `n.old` of the file main to `to`, with `more` at the end of it.
+std::string rename(const std::string &to, const std::string &more = {})
+{
+    return R"({ "id": "moved", "in": "1.1.0", "op": "rename",
+                "from": { "location": "main", "path": ["n", "old"] },
+                "to": { "location": "main", "path": )" +
+           to + " }" + more + " }";
+}
+
+// A migration that moves the key `from` of the file main to `to`.
+std::string step(const std::string &id, const std::string &in, const std::string &from,
+                 const std::string &to)
+{
+    return R"({ "id": ")" + id + R"(", "in": ")" + in + R"(", "op": "rename",
+                "from": { "location": "main", "path": [")" +
+           from + R"("] }, "to": { "location": "main", "path": [")" + to + R"("] } })";
+}
+
+class MigrateTest : public QObject
+{
+    Q_OBJECT
+
+  private slots:
+    void aRenameMovesTheValue();
+    void aRenameCanLeadToAnotherFile();
+    void eachMonitorKeepsItsOwn();
+    void aConflictNeedsAChoice();
+    void removeOnlyWhenChosen();
+    void renamesValues();
+    void converters_data();
+    void converters();
+    void aNumberDoesNotBecomeZero();
+    void onlyUpToTheInstalledVersion();
+    void runsInTheOrderOfTheVersions();
+    void oneThatMakesAConflictLosesNothing();
+    void aChoiceIsForTheFilesThatNeedIt();
+    void aChoiceIsAboutTheValuesShown();
+    void theSameIdInTwoFiles();
+    void neverReplacesWhatIsInTheWay();
+    void refusesWrongChoices();
+    void runningTwiceChangesNothing();
+};
+
+void MigrateTest::aRenameMovesTheValue()
+{
+    const auto schemas = schemasWith(rename(R"(["n", "half"])"));
+    const auto files = oneFile(R"({"x":1,"n":{"y":[2],"old":"any"},"z":3})");
+    QCOMPARE(found(schemas, files), "moved 0");
+    QCOMPARE(all(schemas, files), "main {x:1,n:{y:[2],half:'any'},z:3}");
+    // Nothing to move.
+    for (const char *text : {
+             "{}",
+             R"({"n":{}})",
+             R"({"n":5})",
+             R"({"old":1})",
+         }) {
+        QCOMPARE(found(schemas, oneFile(text)), "");
+    }
+    // The object that is left empty stays.
+    const auto away = schemasWith(rename(R"(["new"])"));
+    QCOMPARE(all(away, oneFile(R"({"n":{"old":1}})")), "main {n:{},new:1}");
+}
+
+void MigrateTest::aRenameCanLeadToAnotherFile()
+{
+    const auto schemas = schemasWith(R"({ "id": "moved", "in": "1.1.0", "op": "rename",
+        "from": { "location": "main", "path": ["token"] },
+        "to": { "location": "secrets", "path": ["a", "token"] } })");
+    QCOMPARE(all(schemas, oneFile(R"({"token":"t"})")), "main {} | secrets {a:{token:'t'}}");
+    auto files = oneFile(R"({"token":"t"})");
+    files.push_back(file("secrets", R"({"b":1})"));
+    QCOMPARE(all(schemas, files), "main {} | secrets {b:1,a:{token:'t'}}");
+}
+
+void MigrateTest::eachMonitorKeepsItsOwn()
+{
+    const auto schemas = schemasWith(R"({ "id": "moved", "in": "1.1.0", "op": "rename",
+        "from": { "location": "main_monitor", "path": ["old"] },
+        "to": { "location": "extra_monitor", "path": ["new"] } })");
+    std::vector<FileTree> files;
+    files.push_back(file("main", R"({"old":0})")); // another location
+    files.push_back(file("main_monitor/DP-1", R"({"old":1})"));
+    files.push_back(file("main_monitor/DP-2", R"({"x":1})"));
+    files.push_back(file("main_monitor/DP-3", R"({"old":3})"));
+    files.push_back(file("extra_monitor/DP-3", R"({"new":4})"));
+    QCOMPARE(found(schemas, files), "moved! 1,3");
+    QCOMPARE(all(schemas, files, MigrationChoice::UseOld),
+             "main_monitor/DP-1 {} | main_monitor/DP-3 {} | extra_monitor/DP-3 {new:3} | "
+             "extra_monitor/DP-1 {new:1}");
+    QCOMPARE(all(schemas, files, MigrationChoice::KeepNew),
+             "main_monitor/DP-1 {} | main_monitor/DP-3 {} | extra_monitor/DP-1 {new:1}");
+}
+
+void MigrateTest::aConflictNeedsAChoice()
+{
+    const auto schemas = schemasWith(
+        rename(R"(["n", "whole"])", R"(, "convert": { "name": "scale", "factor": 10 })"));
+    const auto files = oneFile(R"({"n":{"old":2,"whole":null}})");
+    QCOMPARE(found(schemas, files), "moved! 0");
+    QCOMPARE(all(schemas, files, MigrationChoice::KeepNew), "main {n:{whole:null}}");
+    QCOMPARE(all(schemas, files, MigrationChoice::UseOld), "main {n:{whole:20}}");
+    QCOMPARE(applied(schemas, files, {}), "");
+}
+
+void MigrateTest::removeOnlyWhenChosen()
+{
+    const auto schemas = schemasWith(R"(
+        { "id": "gone", "in": "1.1.0", "op": "remove",
+          "at": { "location": "main", "path": ["n", "gone"] } },
+        { "id": "command_gone", "in": "1.1.0", "op": "remove",
+          "at": { "location": "main", "path": ["run", "command"] } })");
+    const auto files = oneFile(R"({"n":{"gone":{"a":1},"b":2},"run":{"command":"ls"}})");
+    QCOMPARE(found(schemas, files), "gone 0 | command_gone 0");
+    QCOMPARE(applied(schemas, files, {{.found = 0}}), "main {n:{b:2},run:{command:'ls'}}");
+    QCOMPARE(applied(schemas, files, {{.found = 1}}), "main {n:{gone:{a:1},b:2},run:{}}");
+}
+
+void MigrateTest::renamesValues()
+{
+    const auto schemas = schemasWith(R"({ "id": "names", "in": "1.1.0", "op": "rename_value",
+        "at": { "location": "main", "path": ["style"] },
+        "values": { "flat": "plain", "round": "rounded" } })");
+    QCOMPARE(all(schemas, oneFile(R"({"style":"round"})")), "main {style:'rounded'}");
+    for (const char *text : {
+             R"({"style":"rounded"})",
+             R"({"style":"Round"})",
+             R"({"style":1})",
+             R"({"style":["round"]})",
+             "{}",
+         }) {
+        QCOMPARE(found(schemas, oneFile(text)), "");
+    }
+}
+
+void MigrateTest::converters_data()
+{
+    QTest::addColumn<QString>("converter");
+    QTest::addColumn<QString>("to");
+    QTest::addColumn<QString>("before");
+    QTest::addColumn<QString>("after"); // empty when it does not apply
+    const auto row = [](const char *converter, const char *to, const char *before,
+                        const char *after) {
+        QTest::addRow("%s %s, %s", converter, to, before) << converter << to << before << after;
+    };
+    row("bool_to_int", "whole", "true", "1");
+    row("bool_to_int", "whole", "false", "0");
+    row("bool_to_int", "whole", "1", "");
+    row("bool_to_int", "whole", "\"true\"", "");
+    row("int_to_bool", "flag", "0", "false");
+    row("int_to_bool", "flag", "-3", "true");
+    row("int_to_bool", "flag", "2.0", "true");
+    row("int_to_bool", "flag", "0.5", "");
+    row("int_to_bool", "flag", "true", "");
+    row("int_to_bool", "flag", "null", "");
+    row("wrap_in_list", "list", "\"x\"", "['x']");
+    row("wrap_in_list", "list", "false", "[false]");
+    row("wrap_in_list", "list", "2.5", "[2.5]");
+    row("wrap_in_list", "list", "[1]", "");
+    row("wrap_in_list", "list", "{}", "");
+    row("wrap_in_list", "list", "null", "");
+    row("scale", "whole", "2", "3");
+    row("scale", "whole", "3", "5"); // 4.5, rounded
+    row("scale", "whole", "-3", "-5");
+    row("scale", "half", "3", "4.5");
+    row("scale", "half", "2", "3");
+    row("scale", "half", "\"2\"", "");
+    row("scale", "half", "true", "");
+    row("scale", "half", "1.7e308", ""); // past a double
+    row("scale", "whole", "9007199254740991", "");
+    // The result has to be valid for the option.
+    row("bool_to_int", "flag", "true", "");
+    row("int_to_bool", "whole", "1", "");
+    row("wrap_in_list", "half", "2.5", "");
+    row("scale", "flag", "2", "");
+    row("scale", "percent", "60", "90");
+    row("scale", "percent", "70", "");
+    row("scale", "percent", "-1", "");
+    row("wrap_in_list", "tints", "\"#80FF0000\"", "['#80FF0000']");
+    row("wrap_in_list", "tints", "\"red\"", "");
+    // No option is stored there.
+    row("scale", "gone", "2", "");
+    row("wrap_in_list", "gone", "2", "");
+}
+
+void MigrateTest::converters()
+{
+    QFETCH(const QString, converter);
+    QFETCH(const QString, to);
+    QFETCH(const QString, before);
+    QFETCH(const QString, after);
+    const std::string name = converter.toStdString();
+    const std::string convert = R"(, "convert": { "name": ")" + name + '"' +
+                                (name == "scale" ? R"(, "factor": 1.5)" : "") + " }";
+    const auto files = oneFile(R"({"n":{"old":)" + before.toStdString() + "}}");
+
+    const auto schemas = schemasWith(rename(R"(["n", ")" + to.toStdString() + R"("])", convert));
+    QCOMPARE(QString::fromStdString(all(schemas, files)),
+             after.isEmpty() ? QString() : "main {n:{" + to + ":" + after + "}}");
+    if (name == "scale") {
+        return; // only in a rename
+    }
+    const auto inPlace = schemasWith(R"({ "id": "type", "in": "1.1.0", "op": "retype",
+        "at": { "location": "main", "path": ["n", ")" +
+                                     to.toStdString() + R"("] })" + convert + " }");
+    const QString same = R"({"n":{")" + to + R"(":)" + before + "}}";
+    QCOMPARE(QString::fromStdString(all(inPlace, oneFile(same.toStdString()))),
+             after.isEmpty() ? QString() : "main {n:{" + to + ":" + after + "}}");
+}
+
+void MigrateTest::aNumberDoesNotBecomeZero()
+{
+    const auto to = [](const std::string &key) {
+        return schemasWith(rename(R"(["n", ")" + key + R"("])",
+                                  R"(, "convert": { "name": "scale", "factor": 1e-200 })"));
+    };
+    const auto files = oneFile(R"({"n":{"old":1e-200}})");
+    QCOMPARE(all(to("half"), files), "");
+    QCOMPARE(all(to("half"), oneFile(R"({"n":{"old":1e-110}})")), ""); // too few digits left
+    QCOMPARE(all(to("whole"), files), "main {n:{whole:0}}");           // rounded, as any other
+    QCOMPARE(all(to("half"), oneFile(R"({"n":{"old":0}})")), "main {n:{half:0}}");
+}
+
+void MigrateTest::onlyUpToTheInstalledVersion()
+{
+    const auto schemas = schemasWith(rename(R"(["n", "half"])"));
+    const auto files = oneFile(R"({"n":{"old":1}})");
+    QCOMPARE(found(schemas, files, {.major = 1, .minor = 0, .patch = 9}), "");
+    QCOMPARE(found(schemas, files, {.major = 1, .minor = 1, .patch = 0}), "moved 0");
+}
+
+// a to b in one version and b to c in the next, in two schema files.
+void MigrateTest::runsInTheOrderOfTheVersions()
+{
+    std::vector<SchemaFile> schemas;
+    // The later one comes first, in the files and in each file.
+    schemas.push_back(schemaWith("2.0.0", "null", step("second", "2.0.0", "b", "c")));
+    schemas.push_back(
+        schemaWith("1.0.0", "2.0.0",
+                   step("other", "1.2.0", "x", "y") + "," + step("first", "1.1.0", "a", "b")));
+    QCOMPARE(found(schemas, oneFile(R"({"a":1,"x":2})")), "first 0 | other 0");
+    // Only the first applies now. The second comes up once it has run.
+    QCOMPARE(all(schemas, oneFile(R"({"a":1})")), "main {b:1}");
+    QCOMPARE(all(schemas, oneFile(R"({"b":1})")), "main {c:1}");
+    // Both, whatever the order of the choices: the old b goes, then the a that is now b moves on.
+    QCOMPARE(applied(schemas, oneFile(R"({"a":1,"b":2})"),
+                     {{.found = 1}, {.found = 0, .choice = MigrationChoice::UseOld}}),
+             "main {c:1}");
+    QCOMPARE(applied(schemas, oneFile(R"({"a":1,"b":2})"),
+                     {{.found = 0, .choice = MigrationChoice::KeepNew}, {.found = 1}}),
+             "main {c:2}");
+}
+
+// Two old keys that lead to the same new one: the second would replace the first.
+void MigrateTest::oneThatMakesAConflictLosesNothing()
+{
+    const auto schemas =
+        schemasWith(step("one", "1.1.0", "a", "c") + "," + step("two", "1.1.0", "b", "c"));
+    const auto files = oneFile(R"({"a":1,"b":2})");
+    QCOMPARE(found(schemas, files), "one 0 | two 0");
+    QCOMPARE(all(schemas, files), "main {b:2,c:1}");
+    QCOMPARE(found(schemas, oneFile(R"({"b":2,"c":1})")), "two! 0");
+}
+
+// Both migrations lead to the same key. DP-2 needs a choice for the second one. DP-1 did not when
+// the user was asked: the first one makes its conflict.
+void MigrateTest::aChoiceIsForTheFilesThatNeedIt()
+{
+    const auto to = [](const std::string &id, const std::string &from) {
+        return R"({ "id": ")" + id + R"(", "in": "1.1.0", "op": "rename",
+            "from": { "location": "main_monitor", "path": [")" +
+               from + R"("] }, "to": { "location": "main_monitor", "path": ["c"] } })";
+    };
+    const auto schemas = schemasWith(to("one", "a") + "," + to("two", "b"));
+    std::vector<FileTree> files;
+    files.push_back(file("main_monitor/DP-1", R"({"a":1,"b":2})"));
+    files.push_back(file("main_monitor/DP-2", R"({"b":3,"c":4})"));
+    QCOMPARE(found(schemas, files), "one 0 | two! 0,1");
+    const auto with = [&schemas, &files](MigrationChoice choice) {
+        return applied(schemas, files, {{.found = 0}, {.found = 1, .choice = choice}});
+    };
+    QCOMPARE(with(MigrationChoice::UseOld),
+             "main_monitor/DP-1 {b:2,c:1} | main_monitor/DP-2 {c:3}");
+    QCOMPARE(with(MigrationChoice::KeepNew),
+             "main_monitor/DP-1 {b:2,c:1} | main_monitor/DP-2 {c:4}");
+    // Without the first one, there is nothing in the way in DP-1.
+    QCOMPARE(applied(schemas, files, {{.found = 1, .choice = MigrationChoice::KeepNew}}),
+             "main_monitor/DP-1 {a:1,c:2} | main_monitor/DP-2 {c:4}");
+}
+
+// Each choice is right on its own, and the first one changes what the second was about.
+void MigrateTest::aChoiceIsAboutTheValuesShown()
+{
+    using enum MigrationChoice;
+    const auto both = [](const std::vector<SchemaFile> &schemas, std::string_view text,
+                         MigrationChoice first, MigrationChoice second) {
+        return applied(schemas, oneFile(text),
+                       {{.found = 0, .choice = first}, {.found = 1, .choice = second}});
+    };
+    // Two old keys for a new one that has a value.
+    const auto same =
+        schemasWith(step("one", "1.1.0", "a", "c") + "," + step("two", "1.1.0", "b", "c"));
+    const char *three = R"({"a":1,"b":2,"c":3})";
+    QCOMPARE(found(same, oneFile(three)), "one! 0 | two! 0");
+    QCOMPARE(both(same, three, UseOld, UseOld), "main {b:2,c:1}");
+    QCOMPARE(both(same, three, UseOld, KeepNew), "main {b:2,c:1}");
+    QCOMPARE(both(same, three, KeepNew, UseOld), "main {c:2}");
+    QCOMPARE(both(same, three, KeepNew, KeepNew), "main {c:3}");
+    // The new value is the same as before: nothing to ask again.
+    QCOMPARE(both(same, R"({"a":3,"b":2,"c":3})", UseOld, UseOld), "main {c:2}");
+
+    // A new key that is the old one of the next migration.
+    const auto chain =
+        schemasWith(step("one", "1.1.0", "a", "b") + "," + step("two", "1.2.0", "b", "c"));
+    QCOMPARE(found(chain, oneFile(three)), "one! 0 | two! 0");
+    QCOMPARE(both(chain, three, UseOld, UseOld), "main {b:1,c:3}");
+    QCOMPARE(both(chain, three, KeepNew, UseOld), "main {c:2}");
+
+    // The key that goes away gets another value first.
+    const auto gone = schemasWith(step("one", "1.1.0", "a", "b") + R"(, { "id": "gone",
+        "in": "1.2.0", "op": "remove", "at": { "location": "main", "path": ["b"] } })");
+    QCOMPARE(both(gone, R"({"a":1,"b":2})", UseOld, Apply), "main {b:1}");
+    QCOMPARE(both(gone, R"({"a":1,"b":2})", KeepNew, Apply), "main {}");
+}
+
+void MigrateTest::theSameIdInTwoFiles()
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(schemaWith("1.0.0", "2.0.0", rename(R"(["n", "half"])")));
+    schemas.push_back(schemaWith("2.0.0", "null", rename(R"(["n", "half"])")));
+    const auto files = oneFile(R"({"n":{"old":1}})");
+    QCOMPARE(found(schemas, files), "moved 0");
+    QCOMPARE(all(schemas, files), "main {n:{half:1}}");
+}
+
+void MigrateTest::neverReplacesWhatIsInTheWay()
+{
+    const auto schemas = schemasWith(rename(R"(["new", "key"])"));
+    for (const char *text : {
+             R"({"n":{"old":1},"new":5})",
+             R"({"n":{"old":1},"new":null})",
+             R"({"n":{"old":1},"new":[]})",
+         }) {
+        QCOMPARE(found(schemas, oneFile(text)), "");
+    }
+    QCOMPARE(all(schemas, oneFile(R"({"n":{"old":1},"new":{"a":2}})")),
+             "main {n:{},new:{a:2,key:1}}");
+}
+
+void MigrateTest::refusesWrongChoices()
+{
+    using enum MigrationChoice;
+    const auto schemas = schemasWith(rename(R"(["n", "half"])"));
+    const auto files = oneFile(R"({"n":{"old":1}})");
+    const auto conflict = oneFile(R"({"n":{"old":1,"half":2}})");
+    QCOMPARE(applied(schemas, files, {{.found = 1}}), "NoSuchMigration");
+    QCOMPARE(applied(schemas, oneFile("{}"), {{.found = 0}}), "NoSuchMigration");
+    QCOMPARE(applied(schemas, files, {{.found = 0, .choice = KeepNew}}), "BadChoice");
+    QCOMPARE(applied(schemas, files, {{.found = 0, .choice = UseOld}}), "BadChoice");
+    QCOMPARE(applied(schemas, conflict, {{.found = 0, .choice = Apply}}), "BadChoice");
+    QCOMPARE(applied(schemas, files, {{.found = 0}, {.found = 0}}), "BadChoice");
+    QCOMPARE(applied(schemas, files, {}), "");
+}
+
+void MigrateTest::runningTwiceChangesNothing()
+{
+    const auto schemas = schemasWith(
+        rename(R"(["n", "whole"])", R"(, "convert": { "name": "scale", "factor": 1000 })") + R"(,
+        { "id": "type", "in": "1.2.0", "op": "retype", "convert": { "name": "wrap_in_list" },
+          "at": { "location": "main", "path": ["n", "list"] } },
+        { "id": "names", "in": "1.3.0", "op": "rename_value", "values": { "flat": "plain" },
+          "at": { "location": "main", "path": ["style"] } },
+        { "id": "gone", "in": "1.4.0", "op": "remove",
+          "at": { "location": "main", "path": ["gone"] } })");
+    const auto files = oneFile(R"({"n":{"old":2,"list":"x"},"style":"flat","gone":1,"keep":[]})");
+    QCOMPARE(found(schemas, files), "moved 0 | type 0 | names 0 | gone 0");
+    QCOMPARE(all(schemas, files), "main {n:{list:['x'],whole:2000},style:'plain',keep:[]}");
+    QCOMPARE(found(schemas, oneFile(R"({"n":{"whole":2000,"list":["x"]},"style":"plain"})")), "");
+}
+
+} // namespace
+
+QTEST_GUILESS_MAIN(MigrateTest)
+#include "tst_migrate.moc"

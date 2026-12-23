@@ -59,6 +59,7 @@ OptionBridge::State OptionBridge::update()
 {
     const schema::OptionValues &values = m_target->values();
     const std::string scope = toText(m_target->scopeMonitor());
+    const bool ready = m_target->status() == TargetBridge::Ready;
     State state{
         .value = values.value(m_index, scope),
         .saved = values.saved(m_index, scope),
@@ -66,10 +67,10 @@ OptionBridge::State OptionBridge::update()
         .overriddenOn = toQStringList(values.monitorsWithValue(m_index)),
         .modifiedScopes = toQStringList(values.modifiedScopes(m_index)),
         .problems = {},
-        .lockReason = toLockReason(values.lockOf(m_index, scope)),
+        .lockReason = ready ? toLockReason(values.lockOf(m_index, scope)) : TargetNotReady,
         .inScope = scope.empty() ? m_option.global : m_option.monitor,
         .isModified = values.isModified(m_index, scope),
-        .resettable = values.canReset(m_index, scope),
+        .resettable = ready && values.canReset(m_index, scope),
         .hidden = !schema::existsIn(m_option, m_target->version()) ||
                   (deprecated() && !values.isSaved(m_index)),
         .disabled = !values.hasEffect(m_index, scope),
@@ -338,7 +339,7 @@ EditResultValue OptionBridge::change(
     const std::function<std::vector<core::Issue>(schema::OptionValues &, std::string_view)> &change)
 {
     std::vector<core::Issue> issues;
-    if (const auto code = m_target->refuseChange()) {
+    if (const auto code = m_target->refuseEdit()) {
         issues.push_back({.code = *code, .path = {}, .optionId = {}});
     } else {
         issues = change(m_target->values(), toText(m_target->scopeMonitor()));
@@ -355,9 +356,13 @@ EditResultValue OptionBridge::change(
 
 EditResultValue OptionBridge::badPath(const QVariantList &path)
 {
-    IssueValue issue =
-        forQml(core::Issue{.code = core::IssueCode::BadPath, .path = {}, .optionId = {}});
-    issue.path = path;
+    // A target that takes no edit says that first, as in change().
+    const auto code = m_target->refuseEdit();
+    IssueValue issue = forQml(
+        core::Issue{.code = code.value_or(core::IssueCode::BadPath), .path = {}, .optionId = {}});
+    if (!code) {
+        issue.path = path;
+    }
     return {.issues = {std::move(issue)}};
 }
 

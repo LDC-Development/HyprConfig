@@ -34,6 +34,7 @@ set(QT_QML_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 # The core is a library separate from the UI, so a CLI can reuse it later.
 add_subdirectory(src/core)
+add_subdirectory(src/modules/hyprland)
 
 # The UI, in QML modules that the app and the tests share.
 add_subdirectory(qml/controls)

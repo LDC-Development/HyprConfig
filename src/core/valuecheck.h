@@ -32,6 +32,22 @@ inline constexpr std::size_t kMaxValueIssues = 100;
 //   have added it. A schema's own `default` is checked more strictly, by parseValueSchema().
 [[nodiscard]] std::vector<Issue> validateValue(const ValueSchema &schema, const json::Value &value);
 
+// The problems of `value` that `before` does not have. `before` is what `value` was made from, or
+// null: a change is checked on what it changes, and what was already wrong in a file stays as it
+// was read (ui-bridge §16, item 1).
+//
+// A problem is an old one when `before` has it too: the same code, for the same value, at the same
+// place. The position in a list and the key in a map do not count, because an edit can move an item
+// or rename an entry. Each old problem counts once, so a second one like it is new. A list or map
+// that holds too many or too few is an old problem until that gets worse, and what is new in it is
+// still checked.
+//
+// Of a `before` with more than kMaxOldIssues problems, only the first ones count as old.
+[[nodiscard]] std::vector<Issue>
+validateChange(const ValueSchema &schema, const json::Value *before, const json::Value &value);
+
+inline constexpr std::size_t kMaxOldIssues = 1000;
+
 // The node for a part of a value, as schemaAt() finds it.
 struct SchemaPart
 {

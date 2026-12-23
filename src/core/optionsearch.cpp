@@ -39,10 +39,12 @@ OptionSearch::OptionSearch(const Catalog &catalog, const Translation &translatio
                 for (const std::string_view word : searchWords(option, translation)) {
                     texts << folded(word);
                 }
+                const QString allTexts = texts.join(u'\n');
                 m_entries.push_back({
                     .option = index,
                     .titles = titles,
-                    .texts = texts.join(u'\n'),
+                    .texts = allTexts,
+                    .textsAndId = allTexts + u'\n' + folded(option.id),
                 });
             }
         }
@@ -60,15 +62,19 @@ std::vector<std::size_t> OptionSearch::find(std::string_view text) const
                                    [&texts](const QString &word) { return texts.contains(word); });
     };
     std::vector<std::size_t> found;
-    std::vector<std::size_t> notByTitle;
+    std::vector<std::size_t> byTexts;
+    std::vector<std::size_t> byId;
     for (const Entry &entry : m_entries) {
         if (hasEveryWord(entry.titles)) {
             found.push_back(entry.option);
         } else if (hasEveryWord(entry.texts)) {
-            notByTitle.push_back(entry.option);
+            byTexts.push_back(entry.option);
+        } else if (hasEveryWord(entry.textsAndId)) {
+            byId.push_back(entry.option);
         }
     }
-    found.insert(found.end(), notByTitle.begin(), notByTitle.end());
+    found.insert(found.end(), byTexts.begin(), byTexts.end());
+    found.insert(found.end(), byId.begin(), byId.end());
     return found;
 }
 

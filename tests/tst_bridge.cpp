@@ -10,17 +10,21 @@
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/valueschemabridge.h"
+#include "core/confirmedversions.h"
 #include "core/issue.h"
 #include "core/json.h"
 #include "core/optionvalues.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
+#include "core/schemasyntax.h"
 #include "core/schematranslation.h"
 #include "core/valuecheck.h"
+#include "core/versiondetect.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -39,12 +43,14 @@
 #include <QSignalSpy>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QTranslator>
 #include <random>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -252,9 +258,13 @@ constexpr std::string_view kSmallSchema = R"({
   }
 })";
 
-core::schema::SchemaFile smallSchema()
+// The small schema, for the versions in `range`.
+core::schema::SchemaFile smallSchemaFor(std::string_view range)
 {
-    auto read = core::schema::parseSchemaFile(kSmallSchema, "small", locations());
+    constexpr std::string_view every = R"({ "min": "1.0.0", "max": null })";
+    std::string text(kSmallSchema);
+    text.replace(text.find(every), every.size(), range);
+    auto read = core::schema::parseSchemaFile(text, "small", locations());
     auto *file = std::get_if<core::schema::SchemaFile>(&read);
     if (file == nullptr) {
         const auto *error =
@@ -263,6 +273,11 @@ core::schema::SchemaFile smallSchema()
                error != nullptr ? error->where.c_str() : "?");
     }
     return std::move(*file);
+}
+
+core::schema::SchemaFile smallSchema()
+{
+    return smallSchemaFor(R"({ "min": "1.0.0", "max": null })");
 }
 
 core::schema::Translation exampleTranslation()
@@ -387,6 +402,11 @@ class TestBridge : public QObject
     void manyChanges();
     void bindingsFollowEdits();
     void wholeNumbersStayWhole();
+    void detectedVersions_data();
+    void detectedVersions();
+    void startOfATarget();
+    void unreadableFiles();
+    void untestedVersions();
     void translated_data();
     void translated();
     void everyTranslationIsShown();
@@ -446,6 +466,8 @@ void TestBridge::expressions_data()
     row("no such option", "Core.targets[0].option('nope')", "null");
     row("search", "ids(Core.targets[0].findOptions('Border'))",
         R"("panel.border panel.inactive_border game_mode.border_color")");
+    row("search, an id", "ids(Core.targets[0].findOptions('border_color'))",
+        R"("game_mode.border_color")");
     row("search, an advanced option", "Core.targets[0].findOptions('other monitors')[0].advanced",
         "true");
     row("search, a hidden option", "Core.targets[0].findOptions('hide automatically').length", "0");
@@ -959,6 +981,7 @@ void TestBridge::messages_data()
     row("ex('general.legacy_mode').set(true)", "The installed version does not have this option.");
     row("ex('panel.hidden_items').move([], 0, 1)", "The order of this list can't be changed.");
     row("ex('panel.height').setAt(['x'], 1)", "This value has no such part.");
+    row("Core.targets[1].confirmUntestedVersion()", "There is no untested version to accept.");
     row("Core.targets[1].setScopeMonitor('DP-1')", "These settings can't be set for one monitor.");
     row("on('..')", "The name of this monitor is not supported.");
     // The value stays out of it, sensitive or not.
@@ -1445,6 +1468,262 @@ void TestBridge::wholeNumbersStayWhole()
     QCOMPARE(kindOf("panel.height", 50.0), core::json::Kind::Integer);
     QCOMPARE(kindOf("appearance.scale", 2.0), core::json::Kind::Integer);
     QCOMPARE(kindOf("appearance.scale", 1.25), core::json::Kind::Number);
+}
+
+// The state of the target `small`, with the names of its enum values.
+QString stateOfSmall(QQmlEngine &engine)
+{
+    return run(engine,
+               QStringLiteral(
+                   "(named => (t => [named(t.status, 'Detecting Loading Ready Unsupported Failed'),"
+                   " named(t.versionState,"
+                   "       'VersionUnknown VersionExact VersionUntested VersionUnsupported'),"
+                   " named(t.unsupportedReason, 'None NotInstalled NotDetected TooOld NoSchema'),"
+                   " t.detectedVersion, t.reportedVersion, t.schemaMin, t.schemaMax, t.title,"
+                   " ids(t.pages), t.problems.map(p => p.message)])(Core.target('small')))"
+                   "((value, names) => names.split(' ').find(name => Target[name] === value))"));
+}
+
+core::version::Result detected(core::schema::Version version, std::string reported)
+{
+    return {
+        .failure = core::version::Failure::None,
+        .version = version,
+        .reported = std::move(reported),
+        .distributor = {},
+    };
+}
+
+std::vector<core::schema::SchemaFile> smallSchemas(const std::vector<std::string_view> &ranges)
+{
+    std::vector<core::schema::SchemaFile> files;
+    files.reserve(ranges.size());
+    for (const std::string_view range : ranges) {
+        files.push_back(smallSchemaFor(range));
+    }
+    return files;
+}
+
+// A Core with one target, `small`, whose version is not known yet.
+std::unique_ptr<CoreBridge> makeStartingCore(core::version::ConfirmedVersions *confirmed = nullptr)
+{
+    std::vector<std::unique_ptr<TargetBridge>> targets;
+    targets.push_back(std::make_unique<TargetBridge>(QStringLiteral("small"),
+                                                     QStringLiteral("The program"), confirmed));
+    return std::make_unique<CoreBridge>(std::move(targets));
+}
+
+constexpr std::string_view kOldRange = R"({ "min": "1.0.0", "max": "1.2.0" })";
+constexpr std::string_view kNewRange = R"({ "min": "1.4.0", "max": "1.5.0" })";
+
+void TestBridge::detectedVersions_data()
+{
+    using core::version::Failure;
+    QTest::addColumn<int>("failure");
+    QTest::addColumn<int>("minor"); // of the version, which is 1.<minor>.0
+    QTest::addColumn<QString>("files");
+    QTest::addColumn<QString>("expected");
+    const auto row = [](const char *name, Failure failure, int minor, const char *files,
+                        const char *expected) {
+        QTest::newRow(name) << static_cast<int>(failure) << minor << QString::fromLatin1(files)
+                            << QString::fromUtf8(expected);
+    };
+    row("not installed", Failure::NotInstalled, 0, "two",
+        R"(["Unsupported","VersionUnsupported","NotInstalled","","","","","The program","",)"
+        R"(["The program is not installed."]])");
+    row("not installed, and a bad schema", Failure::NotInstalled, 0, "bad",
+        R"(["Unsupported","VersionUnsupported","NotInstalled","","","","","The program","",)"
+        R"(["The program is not installed."]])");
+    row("no version", Failure::NotDetected, 0, "two",
+        R"(["Unsupported","VersionUnsupported","NotDetected","","as reported","","",)"
+        R"("The program","",["HyprConfig could not find out the version of The program."]])");
+    row("no schema", Failure::None, 1, "none",
+        R"(["Unsupported","VersionUnsupported","NoSchema","1.1.0","as reported","","",)"
+        R"("The program","",["HyprConfig has no options for The program."]])");
+    row("too old", Failure::None, 3, "new",
+        R"(["Unsupported","VersionUnsupported","TooOld","1.3.0","as reported","","",)"
+        R"("The program","",)"
+        R"(["The program 1.3.0 is older than the versions that HyprConfig knows."]])");
+    row("a bad schema", Failure::None, 1, "bad",
+        R"(["Failed","VersionUnknown","None","1.1.0","as reported","","","The program","",)"
+        R"(["HyprConfig's own file small/1.0.json is not valid."]])");
+    row("exact", Failure::None, 4, "two",
+        R"(["Loading","VersionExact","None","1.4.0","as reported","1.4.0","1.5.0","Small","",[]])");
+    row("in a gap", Failure::None, 3, "two",
+        R"(["Loading","VersionUntested","None","1.3.0","as reported","1.0.0","1.2.0","Small","",[]])");
+    row("newer than all", Failure::None, 5, "two",
+        R"(["Loading","VersionUntested","None","1.5.0","as reported","1.4.0","1.5.0","Small","",[]])");
+    row("no upper bound", Failure::None, 9, "open",
+        R"(["Loading","VersionExact","None","1.9.0","as reported","1.0.0","","Small","",[]])");
+}
+
+// §5.1 and §5.2: what a target says once the core has looked for the program and its schema.
+void TestBridge::detectedVersions()
+{
+    QFETCH(const int, failure);
+    QFETCH(const int, minor);
+    QFETCH(const QString, files);
+    QFETCH(const QString, expected);
+    core::version::Result result =
+        detected({.major = 1, .minor = static_cast<std::uint32_t>(minor)}, "as reported");
+    result.failure = static_cast<core::version::Failure>(failure);
+    if (result.failure != core::version::Failure::None) {
+        result.version.reset();
+    }
+    if (result.failure == core::version::Failure::NotInstalled) {
+        result.reported.clear();
+    }
+    std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> schemas;
+    if (files == u"bad") {
+        schemas = core::schema::LoadError{.file = "1.0.json", .error = {}};
+    } else if (files == u"two") {
+        schemas = smallSchemas({kOldRange, kNewRange});
+    } else if (files == u"new") {
+        schemas = smallSchemas({kNewRange});
+    } else if (files == u"open") {
+        schemas = smallSchemas({R"({ "min": "1.0.0", "max": null })"});
+    }
+
+    const std::unique_ptr<CoreBridge> core = makeStartingCore();
+    QQmlEngine engine;
+    QCOMPARE(
+        stateOfSmall(engine),
+        QStringLiteral(R"(["Detecting","VersionUnknown","None","","","","","The program","",[]])"));
+    Watch watch(*core);
+    core->targets().constFirst()->setDetected(result, std::move(schemas));
+    const QString wrong = watch.check();
+    QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+    QCOMPARE(stateOfSmall(engine), expected);
+}
+
+// Nothing can be seen or edited until the target is Ready.
+void TestBridge::startOfATarget()
+{
+    const std::unique_ptr<CoreBridge> core = makeStartingCore();
+    TargetBridge *target = core->targets().constFirst();
+    QQmlEngine engine;
+    const QString nothing = QStringLiteral(
+        "(t => [ids(t.pages), t.hasMonitorScope, t.option('mood'), t.findOptions('mood').length,"
+        " t.hasUnsavedChanges, no(t.setScopeMonitor('DP-1'), 'NoMonitorScope'),"
+        " t.setScopeMonitor('').ok, t.discardChanges().ok])(Core.targets[0])");
+    const QString none = QStringLiteral(R"(["",false,null,0,false,[],true,true])");
+    QCOMPARE(run(engine, nothing), none);
+    Watch watch(*core);
+
+    std::vector<core::schema::SchemaFile> files = smallSchemas({kOldRange});
+    std::vector<core::schema::SavedValue> saved;
+    saved.push_back(savedValue(files.front(), "mood", "", R"("Loud")"));
+    target->setDetected(detected({.major = 1}, "1.0.0"), std::move(files));
+    QCOMPARE(target->status(), TargetBridge::Loading);
+    QCOMPARE(run(engine, nothing), none);
+    QCOMPARE(watch.check(), QString());
+
+    target->setSaved(std::move(saved));
+    QCOMPARE(watch.check(), QString());
+    QVERIFY(watch.seen().contains("pagesChanged"));
+    QCOMPARE(stateOfSmall(engine),
+             QStringLiteral(R"(["Ready","VersionExact","None","1.0.0","1.0.0","1.0.0","1.2.0",)"
+                            R"("Small","page",[]])"));
+    QCOMPARE(run(engine, QStringLiteral(
+                             "(o => [o.value, o.editable, o.isModified, o.set('Calm').ok, o.value,"
+                             " ids(o.target.findOptions('mood')), ids(o.target.modifiedOptions)])"
+                             "(sm('mood'))")),
+             QStringLiteral(R"(["Loud",true,false,true,"Calm","mood","mood"])"));
+}
+
+// §5.1, "A file that becomes unreadable while the user edits".
+void TestBridge::unreadableFiles()
+{
+    const std::unique_ptr<CoreBridge> core = makeCoreWithFiles();
+    TargetBridge *target = core->targets().constFirst();
+    QVERIFY(target->option(QStringLiteral("panel.height"))->set(50).ok());
+    QQmlEngine engine;
+    Watch watch(*core);
+    target->setUnreadable({
+        {.why = core::IssueCode::ParseFailed, .name = QStringLiteral("~/a.json")},
+        {.why = core::IssueCode::FileTooLarge, .name = QStringLiteral("~/b.json")},
+        {.why = core::IssueCode::ReadFailed, .name = QStringLiteral("~/c.json")},
+    });
+    QCOMPARE(watch.check(), QString());
+    QCOMPARE(run(engine,
+                 QStringLiteral("(t => [t.status === Target.Failed, t.problems.map(p => p.message),"
+                                " ids(t.pages), ids(t.modifiedOptions)])(Core.targets[0])")),
+             QStringLiteral(R"([true,["~/a.json has a mistake, so it can't be read.",)"
+                            R"("~/b.json is too large to be read.","~/c.json can't be opened."],)"
+                            R"("panel appearance behavior system","panel.height"])"));
+
+    // The options keep their values, and take no edit. Another scope can still be looked at.
+    QCOMPARE(run(engine,
+                 QStringLiteral("(o => [o.value, o.isModified, o.editable, o.resettable,"
+                                " o.lockReason === Option.TargetNotReady,"
+                                " ex('idle.lock_command').lockReason === Option.TargetNotReady,"
+                                " no(o.set(60), 'TargetNotReady'), no(o.reset(), 'TargetNotReady'),"
+                                " no(o.revert(), 'TargetNotReady'),"
+                                " no(o.setAt([true], 1), 'TargetNotReady'), o.value,"
+                                " on('DP-1').ok, o.value, on('').ok])(ex('panel.height'))")),
+             QStringLiteral("[50,true,false,false,true,true,[],[],[],[],50,true,24,true]"));
+
+    // The file can be read again: the changes are put back on top of it.
+    std::vector<core::schema::SavedValue> saved;
+    const core::schema::SchemaFile example = exampleSchema();
+    saved.push_back(savedValue(example, "panel.height", "", "40"));
+    saved.push_back(savedValue(example, "panel.autohide", "", "false"));
+    target->setSaved(std::move(saved));
+    QCOMPARE(run(engine, QStringLiteral("(t => [t.status === Target.Ready, t.problems.length,"
+                                        " ids(t.modifiedOptions), ex('panel.height').value,"
+                                        " ex('panel.height').editable, ex('panel.autohide').value,"
+                                        " ex('idle.lock_command').lockReason === Option.Command])"
+                                        "(Core.targets[0])")),
+             QStringLiteral(R"([true,0,"panel.height",50,true,false,true])"));
+
+    // The user can drop the changes meanwhile, for example to restore a backup.
+    target->setUnreadable({{.why = core::IssueCode::ReadFailed, .name = QStringLiteral("~/a")}});
+    QVERIFY(target->discardChanges().ok());
+    QVERIFY(!core->hasUnsavedChanges());
+    QCOMPARE(target->option(QStringLiteral("panel.height"))->value(), QVariant(40.0));
+}
+
+// §5.2: the user is asked once for each version, also after the app is closed.
+void TestBridge::untestedVersions()
+{
+    const QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const std::filesystem::path file =
+        std::filesystem::path(folder.path().toStdString()) / "state" / "confirmed.json";
+    const QString confirm = QStringLiteral("Core.targets[0].confirmUntestedVersion()");
+    const auto start = [&](CoreBridge &core, std::uint32_t minor) {
+        core.targets().constFirst()->setDetected(detected({.major = 1, .minor = minor}, "x"),
+                                                 smallSchemas({kOldRange}));
+        core.targets().constFirst()->setSaved({});
+    };
+    QQmlEngine engine;
+    {
+        core::version::ConfirmedVersions confirmed(file);
+        const std::unique_ptr<CoreBridge> core = makeStartingCore(&confirmed);
+        QCOMPARE(run(engine, QStringLiteral("no(%1, 'NotUntested')").arg(confirm)),
+                 QStringLiteral("[]"));
+        start(*core, 2);
+        QVERIFY(!core->targets().constFirst()->untestedConfirmed());
+        Watch watch(*core);
+        QCOMPARE(run(engine, confirm + QStringLiteral(".ok")), QStringLiteral("true"));
+        QCOMPARE(watch.counts(),
+                 QStringList{QStringLiteral("untestedConfirmedChanged of small: 1")});
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(run(engine, confirm + QStringLiteral(".ok")), QStringLiteral("true"));
+        QCOMPARE(watch.counts(), QStringList());
+    }
+    for (const auto &[minor, untested, known] : {
+             std::tuple{2U, true, true},
+             std::tuple{3U, true, false},
+             std::tuple{1U, false, false},
+         }) {
+        core::version::ConfirmedVersions confirmed(file);
+        const std::unique_ptr<CoreBridge> core = makeStartingCore(&confirmed);
+        start(*core, minor);
+        const TargetBridge *target = core->targets().constFirst();
+        QCOMPARE(target->versionState() == TargetBridge::VersionUntested, untested);
+        QCOMPARE(target->untestedConfirmed(), known);
+    }
 }
 
 void TestBridge::translated_data()
