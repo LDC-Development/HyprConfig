@@ -20,7 +20,7 @@
 // which stays in memory until it is saved (docs/contracts/ui-bridge.md §6.3 and §6.7,
 // docs/contracts/schema-format.md §7).
 //
-// Not here: reading the files, saving, and what to do when a file changes meanwhile.
+// Not here: reading the files, noticing that one changed, and saving.
 namespace hyprconfig::core::schema {
 
 // A value that nothing changes. Whoever holds one keeps it alive, but for the `default` of an
@@ -48,6 +48,14 @@ struct EffectiveValue
 {
     SharedValue value; // null only for ValueSource::Target
     ValueSource source = ValueSource::Default;
+};
+
+// An option that the user and another program both changed, in one scope and to something else. The
+// user's value is value(), and the one now in the file is saved().
+struct ValueConflict
+{
+    std::size_t option = 0;
+    std::string monitor; // empty for the global scope
 };
 
 // Everywhere below, `option` is an index in Catalog::options, and `monitor` the name of the monitor
@@ -102,6 +110,23 @@ class OptionValues
     void revert(std::size_t option, std::string_view monitor);
     void discard();
 
+    // Another program changed the files (ui-bridge §10.2). updateSaved() takes what they hold now,
+    // as the constructor does, and puts the user's changes back on top. A change stays as it is
+    // where the other program changed nothing, and is over where it did the same. Where it did
+    // something else, both values stay and wait for resolve().
+    void updateSaved(std::vector<SavedValue> saved);
+    // What waits for resolve(), in the order of the pages, and as in modifiedScopes() for each
+    // option. Nothing may be saved meanwhile. A conflict is also over once the option is not
+    // modified there any more.
+    [[nodiscard]] std::vector<ValueConflict> conflicts() const;
+    // Keeps the user's value as a change that is not saved, or takes the one from the file.
+    //
+    // The user's value can hold a command as it was before the other program changed it. Keeping it
+    // would write the old command back, so it is refused (CommandInside) unless the commands of
+    // both are the same (§13, rule 4). NoSuchConflict when there is no conflict there.
+    [[nodiscard]] std::vector<Issue> resolve(std::size_t option, std::string_view monitor,
+                                             bool keepMine);
+
   private:
     // The values of an option in one scope. Both are the same object while nothing is modified, and
     // never both null.
@@ -109,11 +134,14 @@ class OptionValues
     {
         SharedValue saved;
         SharedValue current;
+        bool conflict = false; // only while modified
     };
     using Scopes = std::map<std::string, Values, std::less<>>;
 
+    void setSaved(std::vector<SavedValue> saved);
     [[nodiscard]] const Values *find(std::size_t option, std::string_view monitor) const;
     [[nodiscard]] std::vector<Issue> refused(std::size_t option, IssueCode code) const;
+    // Sets the value of a scope. A conflict there goes on for as long as the scope is modified.
     void change(std::size_t option, std::string_view monitor, SharedValue value);
 
     const Catalog &m_catalog;
