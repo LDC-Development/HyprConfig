@@ -2,7 +2,7 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, the most used of `input`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds` and `misc` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds` and `misc` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble and `cursor.warp_on_monitor_change` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
@@ -53,7 +53,20 @@ A value the schema accepts must work in every version of its file.
 - **`misc.background_color`:** no alpha, because there is nothing behind the background.
 - **`misc.new_float_force_onscreen`, `misc.float_force_onscreen` (0.57):** Hyprland sets no limits.
   The schema lists the three values its code knows.
-- **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
+- **`input.accel_profile`:** `custom` is left out, because it is followed by the points of a curve,
+  which the schema cannot describe yet.
+- **`input.tablet.active_area_size`, `input.tablet.active_area_position`,
+  `input.tablet.region_position`:** in `0.57.json`, the limits of 0.57.0. Later 0.57 versions take
+  more.
+- **`input.tablet.region_size`:** 1 to 4000 in both files. 0.57.0 refuses more, and from 0.57.1 on
+  Hyprland refuses less. Its default is 0 by 0, meaning not set, so it uses `x-defaultFromTarget`.
+- **`input.tablet.output`, `input.touchdevice.output`:** until one is set, Hyprland decides. They
+  use `x-defaultFromTarget`. For the tablet, Hyprland also takes `current`, the monitor in use,
+  which is not the name of a monitor.
+- **`input.tablettool.eraser_button_mode`:** 0 and 1. Hyprland takes up to 6 and treats the rest
+  as 0.
+- **`input.tablettool.eraser_button_override`:** the default and the three buttons a pen has in
+  Linux. Hyprland takes the number of any button.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
 - **`input.touchpad.tap_button_map`:** the default is empty in Hyprland, which treats it as `lrm`.
@@ -68,8 +81,8 @@ A value the schema accepts must work in every version of its file.
 ## Not here yet
 
 `general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
-(0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`gestures`, `render`, …).
+(0.57; it needs `render.use_shader_blur_blend`), `input.scroll_points` (it only works with a custom
+`input.accel_profile`), and the other categories (`render`, `xwayland`, `layers`, …).
 `dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
 them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
 
@@ -78,4 +91,5 @@ Also out, because changing them does nothing in any of these versions:
 and `misc.layers_hog_keyboard_focus`. And `misc.disable_autoreload`, because with it on Hyprland no
 longer notices what HyprConfig saves.
 
-Animation curves, key bindings, monitors and window rules are not options (contract §17, item 5).
+Animation curves, key bindings, touchpad gestures, monitors and window rules are not options
+(contract §17, item 5).
