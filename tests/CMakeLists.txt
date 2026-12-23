@@ -72,6 +72,13 @@ target_compile_definitions(fake_hyprctl PRIVATE
 )
 hyprconfig_set_compile_options(fake_hyprctl)
 
+add_executable(fake_hyprctl_reload fakes/fake_version_program.cpp)
+target_compile_definitions(fake_hyprctl_reload PRIVATE
+    FAKE_NAME="fake_hyprctl_reload"
+    "FAKE_ARGS=\"reload\""
+)
+hyprconfig_set_compile_options(fake_hyprctl_reload)
+
 add_executable(fake_caelestia_version fakes/fake_version_program.cpp)
 target_compile_definitions(fake_caelestia_version PRIVATE
     FAKE_NAME="fake_caelestia_version"
@@ -310,6 +317,16 @@ target_link_libraries(tst_module PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_module)
 
 add_test(NAME module COMMAND tst_module)
+
+qt_add_executable(tst_hyprlandmodule tst_hyprlandmodule.cpp)
+target_link_libraries(tst_hyprlandmodule PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+add_dependencies(tst_hyprlandmodule fake_hyprctl_reload)
+hyprconfig_set_compile_options(tst_hyprlandmodule)
+
+add_test(NAME hyprlandmodule COMMAND tst_hyprlandmodule)
+set_tests_properties(hyprlandmodule PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_reload>"
+)
 
 qt_add_executable(tst_migrate tst_migrate.cpp)
 target_link_libraries(tst_migrate PRIVATE hyprconfig_core Qt6::Test)

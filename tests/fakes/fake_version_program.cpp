@@ -1,6 +1,7 @@
-// A fake version program for tests (docs/testing.md, "hyprctl and the running Hyprland").
-// Built twice: as fake_hyprctl, which knows only `-j version`, and as fake_caelestia_version,
-// which knows only `-t`. It never contacts Hyprland and never starts anything.
+// A fake program for tests (docs/testing.md, "hyprctl and the running Hyprland").
+// Built three times: as fake_hyprctl, which knows only `-j version`; as fake_hyprctl_reload, which
+// knows only `reload`; and as fake_caelestia_version, which knows only `-t`. It never contacts
+// Hyprland and never starts anything.
 //
 // Every call appends one line to $HOME/<FAKE_NAME>.calls: the arguments, separated by tabs.
 // Any other arguments than the known ones make it exit with 64, so an unexpected call makes the
