@@ -289,6 +289,42 @@
       ]
     },
     {
+      "id": "window_behavior",
+      "title": "Window behavior",
+      "description": "Full screen, focus, and where windows open.",
+      "sections": [
+        {
+          "id": "full_screen",
+          "title": "Full screen",
+          "options": ["misc.on_focus_under_fullscreen", "misc.exit_window_retains_fullscreen"]
+        },
+        {
+          "id": "window_focus",
+          "title": "Focus",
+          "options": [
+            "misc.focus_on_activate",
+            "misc.mouse_move_focuses_monitor",
+            "misc.always_follow_on_dnd"
+          ]
+        },
+        {
+          "id": "opening",
+          "title": "Opening and closing",
+          "options": [
+            "misc.initial_workspace_tracking",
+            "misc.initial_workspace_token_timeout",
+            "misc.close_special_on_empty"
+          ]
+        },
+        {
+          "id": "swallowing",
+          "title": "Replacing the window of origin",
+          "options": ["misc.enable_swallow", "misc.swallow_regex", "misc.swallow_exception_regex"]
+        },
+        {"id": "sizes", "title": "Position and size", "options": ["misc.size_limits_tiled"]}
+      ]
+    },
+    {
       "id": "decoration",
       "title": "Appearance",
       "description": "Corners, transparency, shadows, blur and dimming.",
@@ -550,6 +586,67 @@
             "binds.ignore_group_lock",
             "binds.allow_pin_fullscreen"
           ]
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "System",
+      "description": "Background, screens, lock screen and Hyprland's own messages.",
+      "sections": [
+        {
+          "id": "background",
+          "title": "Background",
+          "options": [
+            "misc.disable_hyprland_logo",
+            "misc.force_default_wallpaper",
+            "misc.background_color",
+            "misc.disable_splash_rendering",
+            "misc.col.splash",
+            "misc.splash_font_family"
+          ]
+        },
+        {
+          "id": "screens",
+          "title": "Screens",
+          "options": [
+            "misc.vrr",
+            "misc.mouse_move_enables_dpms",
+            "misc.key_press_enables_dpms",
+            "misc.screencopy_force_8b",
+            "misc.render_unfocused_fps"
+          ]
+        },
+        {
+          "id": "lock_screen",
+          "title": "Lock screen",
+          "options": [
+            "misc.session_lock_xray",
+            "misc.session_lock_blur",
+            "misc.allow_session_lock_restore",
+            "misc.lockdead_screen_delay"
+          ]
+        },
+        {
+          "id": "apps_messages",
+          "title": "Apps that do not respond",
+          "options": ["misc.enable_anr_dialog", "misc.anr_missed_pings"]
+        },
+        {
+          "id": "messages",
+          "title": "Messages from Hyprland",
+          "options": [
+            "misc.font_family",
+            "misc.disable_scale_notification",
+            "misc.disable_hyprland_guiutils_check",
+            "misc.disable_watchdog_warning",
+            "misc.disable_xdg_env_checks"
+          ]
+        },
+        {
+          "id": "other",
+          "title": "Other",
+          "options": ["misc.middle_click_paste", "misc.name_vk_after_proc"]
         }
       ]
     }
@@ -2631,6 +2728,329 @@
       "title": "Full screen for pinned windows",
       "description": "A pinned window can go full screen. It is pinned again afterwards.",
       "x-advanced": true
+    },
+    "misc.on_focus_under_fullscreen": {
+      "type": "integer",
+      "enum": [2, 1, 0],
+      "x-enumLabels": ["Leave full screen", "Change places", "Stay"],
+      "x-enumDescriptions": [
+        "Both windows go back to their places in the layout.",
+        "The other window becomes full screen.",
+        "The full-screen window keeps the focus."
+      ],
+      "default": 2,
+      "title": "When a window behind a full-screen one gets the focus",
+      "description": "Also when a new window opens there, and for maximized windows.",
+      "x-keywords": ["maximize"]
+    },
+    "misc.exit_window_retains_fullscreen": {
+      "type": "boolean",
+      "default": false,
+      "title": "Next window becomes full screen",
+      "description": "When a full-screen window closes, the window that gets the focus takes its place. In a group, this always happens."
+    },
+    "misc.focus_on_activate": {
+      "type": "boolean",
+      "default": false,
+      "title": "Apps can take the focus",
+      "description": "An app that asks for attention gets the focus. When off, its window is only marked as urgent.",
+      "x-keywords": ["urgent", "activate"]
+    },
+    "misc.mouse_move_focuses_monitor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Focus the monitor under the pointer",
+      "description": "Moving the pointer to another monitor gives it the focus."
+    },
+    "misc.always_follow_on_dnd": {
+      "type": "boolean",
+      "default": true,
+      "title": "Focus follows the mouse while dragging files",
+      "description": "Also for text and anything else dragged between apps.",
+      "x-when": {"option": "input.follow_mouse", "notEquals": 1},
+      "x-keywords": ["drag and drop"],
+      "x-advanced": true
+    },
+    "misc.initial_workspace_tracking": {
+      "type": "integer",
+      "enum": [1, 2, 0],
+      "x-enumLabels": ["First window", "All windows", "No"],
+      "x-enumDescriptions": [
+        "Only the first window of the app.",
+        "Every window of the app, until the first one closes. They open where the first one is.",
+        "Windows open on the workspace in use."
+      ],
+      "default": 1,
+      "title": "Open apps on the workspace they were started from",
+      "description": "For apps that Hyprland starts. Changing workspace while one is loading does not change where it opens."
+    },
+    "misc.initial_workspace_token_timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "x-unit": "s",
+      "default": 10,
+      "title": "Time for the first window to open",
+      "description": "An app that takes longer opens on the workspace in use.",
+      "x-when": {"option": "misc.initial_workspace_tracking", "equals": 1},
+      "x-advanced": true
+    },
+    "misc.close_special_on_empty": {
+      "type": "boolean",
+      "default": true,
+      "title": "Close an empty special workspace",
+      "description": "It closes when its last window closes or goes to another workspace.",
+      "x-keywords": ["scratchpad"]
+    },
+    "misc.enable_swallow": {
+      "type": "boolean",
+      "default": false,
+      "title": "Replace the window an app was started from",
+      "description": "Such as the terminal, for an app started in it. The window comes back when the app closes.",
+      "x-keywords": ["swallow", "terminal"]
+    },
+    "misc.swallow_regex": {
+      "type": "string",
+      "format": "regex",
+      "maxLength": 1024,
+      "default": "",
+      "title": "Windows that can be replaced",
+      "description": "A regular expression for the whole class of the window, such as kitty|foot. Nothing is replaced until it is set.",
+      "x-when": {"option": "misc.enable_swallow", "equals": true},
+      "x-keywords": ["swallow", "terminal"]
+    },
+    "misc.swallow_exception_regex": {
+      "type": "string",
+      "format": "regex",
+      "maxLength": 1024,
+      "default": "",
+      "title": "Except windows with this title",
+      "description": "A regular expression for the whole title. A window that matches it is never replaced.",
+      "x-when": {"option": "misc.enable_swallow", "equals": true},
+      "x-keywords": ["swallow"],
+      "x-advanced": true
+    },
+    "misc.size_limits_tiled": {
+      "type": "boolean",
+      "default": false,
+      "title": "Size limits for tiled windows",
+      "description": "The smallest and largest sizes set by window rules also apply to tiled windows.",
+      "x-advanced": true
+    },
+    "misc.disable_hyprland_logo": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide Hyprland's wallpaper",
+      "description": "Hyprland shows one of its own until a wallpaper app or a shell shows another.",
+      "x-keywords": ["logo", "wallpaper"]
+    },
+    "misc.force_default_wallpaper": {
+      "type": "integer",
+      "enum": [-1, 0, 1, 2],
+      "x-enumLabels": ["Random", "Logo", "Blue shapes", "Anime character"],
+      "default": -1,
+      "title": "Hyprland's wallpaper",
+      "description": "Which of the three to show.",
+      "x-apply": "restart",
+      "x-when": {"option": "misc.disable_hyprland_logo", "equals": false},
+      "x-keywords": ["logo", "anime"]
+    },
+    "misc.background_color": {
+      "type": "string",
+      "format": "color",
+      "default": "#111111FF",
+      "title": "Background color",
+      "description": "Seen where there is no wallpaper.",
+      "x-alpha": false,
+      "x-keywords": ["wallpaper"]
+    },
+    "misc.disable_splash_rendering": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the phrase on the background",
+      "description": "Hyprland writes a short phrase at the bottom of the screen.",
+      "x-keywords": ["splash"]
+    },
+    "misc.col.splash": {
+      "type": "string",
+      "format": "color",
+      "default": "#FFFFFF55",
+      "title": "Color of the phrase",
+      "description": "The alpha of the color sets how much of it is seen.",
+      "x-apply": "restart",
+      "x-when": {"option": "misc.disable_splash_rendering", "equals": false},
+      "x-keywords": ["splash"],
+      "x-advanced": true
+    },
+    "misc.splash_font_family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "Sans",
+      "title": "Font of the phrase",
+      "description": "Until it is set, the phrase uses the font of Hyprland's own messages.",
+      "minLength": 1,
+      "x-defaultFromTarget": true,
+      "x-apply": "restart",
+      "x-when": {"option": "misc.disable_splash_rendering", "equals": false},
+      "x-keywords": ["splash"],
+      "x-advanced": true
+    },
+    "misc.vrr": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "x-enumLabels": [
+        "Never",
+        "Always",
+        "With a full-screen app",
+        "With a full-screen game or video"
+      ],
+      "default": 0,
+      "title": "Variable refresh rate",
+      "description": "The screen refreshes when an app has a new image. The monitor has to support it, and a rule for the monitor comes first.",
+      "x-keywords": ["vrr", "freesync", "g-sync", "adaptive sync"]
+    },
+    "misc.mouse_move_enables_dpms": {
+      "type": "boolean",
+      "default": false,
+      "title": "Turn the screens on with the mouse",
+      "description": "After an idle app turned them off, for example. A touch counts too.",
+      "x-keywords": ["dpms", "wake"]
+    },
+    "misc.key_press_enables_dpms": {
+      "type": "boolean",
+      "default": false,
+      "title": "Turn the screens on with the keyboard",
+      "description": "After an idle app turned them off, for example.",
+      "x-keywords": ["dpms", "wake"]
+    },
+    "misc.screencopy_force_8b": {
+      "type": "boolean",
+      "default": true,
+      "title": "Share the screen in 8-bit color",
+      "description": "Some apps cannot read the 10-bit color of some monitors.",
+      "x-keywords": ["screenshot", "recording"],
+      "x-advanced": true
+    },
+    "misc.render_unfocused_fps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "default": 15,
+      "title": "Frame rate of windows out of sight",
+      "description": "Frames per second, for windows that a window rule keeps drawing while they cannot be seen.",
+      "x-keywords": ["fps"],
+      "x-advanced": true
+    },
+    "misc.session_lock_xray": {
+      "type": "boolean",
+      "default": false,
+      "title": "Keep windows behind the lock screen",
+      "description": "A see-through lock screen then shows them, so anyone can see what is open.",
+      "x-keywords": ["lock"],
+      "x-advanced": true
+    },
+    "misc.session_lock_blur": {
+      "type": "boolean",
+      "default": false,
+      "title": "Blur what is behind the lock screen",
+      "description": "Only seen with a see-through lock screen.",
+      "x-when": {"option": "misc.session_lock_xray", "equals": true},
+      "x-keywords": ["lock"],
+      "x-advanced": true
+    },
+    "misc.allow_session_lock_restore": {
+      "type": "boolean",
+      "default": false,
+      "title": "Allow a new lock screen after a crash",
+      "description": "When the lock screen crashes, the session stays locked. When on, another lock screen can take its place.",
+      "x-keywords": ["lock"],
+      "x-advanced": true
+    },
+    "misc.lockdead_screen_delay": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5000,
+      "x-unit": "ms",
+      "x-step": 100,
+      "default": 1000,
+      "title": "Time for the lock screen to show",
+      "description": "When it takes longer, Hyprland shows a message in its place.",
+      "x-keywords": ["lock"],
+      "x-advanced": true
+    },
+    "misc.enable_anr_dialog": {
+      "type": "boolean",
+      "default": true,
+      "title": "Ask what to do with the app",
+      "description": "A message offers to close the app or to wait.",
+      "x-keywords": ["anr", "frozen", "hang"]
+    },
+    "misc.anr_missed_pings": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 5,
+      "title": "Checks without an answer",
+      "description": "How many in a row until the message shows. There is one every 1.5 seconds.",
+      "x-when": {"option": "misc.enable_anr_dialog", "equals": true},
+      "x-keywords": ["anr"],
+      "x-advanced": true
+    },
+    "misc.font_family": {
+      "type": "string",
+      "format": "font-family",
+      "maxLength": 256,
+      "default": "Sans",
+      "title": "Font",
+      "description": "For Hyprland's own texts, such as notifications and errors.",
+      "minLength": 1
+    },
+    "misc.disable_scale_notification": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the warning about monitor scale",
+      "description": "Shown when a scale does not fit the monitor and Hyprland uses the nearest one that does.",
+      "x-advanced": true
+    },
+    "misc.disable_hyprland_guiutils_check": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the warning about hyprland-guiutils",
+      "description": "Shown at startup when this package, which some of Hyprland's messages need, is missing.",
+      "x-apply": "restart",
+      "x-advanced": true
+    },
+    "misc.disable_watchdog_warning": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the warning about start-hyprland",
+      "description": "Shown at startup when Hyprland was not started with start-hyprland.",
+      "x-apply": "restart",
+      "x-advanced": true
+    },
+    "misc.disable_xdg_env_checks": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hide the warning about XDG_CURRENT_DESKTOP",
+      "description": "Shown at startup when this variable is not set to Hyprland.",
+      "x-apply": "restart",
+      "x-advanced": true
+    },
+    "misc.middle_click_paste": {
+      "type": "boolean",
+      "default": true,
+      "title": "Paste with the middle button",
+      "description": "A middle click pastes the selected text, without copying it first.",
+      "x-keywords": ["primary selection", "clipboard"]
+    },
+    "misc.name_vk_after_proc": {
+      "type": "boolean",
+      "default": true,
+      "title": "Name virtual keyboards after their app",
+      "description": "Settings for one device can then tell them apart.",
+      "x-keywords": ["on-screen keyboard"],
+      "x-advanced": true
     }
   },
   "storage": {
@@ -3250,6 +3670,108 @@
       },
       "binds.allow_pin_fullscreen": {
         "global": {"location": "config", "path": ["binds", "allow_pin_fullscreen"]}
+      },
+      "misc.on_focus_under_fullscreen": {
+        "global": {"location": "config", "path": ["misc", "on_focus_under_fullscreen"]}
+      },
+      "misc.exit_window_retains_fullscreen": {
+        "global": {"location": "config", "path": ["misc", "exit_window_retains_fullscreen"]}
+      },
+      "misc.focus_on_activate": {
+        "global": {"location": "config", "path": ["misc", "focus_on_activate"]}
+      },
+      "misc.mouse_move_focuses_monitor": {
+        "global": {"location": "config", "path": ["misc", "mouse_move_focuses_monitor"]}
+      },
+      "misc.always_follow_on_dnd": {
+        "global": {"location": "config", "path": ["misc", "always_follow_on_dnd"]}
+      },
+      "misc.initial_workspace_tracking": {
+        "global": {"location": "config", "path": ["misc", "initial_workspace_tracking"]}
+      },
+      "misc.initial_workspace_token_timeout": {
+        "global": {"location": "config", "path": ["misc", "initial_workspace_token_timeout"]}
+      },
+      "misc.close_special_on_empty": {
+        "global": {"location": "config", "path": ["misc", "close_special_on_empty"]}
+      },
+      "misc.enable_swallow": {"global": {"location": "config", "path": ["misc", "enable_swallow"]}},
+      "misc.swallow_regex": {"global": {"location": "config", "path": ["misc", "swallow_regex"]}},
+      "misc.swallow_exception_regex": {
+        "global": {"location": "config", "path": ["misc", "swallow_exception_regex"]}
+      },
+      "misc.size_limits_tiled": {
+        "global": {"location": "config", "path": ["misc", "size_limits_tiled"]}
+      },
+      "misc.disable_hyprland_logo": {
+        "global": {"location": "config", "path": ["misc", "disable_hyprland_logo"]}
+      },
+      "misc.force_default_wallpaper": {
+        "global": {"location": "config", "path": ["misc", "force_default_wallpaper"]}
+      },
+      "misc.background_color": {
+        "global": {"location": "config", "path": ["misc", "background_color"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "misc.disable_splash_rendering": {
+        "global": {"location": "config", "path": ["misc", "disable_splash_rendering"]}
+      },
+      "misc.col.splash": {
+        "global": {"location": "config", "path": ["misc", "col", "splash"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "misc.splash_font_family": {
+        "global": {"location": "config", "path": ["misc", "splash_font_family"]}
+      },
+      "misc.vrr": {"global": {"location": "config", "path": ["misc", "vrr"]}},
+      "misc.mouse_move_enables_dpms": {
+        "global": {"location": "config", "path": ["misc", "mouse_move_enables_dpms"]}
+      },
+      "misc.key_press_enables_dpms": {
+        "global": {"location": "config", "path": ["misc", "key_press_enables_dpms"]}
+      },
+      "misc.screencopy_force_8b": {
+        "global": {"location": "config", "path": ["misc", "screencopy_force_8b"]}
+      },
+      "misc.render_unfocused_fps": {
+        "global": {"location": "config", "path": ["misc", "render_unfocused_fps"]}
+      },
+      "misc.session_lock_xray": {
+        "global": {"location": "config", "path": ["misc", "session_lock_xray"]}
+      },
+      "misc.session_lock_blur": {
+        "global": {"location": "config", "path": ["misc", "session_lock_blur"]}
+      },
+      "misc.allow_session_lock_restore": {
+        "global": {"location": "config", "path": ["misc", "allow_session_lock_restore"]}
+      },
+      "misc.lockdead_screen_delay": {
+        "global": {"location": "config", "path": ["misc", "lockdead_screen_delay"]}
+      },
+      "misc.enable_anr_dialog": {
+        "global": {"location": "config", "path": ["misc", "enable_anr_dialog"]}
+      },
+      "misc.anr_missed_pings": {
+        "global": {"location": "config", "path": ["misc", "anr_missed_pings"]}
+      },
+      "misc.font_family": {"global": {"location": "config", "path": ["misc", "font_family"]}},
+      "misc.disable_scale_notification": {
+        "global": {"location": "config", "path": ["misc", "disable_scale_notification"]}
+      },
+      "misc.disable_hyprland_guiutils_check": {
+        "global": {"location": "config", "path": ["misc", "disable_hyprland_guiutils_check"]}
+      },
+      "misc.disable_watchdog_warning": {
+        "global": {"location": "config", "path": ["misc", "disable_watchdog_warning"]}
+      },
+      "misc.disable_xdg_env_checks": {
+        "global": {"location": "config", "path": ["misc", "disable_xdg_env_checks"]}
+      },
+      "misc.middle_click_paste": {
+        "global": {"location": "config", "path": ["misc", "middle_click_paste"]}
+      },
+      "misc.name_vk_after_proc": {
+        "global": {"location": "config", "path": ["misc", "name_vk_after_proc"]}
       }
     }
   }
