@@ -149,13 +149,13 @@ class Changer
         if (stored != nullptr) {
             before = schema::readColors(shape, *stored, colors);
         }
-        if (!schema::sameCommands(shape, before.has_value() ? &*before : nullptr,
-                                  change.value.get())) {
+        const json::Value *was = before.has_value() ? &*before : nullptr;
+        if (!schema::sameCommands(shape, was, change.value.get())) {
             refuse(change, IssueCode::Command);
             return;
         }
         if (change.value != nullptr) {
-            const std::vector<Issue> issues = schema::validateValue(shape, *change.value);
+            const std::vector<Issue> issues = schema::validateChange(shape, was, *change.value);
             for (const Issue &issue : issues) {
                 refuse(change, issue);
             }

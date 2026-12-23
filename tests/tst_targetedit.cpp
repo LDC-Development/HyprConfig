@@ -206,6 +206,7 @@ class TargetEditTest : public QObject
     void commandsAreNeverTouched();
     void refusesTogether();
     void neverReplacesWhatIsInTheWay();
+    void whatWasWrongStays();
     void randomChanges();
 };
 
@@ -345,6 +346,30 @@ void TargetEditTest::neverReplacesWhatIsInTheWay()
         QCOMPARE(changed(tree, {change("size", "4")}), "BadPath size");
     }
     QCOMPARE(changed(R"({"a":{"b":"x"}})", {change("deep", "4")}), "BadPath deep");
+}
+
+// A list is written whole, with the parts of it that nobody changed. One that was already wrong in
+// the file does not stand in the way of the others (ui-bridge §16, item 1).
+void TargetEditTest::whatWasWrongStays()
+{
+    const char *rules = R"({"rules":[{"id":5},{"id":"b","tint":"red"},"x"]})";
+    QCOMPARE(changed(rules, {change("rules", R"([{"id":5},{"id":"c","tint":"red"},"x"])")}),
+             "{rules:[{id:5},{id:'c',tint:'red'},'x']}");
+    // The first one was removed.
+    QCOMPARE(changed(rules, {change("rules", R"([{"id":"b","tint":"red"},"x"])")}),
+             "{rules:[{id:'b',tint:'red'},'x']}");
+    // Next to it, a new problem is still one.
+    QCOMPARE(changed(rules, {change("rules", R"([{"id":5},{"id":6,"tint":"red"},"x"])")}),
+             "WrongType rules");
+    QCOMPARE(changed(rules, {change("rules", R"([{"id":5},{"id":5},"x"])")}), "WrongType rules");
+    QCOMPARE(changed(R"({"rules":[{"id":"a"}]})", {change("rules", R"([{"id":5}])")}),
+             "WrongType rules");
+
+    // A command that is not a text, and the field next to it.
+    const char *steps = R"({"steps":[{"on":true,"run":5}]})";
+    QCOMPARE(changed(steps, {change("steps", R"([{"on":false,"run":5}])")}),
+             "{steps:[{on:false,run:5}]}");
+    QCOMPARE(changed(steps, {change("steps", R"([{"on":false,"run":"5"}])")}), "Command steps");
 }
 
 // Random changes, one after another, next to a plain model: what is read back is what was set, and

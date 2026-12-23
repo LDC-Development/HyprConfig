@@ -41,7 +41,9 @@ struct ValueChange
 //
 // All or nothing: with any issue, the changes are refused together. Every issue has its
 // `optionId`:
-// - what validateValue() finds in a value (§12, rule 5);
+// - what validateChange() finds in a value (§12, rule 5): what was already wrong in the file, and
+// the
+//   user did not change, is no reason to refuse the rest (ui-bridge §16, item 1);
 // - Command: the change would write, change or remove a command field (§13, rule 4). The edits
 //   already refuse this; the check here is the last one before the file;
 // - NotInScope: the option is not stored in that scope;
