@@ -914,7 +914,8 @@ Rules:
   written.
 - `KeepNew` and `UseOld` choose between the two values that the user was asked about. Where a
   migration that ran before changed one of them, or made the conflict, the choice does not count:
-  both values stay, and the migration is in the list again, with `conflict`.
+  both values stay, and the migration is in the list again, with `conflict`. In the same way, a
+  `Remove` deletes only the value that was there when the user was asked.
 - Until a rename is applied, the option shows the value at its new key, which is usually
   unset, while the user's old value sits under the old key. So the UI SHOULD show pending
   migrations before the user starts editing (#26).
