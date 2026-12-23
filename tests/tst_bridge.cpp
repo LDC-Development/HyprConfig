@@ -446,6 +446,8 @@ void TestBridge::expressions_data()
     row("no such option", "Core.targets[0].option('nope')", "null");
     row("search", "ids(Core.targets[0].findOptions('Border'))",
         R"("panel.border panel.inactive_border game_mode.border_color")");
+    row("search, an id", "ids(Core.targets[0].findOptions('border_color'))",
+        R"("game_mode.border_color")");
     row("search, an advanced option", "Core.targets[0].findOptions('other monitors')[0].advanced",
         "true");
     row("search, a hidden option", "Core.targets[0].findOptions('hide automatically').length", "0");
