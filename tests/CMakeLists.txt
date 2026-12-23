@@ -12,7 +12,7 @@ else()
     message(STATUS "Lua not found: the Lua round-trip test will be skipped")
 endif()
 
-qt_add_executable(tst_luaescape tst_luaescape.cpp)
+qt_add_executable(tst_luaescape tst_luaescape.cpp luarunner.h)
 target_link_libraries(tst_luaescape PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_luaescape)
 
@@ -247,6 +247,17 @@ target_link_libraries(tst_optionvalues PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_optionvalues)
 
 add_test(NAME optionvalues COMMAND tst_optionvalues)
+
+qt_add_executable(tst_luawriter tst_luawriter.cpp luarunner.h)
+target_link_libraries(tst_luawriter PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+hyprconfig_set_compile_options(tst_luawriter)
+
+add_test(NAME luawriter COMMAND tst_luawriter)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(luawriter PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
 
 qt_add_executable(tst_bridge tst_bridge.cpp)
 target_link_libraries(tst_bridge PRIVATE hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test)

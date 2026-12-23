@@ -12,6 +12,8 @@ qt_add_library(hyprconfig_core STATIC
     json.h
     luaescape.cpp
     luaescape.h
+    luawriter.cpp
+    luawriter.h
     optionrules.cpp
     optionrules.h
     optionvalues.cpp
