@@ -3,6 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -179,6 +180,8 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `problems` | `list<issue>` | Why the status is `Unsupported` or `Failed`. Empty otherwise. |
 | `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `OwnFileNotLoaded` (below). |
 | `busy` | `bool` | An operation is running (§9.3). |
+| `hasOutsideConfig` | `bool`, constant | The target's options can also be set in places HyprConfig does not read. `true` for Hyprland, `false` for Caelestia (§6.8). |
+| `outsideConfigKnown` | `bool` | The core knows what is set in those places. `false` while it cannot tell, for example because Hyprland is not running (§6.8). Always `true` when `hasOutsideConfig` is `false`. |
 
 | `Target.Status` | Meaning |
 |---|---|
@@ -363,7 +366,7 @@ Bridge version 1 has no "new" flag for options with a recent `x-since` (schema c
 ### 6.3 Values in the current scope
 
 Inheritance follows schema contract §7: the effective value is the first one present among
-monitor, global and default.
+monitor, global, set outside HyprConfig (§6.8) and default.
 
 | Property | Type | Meaning |
 |---|---|---|
@@ -371,7 +374,9 @@ monitor, global and default.
 | `isSet` | `bool` | The option has a value in the current scope: a key in the file or an override, including unsaved edits. An override equal to the inherited value is still set (schema contract §7, "Presence matters"). |
 | `value` | `var` | The value in the current scope when `isSet`, otherwise `undefined`. |
 | `effectiveValue` | `var` | What applies in the current scope after inheritance. `undefined` when nothing is set and `defaultFromTarget` is `true`: the target works the value out itself. |
-| `effectiveSource` | `Option.Source` | Where `effectiveValue` comes from: `FromScope` (set in the current scope), `FromGlobal` (inherited from the global value, monitor scope only), `FromDefault` (the schema's default) or `FromTarget` (worked out by the target, with `defaultFromTarget`). |
+| `effectiveSource` | `Option.Source` | Where `effectiveValue` comes from: `FromScope` (set in the current scope), `FromGlobal` (inherited from the global value, monitor scope only), `FromOutside` (set outside HyprConfig, §6.8), `FromDefault` (the schema's default), `FromTarget` (worked out by the target, with `defaultFromTarget`) or `NotSetHere` (HyprConfig does not set it, and the core cannot tell whether something else does, §6.8). |
+| `outside` | `Option.Outside` | Whether something outside HyprConfig sets the option: `NotSetOutside`, `SetOutside` or `OutsideUnknown` (§6.8). |
+| `outsideValue` | `var` | The value set outside HyprConfig when `outside` is `SetOutside`, otherwise `undefined`. |
 | `overriddenOn` | `list<string>` | The monitors that have an override for this option. |
 | `savedValue` | `var` | The value in the current scope as it is in the files, ignoring unsaved edits. `undefined` when the files do not set it. |
 | `isModified` | `bool` | The option has unsaved edits in the current scope. |
@@ -531,6 +536,76 @@ value: Core.valueAt(option.effectiveValue, path)
 and not through a method that hides the dependency. The list, group and map editors are built
 from these pieces: `schemaAt()` for the schema of a part, `Core.valueAt()` for its value, and
 `ValueSchema.newValue()` for a new item or entry.
+
+### 6.8 Values set outside HyprConfig
+
+The user can also set Hyprland's options in their own Lua files, which the app never reads
+(`CLAUDE.md`), and other programs can set them while Hyprland runs. So an option that
+HyprConfig does not set may still not have its default. For a target with `hasOutsideConfig`,
+the core asks the running program which options are set and to what.
+
+| `Option.Outside` | Meaning |
+|---|---|
+| `NotSetOutside` | Nothing outside HyprConfig sets the option. Always the case when `hasOutsideConfig` is `false`. |
+| `SetOutside` | Something outside HyprConfig sets it, to `outsideValue`. The core does not know what: the user's own files, or another program for a while. |
+| `OutsideUnknown` | The core cannot tell. |
+
+When neither the current scope nor the global one sets the option:
+
+| `outside` | `effectiveSource` | `effectiveValue` | The UI shows |
+|---|---|---|---|
+| `SetOutside` | `FromOutside` | `outsideValue` | The value, and that it is set outside HyprConfig. |
+| `NotSetOutside` | `FromDefault` or `FromTarget` | As in §6.3 | The default, or "set by the target". |
+| `OutsideUnknown` | `NotSetHere` | `defaultValue`, or `undefined` with `defaultFromTarget` | "Not set here", with `defaultValue` as an example, never as the value in use. |
+
+**When the core cannot tell.** `outside` is `OutsideUnknown`:
+
+- until the first answer arrives, and whenever the program does not answer;
+- when the program may not be using the current files: a reload that failed, or that left
+  errors in its configuration;
+- for an option that HyprConfig's own file sets. The program reports one value per option and
+  not where it comes from, so the core cannot tell HyprConfig's value from the user's;
+- when the answer for that option cannot be used (below).
+
+The first two are about the whole target: `outsideConfigKnown` is then `false`, so the UI can
+explain it once instead of on every option.
+
+**What follows from this:**
+
+- **`reset()` does not promise the default.** It stops setting the option in HyprConfig, and a
+  value set outside can apply again. If HyprConfig's file sets the option, the core cannot say
+  what comes back: `effectiveSource` is `NotSetHere` until the change is saved and the program
+  has loaded the new file. With `hasOutsideConfig`, the UI offers `reset()` whenever
+  `resettable` is `true`, even for a value equal to the default, and does not call it
+  "Default". Someone who wants the default for sure sets it: `set(defaultValue)`.
+- **An option that is only set outside has nothing to reset** (`resettable` is `false`). With
+  `defaultFromTarget`, the UI does not offer to let the target choose, because HyprConfig cannot
+  undo what is set outside.
+- **Unsaved edits do not change `outside`.** For the value before an edit, the UI shows
+  `savedValue` when there is one, then `outsideValue`, and the default only with `NotSetOutside`.
+- **`x-when` uses `effectiveValue`,** so values set outside count. With `NotSetHere` it uses the
+  default, so `disabled` can be wrong until the program answers. The option can still be edited.
+- **Editing a part** of a group, list or map starts from `effectiveValue` and writes the whole
+  value (schema contract §12, rule 1). With `NotSetHere` the other parts are the defaults, and
+  they replace what is set outside. The UI shows the whole value before saving.
+
+**When the core asks:** once the target is `Ready`, and after every save or restore, when the
+reload has finished. It SHOULD ask again when the program says it reloaded its configuration.
+Asking never delays `Ready` and never sets `busy`. New answers arrive through the change signals
+of the properties.
+
+**Reading the answers.** They are text from another program, so the core treats them as
+untrusted:
+
+- It runs the module's fixed call with an argument list, never through a shell. The only
+  variable part is the option's name from the schema's `storage`, already validated.
+- Every call has a size limit and a time limit.
+- An answer counts only if it is strict JSON (a repeated name is refused), has exactly the
+  expected members and names the option that was asked for. Its value is converted to the
+  option's type and validated against the schema like a value from a file. Otherwise the option
+  is `OutsideUnknown`. The core never guesses or repairs an answer.
+- `outsideValue` follows §6.6 like any other value: masked when `sensitive`, shown as plain
+  text, and never in a message or a log.
 
 ---
 
@@ -850,6 +925,8 @@ Rules:
 - Never pass a value to anything that loads, opens or resolves it (§6.6).
 - Never log option values.
 - Mask sensitive values until the user reveals them.
+- Never show `defaultValue` as the value in use when `effectiveSource` is `NotSetHere` or
+  `FromTarget` (§6.3, §6.8).
 - Show command fields as read-only, with the explanation. Offer no add, remove, move or reset
   where §6.6 forbids it, and explain why on screen.
 - Treat every value from a property as a copy. Change values only through the edit methods.
@@ -1040,6 +1117,22 @@ project requires Qt 6.5):
 - [QML value types](https://doc.qt.io/qt-6/qtqml-typesystem-valuetypes.html) and
   `QML_VALUE_TYPE`: value types are copied on assignment and need lowercase names. Hence the
   lowercase `editResult`, `issue` and `operationResult`, with enums in uppercase types.
+
+For amendment 1, read on 2026-12-22 in Hyprland's source, versions
+[0.56.2](https://github.com/hyprwm/Hyprland/blob/v0.56.2/src/debug/HyprCtl.cpp) and
+[0.57.2](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Commands.cpp)
+(`dispatchGetOption`, `reloadRequest`, and `reload()` in `src/config/lua/ConfigManager.cpp`).
+Both behave the same:
+
+- `hyprctl -j getoption <name>` answers with the option's name, its value and `set`. `set` is
+  `true` when anything set the option since the last reload, HyprConfig's file included. Hence
+  `OutsideUnknown` for the options HyprConfig's file sets.
+- `hyprctl reload` answers after the reload. It also answers `ok` when `hyprland.lua` has a
+  syntax error, and then the old values stay. Hence the rule about errors in the configuration.
+- Strings are put into the JSON without escaping, so a quote in a value breaks the answer or adds
+  members to it. Hence the strict reading. An unset string can read `[[EMPTY]]`.
+- Decimal numbers have six decimal places. Colors are whole numbers. Gaps are text
+  (`top right bottom left`), and so are gradients (`0xAARRGGBB … 45deg`).
 
 Choices made with Nullzeiger before this draft: one object per option (instead of a model
 with roles, or methods with a change signal), edits by path, explicit save with undo by backup,
