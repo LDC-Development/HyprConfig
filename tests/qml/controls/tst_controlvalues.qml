@@ -317,7 +317,7 @@ Item {
                 { tag: "text on a number", node: { type: "integer", default: 1 }, value: "ten", text: "“ten”" },
                 { tag: "text on a color", node: { type: "string", format: "color", default: "#000000FF" }, value: 5, text: number(5, 0) },
                 { tag: "any type: text", node: any, value: "lock", text: "“lock”" },
-                { tag: "any type: list", node: any, value: ["a", "b"], text: "2 item(s)" },
+                { tag: "any type: list", node: any, value: ["a", "b"], text: "2 items" },
                 { tag: "any type: boolean", node: any, value: true, text: "On" },
                 { tag: "any type: number", node: any, value: 3, text: number(3, 0) },
             ]
@@ -325,6 +325,13 @@ Item {
         function test_valueTexts(data) {
             const option = make("v.text." + data.tag, Object.assign({ title: "Value" }, data.node), data.value)
             compare(ControlUtil.formatValue(option, option.value, null), data.text)
+        }
+
+        function test_countedTexts() {
+            compare(ControlUtil.rawText(["a"]), "1 item")
+            compare(ControlUtil.rawText(["a", "b", "c"]), "3 items")
+            compare(ControlUtil.rawText({ a: 1 }), "1 field")
+            compare(ControlUtil.rawText({ a: 1, b: 2, c: 3 }), "3 fields")
         }
 
         function test_beforeShowsTheRealValue() {

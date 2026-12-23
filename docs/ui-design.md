@@ -284,7 +284,9 @@ welcome flow's "Monitors" step uses the same pieces.
 
 - Every UI text goes through `qsTr()`. Counts use `%n` plurals:
   `qsTr("%n unsaved change(s)", "", n)`. The English translation file gives the singular and
-  plural forms, so English reads "1 unsaved change" and "3 unsaved changes".
+  plural forms, so English reads "1 unsaved change" and "3 unsaved changes". It is
+  `qml/translations/hyprconfig_en.ts` and holds only the counted texts. After adding one, run
+  `cmake --build build --target update_translations` and write its two forms there.
 - Texts are never cut, joined or edited after translation (no `.replace()` on a label). A note
   such as "recommended" is a separate text.
 - Texts from the bridge arrive translated by the core and are shown as they are (§4.2).

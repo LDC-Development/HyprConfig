@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QtQml/qqmlextensionplugin.h>
+#include <QTranslator>
 
 Q_IMPORT_QML_PLUGIN(HyprConfig_CorePlugin)
 Q_IMPORT_QML_PLUGIN(HyprConfig_ControlsPlugin)
@@ -19,6 +20,15 @@ int main(int argc, char *argv[])
     // platform theme). Only when none is set, fall back to Fusion (docs/ui-design.md).
     if (QQuickStyle::name().isEmpty()) {
         QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    }
+
+    // The English singular and plural of the counted texts (docs/ui-design.md §13). Always loaded,
+    // whatever the system's language is: the texts in the QML files are English too.
+    QTranslator english;
+    if (english.load(QStringLiteral(":/i18n/hyprconfig_en.qm"))) {
+        QCoreApplication::installTranslator(&english);
+    } else {
+        qWarning("The English plurals are missing from the app.");
     }
 
     // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1). No module is part of the app yet,

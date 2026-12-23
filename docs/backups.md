@@ -31,7 +31,10 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
 - A backup holds **every file one save writes**, so undo puts back the whole save.
 - `manifest.json` records the format version, the time, the reason (`Save`, `Restore`,
   `Migrate`), and each file's absolute path and whether it **existed**. A file that did not
-  exist (the first `hyprconfig.lua`) is recorded as missing, and restoring the backup removes it.
+  exist (the first `shell.json` of a monitor) is recorded as missing, and restoring the backup
+  removes it. A file HyprConfig owns is different: see [Undo](#undo).
+- For a file HyprConfig owns, the backup also holds the core's saved state of it, as one more of
+  the target's files, so undo brings back both (`docs/contracts/module-interface.md` §4).
 - Copies are named `<index>-<file name>`: the index keeps names unique, the name keeps the
   folder readable for a person who looks into it.
 - Symbolic links are followed: the backup copies the file the link points to.
@@ -69,7 +72,8 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
    the target does not own. A changed manifest can never make HyprConfig write elsewhere.
 2. Reads every copy into memory (`ReadFailed` if one is missing or is not a regular file).
 3. Backs up the current files, with reason `Restore` (`BackupFailed` stops here).
-4. Writes every file back, and removes the ones the backup recorded as missing.
+4. Writes every file back, and removes the ones the backup recorded as missing. When the folder of
+   a file is gone, it is created again, with the ones above it. No folder is ever removed.
 5. If a write fails (`WriteFailed`), puts back the files it had already changed, from the
    `Restore` backup. If that fails too, the result says so (`rollbackFailed`): the files are
    partly restored, and the UI has to tell the user.
@@ -84,8 +88,10 @@ Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
 
 - Undoing the first Hyprland save removes `hyprconfig.lua`. A user who already added
   `require("hyprconfig")` would then get an error from Hyprland at that line. The backup store
-  knows nothing about Lua, so the Hyprland module (#15) handles it: after an undo that removed
-  the file, it writes an empty `hyprconfig.lua`.
+  knows nothing about Lua, so the code that undoes (#84) handles it: in place of removing the file,
+  it writes what the Hyprland module gives for no values (`docs/contracts/module-interface.md` §4).
+- Not done yet (#84): `restore()` removes such a file, and it fails when the folder of a file is
+  gone. It has to write the file in one step, and to create the folder.
 
 `putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
 fails (ui-bridge §8.1, step 3).
@@ -99,6 +105,8 @@ the old one. A reader or a crash sees the old file or the new one, never half of
 - A symbolic link is followed and stays a link (dotfiles managed with stow and similar tools).
 - An existing file keeps its current permissions, also on undo. A file restored after it was
   deleted gets the permissions it had in the backup, set before any byte is written.
+- A new folder (`createParentFolders()`) gets the usual permissions, as Caelestia does. The caller
+  gets the list of the folders it created, because a target may have to restart to see them.
 
 ## Limits
 

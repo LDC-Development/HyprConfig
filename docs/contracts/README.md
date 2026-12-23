@@ -13,6 +13,11 @@ Approved:
   exposes to QML, bridge version 1 (approved in
   [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30)).
 
+Draft, in review:
+
+- [`module-interface.md`](module-interface.md) — what each module (Hyprland, a shell) tells the
+  core, and what the core does for it, interface version 1.
+
 Planned:
 
 - `analysis-helper.md` — the fixed operations the system analysis may ask the privileged

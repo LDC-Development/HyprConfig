@@ -87,7 +87,7 @@ STANDARD_PATH_EXAMPLES = {
 ID_SEGMENT_RE = re.compile(r"^[a-z][A-Za-z0-9_]*$")
 PATH_SEGMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
 IDENTIFIER_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
-HYPRLAND_OPTION_SEGMENT_RE = re.compile(r"^[a-z][a-z0-9_.-]*$")
+HYPRLAND_OPTION_SEGMENT_RE = re.compile(r"[a-z]([a-z0-9_.-]*[a-z0-9_])?")
 VERSION_RE = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 # Option names that hold a command the shell runs. Matching options get "x-executes": true,
@@ -1388,12 +1388,10 @@ def check_scalar(value: Any, kind: str) -> bool:
 
 
 def is_hyprland_option(name: str) -> bool:
+    """The same rule as in tools/check_schemas.py and the core (schema contract, section 5.3)."""
     parts = name.split(":")
-    return (
-        1 <= len(parts) <= 8
-        and len(name) <= 128
-        and all(HYPRLAND_OPTION_SEGMENT_RE.match(p) and "--" not in p and ".." not in p
-                for p in parts)
+    return len(name) <= 128 and len(parts) <= 8 and all(
+        HYPRLAND_OPTION_SEGMENT_RE.fullmatch(p) and "--" not in p and ".." not in p for p in parts
     )
 
 

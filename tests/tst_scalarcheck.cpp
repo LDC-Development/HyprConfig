@@ -312,6 +312,13 @@ void TestScalarCheck::hyprlandOptions()
              "general:a---b"sv,
              "general:col..active"sv,
              "general:a..."sv,
+             // Nor may two segments make one when a target joins them with `.` or `-` (§5.3).
+             "a."sv,
+             "a-"sv,
+             "a.:b"sv,
+             "a-:b"sv,
+             "a:b."sv,
+             "a:b_-:c"sv,
              // A name can never carry a second keyword, a value or code.
              "general:gaps_in=1"sv,
              "general:gaps in"sv,

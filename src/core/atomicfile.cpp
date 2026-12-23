@@ -5,6 +5,8 @@
 #include <QFileDevice>
 #include <QSaveFile>
 #include <QString>
+#include <ranges>
+#include <system_error>
 
 namespace hyprconfig::core {
 
@@ -51,6 +53,32 @@ bool writeFileAtomically(const std::filesystem::path &path, std::string_view byt
         return false;
     }
     return file.commit();
+}
+
+bool createParentFolders(const std::filesystem::path &path,
+                         std::vector<std::filesystem::path> &created)
+{
+    namespace fs = std::filesystem;
+    std::error_code error;
+    std::vector<fs::path> missing; // the innermost first
+    for (fs::path folder = path.parent_path(); !folder.empty(); folder = folder.parent_path()) {
+        const fs::file_status status = fs::status(folder, error);
+        if (fs::is_directory(status)) {
+            break;
+        }
+        if (status.type() != fs::file_type::not_found) {
+            return false;
+        }
+        missing.push_back(folder);
+    }
+    for (const fs::path &folder : std::views::reverse(missing)) {
+        if (fs::create_directory(folder, error)) {
+            created.push_back(folder);
+        } else if (!fs::is_directory(folder, error)) { // unless another program was faster
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace hyprconfig::core

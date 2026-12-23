@@ -2,11 +2,13 @@
 
 | File | Versions | Options |
 |---|---|---|
-| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations` and the most used of `input` |
-| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them: blur styles, wobble and `input.swallow_focus_click` |
+| `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds`, `misc`, `render`, `xwayland`, `ecosystem`, `opengl`, `quirks` and `experimental` |
+| `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble, `cursor.warp_on_monitor_change` and `layers` |
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
+`binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen` also changed type: yes or
+no in 0.56, several choices in 0.57.
 
 ## Sources
 
@@ -31,21 +33,70 @@ A value the schema accepts must work in every version of its file.
 
 - **`general.gaps_in`, `general.gaps_out`, `input.follow_mouse_threshold`:** Hyprland sets no limits.
   The schema refuses negative numbers.
+- **`general.float_gaps`:** the same. In Hyprland, a negative side means "use `general.gaps_out`".
 - **`general.layout`:** layouts written in Lua are not listed, because their names are the user's.
-- **`input.accel_profile`:** `custom` is left out until `scroll_points` and custom curves are there.
+- **The options of each layout** do not depend on `general.layout` (`x-when`), because a workspace
+  rule can give a workspace another layout. The page says which ones have an effect.
+- **`master.mfact`:** 0.05 to 0.95, the limits Hyprland uses when the window is resized. It takes 0
+  to 1, which would leave a window with no size.
+- **`group.groupbar.col.*`:** colors without an angle. Hyprland takes one and never uses it for the
+  tabs.
+- **`group.groupbar.font_weight_active`, `group.groupbar.font_weight_inactive`:** only the twelve
+  weights that have a name in Hyprland. It takes any number from 0 up.
+- **`group.groupbar.font_family`, the text colors of other windows and of locked groups:** empty in
+  Hyprland, which then uses another font or color. They use `x-defaultFromTarget`.
+- **`cursor.inactive_timeout`:** up to 20 seconds in both files. Of the 0.57 versions, only 0.57.2
+  takes more (1000).
+- **`cursor.default_monitor`:** empty in Hyprland, which then uses the first monitor it finds. The
+  schema uses `x-defaultFromTarget`.
+- **`misc.splash_font_family`:** empty in Hyprland, which then uses `misc.font_family`. The schema
+  uses `x-defaultFromTarget`.
+- **`misc.background_color`:** no alpha, because there is nothing behind the background.
+- **`misc.new_float_force_onscreen`, `misc.float_force_onscreen` (0.57):** Hyprland sets no limits.
+  The schema lists the three values its code knows.
+- **`input.accel_profile`:** `custom` is left out, because it is followed by the points of a curve,
+  which the schema cannot describe yet.
+- **`input.tablet.active_area_size`, `input.tablet.active_area_position`,
+  `input.tablet.region_position`:** in `0.57.json`, the limits of 0.57.0. Later 0.57 versions take
+  more.
+- **`input.tablet.region_size`:** 1 to 4000 in both files. 0.57.0 refuses more, and from 0.57.1 on
+  Hyprland refuses less. Its default is 0 by 0, meaning not set, so it uses `x-defaultFromTarget`.
+- **`input.tablet.output`, `input.touchdevice.output`:** until one is set, Hyprland decides. They
+  use `x-defaultFromTarget`. For the tablet, Hyprland also takes `current`, the monitor in use,
+  which is not the name of a monitor.
+- **`input.tablettool.eraser_button_mode`:** 0 and 1. Hyprland takes up to 6 and treats the rest
+  as 0.
+- **`input.tablettool.eraser_button_override`:** the default and the three buttons a pen has in
+  Linux. Hyprland takes the number of any button.
+- **`render.cm_sdr_eotf`:** four of the five names. `auto` is left out, because it ends up the same
+  as `gamma22`, and so are the numbers from 0 to 3, which are other names for the same four.
+- **`quirks.skip_non_kms_dmabuf_formats` (0.57):** on in 0.57.0 and off from 0.57.1 on. It uses
+  `x-defaultFromTarget`.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's
   default is empty, meaning that something else decides. They use `x-defaultFromTarget`.
 - **`input.touchpad.tap_button_map`:** the default is empty in Hyprland, which treats it as `lrm`.
 - **`decoration.shadow.scale`, `decoration.blur.ripple.duration`, `decoration.blur.fluid_jar.mass`
-  (0.57):** the minimum here is a little higher. From 0.57 on, Hyprland refuses values outside its
+  (0.57), `dwindle.default_split_ratio`, `dwindle.split_width_multiplier` and
+  `scrolling.column_width` (both files):** the minimum here is a little higher, and the maximum of
+  `dwindle.default_split_ratio` a little lower. From 0.57 on, Hyprland refuses values outside its
   limits, and it keeps those limits as 32-bit numbers. 0.05 and 0.1 become slightly larger there, so
   it refuses the very minimum it announces. For the shadow, the limit also changed between 0.57.1 and
   0.57.2. Look for this in every new limit that is not a whole number.
 
 ## Not here yet
 
-`general.locale`, `general.float_gaps`, `decoration.screen_shader`, `decoration.blur.proportional`
-(0.57; it needs `render.use_shader_blur_blend`), `input.kb_file`, `input.scroll_points`, tablets,
-touch screens, virtual keyboards, and every other category (`misc`, `binds`, `group`, `cursor`, the
-layouts, …). Animation curves, key bindings, monitors and window rules are not options (contract
-§17, item 5).
+`input.scroll_points` (it only works with a custom `input.accel_profile`) and
+`decoration.screen_shader`: it is the path of a file with code that Hyprland runs on the graphics
+card, and the contract does not say yet whether that counts as a command (§13, rule 4).
+
+`debug` stays out, because it is for people who work on Hyprland itself.
+`dwindle.special_scale_factor` and `master.special_scale_factor` stay out, because 0.57 deprecated
+them, and `group.groupbar.priority`, because it only matters next to the decorations of plugins.
+
+Also out, because changing them does nothing in any of these versions:
+`binds.allow_workspace_cycles`, `misc.animate_manual_resizes`, `misc.animate_mouse_windowdragging`,
+`misc.layers_hog_keyboard_focus` and `layers.layers_hog_keyboard_focus` (0.57). And
+`misc.disable_autoreload`, because with it on Hyprland no longer notices what HyprConfig saves.
+
+Animation curves, key bindings, touchpad gestures, monitors and window rules are not options
+(contract §17, item 5).

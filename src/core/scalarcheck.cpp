@@ -58,7 +58,8 @@ bool isHyprlandOptionSegment(std::string_view segment)
         }
         previous = c;
     }
-    return true;
+    // Joined with one of these, a segment that ends in it would make `--` or `..`.
+    return previous != '-' && previous != '.';
 }
 
 } // namespace

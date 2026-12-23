@@ -265,7 +265,7 @@ Item {
             compare(options(look), "panel.accent panel.border")
             compare(shown(view, "advancedButton").length, 1, "only in the section that has some")
             const button = shown(look, "advancedButton")[0]
-            compare(button.text, "Show 1 advanced option(s)")
+            compare(button.text, "Show 1 advanced option")
             button.clicked()
             settle()
             compare(options(look), "panel.accent panel.border panel.inactive_border")
@@ -277,7 +277,13 @@ Item {
 
         function test_advancedCountLeavesOutHiddenOptions() {
             const view = show([root.other])
-            compare(shown(view, "advancedButton")[0].text, "Show 1 advanced option(s)")
+            compare(shown(view, "advancedButton")[0].text, "Show 1 advanced option")
+        }
+
+        function test_advancedCountInThePlural() {
+            const view = show([root.other])
+            clickOn(view, "pageEntry", "Last")
+            compare(texts(view, "advancedButton"), ["Show 3 advanced options"])
         }
 
         function test_pageStartsAtTheTop() {
