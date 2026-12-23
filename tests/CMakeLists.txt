@@ -214,12 +214,12 @@ set_tests_properties(schemafolder PROPERTIES
 qt_add_executable(tst_targetstart tst_targetstart.cpp)
 target_link_libraries(tst_targetstart PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
 target_compile_definitions(tst_targetstart PRIVATE HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-add_dependencies(tst_targetstart fake_hyprctl)
+add_dependencies(tst_targetstart fake_hyprctl fake_hyprctl_reload)
 hyprconfig_set_compile_options(tst_targetstart)
 
 add_test(NAME targetstart COMMAND tst_targetstart)
 set_tests_properties(targetstart PROPERTIES
-    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>;HYPRCONFIG_TEST_HYPRCTL_RELOAD=$<TARGET_FILE:fake_hyprctl_reload>"
 )
 
 qt_add_executable(tst_schematranslation tst_schematranslation.cpp)

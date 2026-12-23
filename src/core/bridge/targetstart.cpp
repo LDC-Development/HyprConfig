@@ -34,17 +34,17 @@ std::string placeOf(const schema::FileError &error)
 } // namespace
 
 void startTarget(TargetBridge &target, std::unique_ptr<version::Detector> detector,
-                 std::filesystem::path schemas, schema::Locations locations)
+                 std::filesystem::path schemas, core::Module &module, std::filesystem::path state)
 {
     version::Detector *running = detector.release();
     running->setParent(&target);
-    const auto load = [&target, running, schemas = std::move(schemas),
-                       locations = std::move(locations)](const version::Result &detected) {
+    const auto load = [&target, &module, running, schemas = std::move(schemas),
+                       state = std::move(state)](const version::Result &detected) {
         running->deleteLater();
         std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files;
         // A relative path would read the folder that the app was started in.
         if (detected.failure == version::Failure::None && schemas.is_absolute()) {
-            files = schema::loadSchemas(schemas, toText(target.id()), locations);
+            files = schema::loadSchemas(schemas, toText(target.id()), module.info().locations);
         }
         if (const auto *error = std::get_if<schema::LoadError>(&files)) {
             qWarning("HyprConfig: the schema file \"%s\" of %s is not valid, %s.",
@@ -53,7 +53,7 @@ void startTarget(TargetBridge &target, std::unique_ptr<version::Detector> detect
         }
         target.setDetected(detected, std::move(files));
         if (target.status() == TargetBridge::Loading) {
-            target.setSaved({});
+            target.openFiles(module, state);
         }
     };
     QObject::connect(running, &version::Detector::finished, &target, load);

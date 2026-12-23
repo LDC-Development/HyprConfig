@@ -26,14 +26,18 @@ AppPlaces findAppPlaces(const fs::path &executable)
             .schemas = schemas.value_or(fs::path()),
             .hyprctl = standIn,
             .state = folder / "state",
+            .config = folder / "config",
         };
     }
-    // A relative $XDG_STATE_HOME is ignored, as the XDG spec says.
-    const QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
+    // A relative $XDG_STATE_HOME or $XDG_CONFIG_HOME is ignored, as the XDG spec says.
+    const auto standard = [](QStandardPaths::StandardLocation place) {
+        return fs::path(QFile::encodeName(QStandardPaths::writableLocation(place)).toStdString());
+    };
     return {
         .schemas = *schemas,
         .hyprctl = "/usr/bin/hyprctl",
-        .state = fs::path(QFile::encodeName(state).toStdString()) / "hyprconfig",
+        .state = standard(QStandardPaths::GenericStateLocation) / "hyprconfig",
+        .config = standard(QStandardPaths::GenericConfigLocation),
     };
 }
 

@@ -4,7 +4,7 @@
 #include "core/bridge/targetstart.h"
 #include "core/confirmedversions.h"
 #include "core/versiondetect.h"
-#include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/hyprlandmodule.h"
 
 #include <filesystem>
 #include <memory>
@@ -55,17 +55,21 @@ int main(int argc, char *argv[])
     }
     core::version::ConfirmedVersions confirmed(places.state / "confirmed-versions.json");
 
+    // They outlive the targets, which use them until the end.
+    hyprland::HyprlandModule hyprlandModule(places.config, places.hyprctl);
+
     // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1), with a target for each module.
     // Made before the engine, so it is also deleted after it.
     std::vector<std::unique_ptr<bridge::TargetBridge>> targets;
     targets.push_back(std::make_unique<bridge::TargetBridge>(
-        QString::fromLatin1(hyprland::kId), QString::fromLatin1(hyprland::kName), &confirmed));
+        QString::fromStdString(hyprlandModule.info().id),
+        QString::fromStdString(hyprlandModule.info().name), &confirmed));
     const bridge::CoreBridge bridgeCore(std::move(targets));
     bridge::startTarget(
         *bridgeCore.targets().constFirst(),
         std::make_unique<core::version::Detector>(core::version::Kind::Hyprland,
                                                   QString::fromStdString(places.hyprctl.string())),
-        places.schemas, hyprland::locations());
+        places.schemas, hyprlandModule, places.state);
 
     QQmlApplicationEngine engine;
     QObject::connect(
