@@ -536,6 +536,7 @@
             "input.kb_options",
             "input.kb_model",
             "input.kb_rules",
+            "input.kb_file",
             "input.numlock_by_default",
             "input.repeat_rate",
             "input.repeat_delay",
@@ -591,6 +592,100 @@
             "input.special_fallthrough",
             "input.off_window_axis_events"
           ]
+        },
+        {
+          "id": "virtual_keyboards",
+          "title": "Virtual keyboards",
+          "options": [
+            "input.virtualkeyboard.share_states",
+            "input.virtualkeyboard.release_pressed_on_close"
+          ]
+        },
+        {
+          "id": "input_sharing",
+          "title": "Sharing with another computer",
+          "options": ["input_capture.capture_modifiers", "input_capture.enforce_barriers"]
+        }
+      ]
+    },
+    {
+      "id": "touch_pen",
+      "title": "Touch screen and pen",
+      "description": "Touch screens, drawing tablets and their pens.",
+      "sections": [
+        {
+          "id": "touch_screen",
+          "title": "Touch screen",
+          "options": [
+            "input.touchdevice.enabled",
+            "input.touchdevice.output",
+            "input.touchdevice.transform"
+          ]
+        },
+        {
+          "id": "tablet",
+          "title": "Drawing tablet",
+          "options": [
+            "input.tablet.enabled",
+            "input.tablet.output",
+            "input.tablet.relative_input",
+            "input.tablet.left_handed",
+            "input.tablet.transform"
+          ]
+        },
+        {
+          "id": "tablet_area",
+          "title": "Area of the tablet",
+          "options": [
+            "input.tablet.active_area_size",
+            "input.tablet.active_area_position",
+            "input.tablet.region_size",
+            "input.tablet.region_position",
+            "input.tablet.absolute_region_position"
+          ]
+        },
+        {
+          "id": "pen",
+          "title": "Pen",
+          "options": [
+            "input.tablettool.pressure_range_min",
+            "input.tablettool.pressure_range_max",
+            "input.tablettool.eraser_button_mode",
+            "input.tablettool.eraser_button_override"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gestures",
+      "title": "Gestures",
+      "description": "What gestures on a touchpad or touch screen do. The touchpad gestures themselves are not set here.",
+      "sections": [
+        {
+          "id": "swipe",
+          "title": "Changing workspace",
+          "options": [
+            "gestures.workspace_swipe_invert",
+            "gestures.workspace_swipe_distance",
+            "gestures.workspace_swipe_cancel_ratio",
+            "gestures.workspace_swipe_min_speed_to_force",
+            "gestures.workspace_swipe_create_new",
+            "gestures.workspace_swipe_use_r",
+            "gestures.workspace_swipe_forever",
+            "gestures.workspace_swipe_direction_lock",
+            "gestures.workspace_swipe_direction_lock_threshold"
+          ]
+        },
+        {
+          "id": "swipe_touch",
+          "title": "Changing workspace on a touch screen",
+          "options": ["gestures.workspace_swipe_touch", "gestures.workspace_swipe_touch_invert"]
+        },
+        {"id": "close", "title": "Closing a window", "options": ["gestures.close_max_timeout"]},
+        {
+          "id": "scrolling_move",
+          "title": "Moving along the scrolling layout",
+          "options": ["gestures.scrolling.move_snap_to_grid", "gestures.scrolling.move_snap_cursor"]
         }
       ]
     },
@@ -2846,6 +2941,16 @@
       "x-advanced": true,
       "x-keywords": ["xkb"]
     },
+    "input.kb_file": {
+      "type": "string",
+      "format": "path",
+      "maxLength": 4096,
+      "default": "",
+      "title": "Keymap file",
+      "description": "An XKB keymap file, for a layout of your own. It takes the place of the layout, variant, options, model and rules.",
+      "x-keywords": ["xkb", "custom layout"],
+      "x-advanced": true
+    },
     "input.numlock_by_default": {
       "type": "boolean",
       "default": false,
@@ -3159,6 +3264,404 @@
       "default": 1,
       "title": "Scrolling beside a window",
       "description": "What happens to scrolling over the gaps or the border of the window in use.",
+      "x-advanced": true
+    },
+    "input.virtualkeyboard.share_states": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "x-enumLabels": ["No", "Yes", "Yes, except input methods"],
+      "x-enumDescriptions": [
+        "Each keyboard is on its own.",
+        "Shift held on one keyboard also counts for the others.",
+        "The keyboard of an input method, such as the ones for Chinese or Japanese, stays on its own."
+      ],
+      "default": 2,
+      "title": "Combine with other keyboards",
+      "description": "For on-screen keyboards and apps that type for you.",
+      "x-keywords": ["on-screen keyboard", "ime"],
+      "x-advanced": true
+    },
+    "input.virtualkeyboard.release_pressed_on_close": {
+      "type": "boolean",
+      "default": false,
+      "title": "Release keys when a virtual keyboard closes",
+      "description": "Only the keys that are still held down on it.",
+      "x-keywords": ["on-screen keyboard", "stuck"],
+      "x-advanced": true
+    },
+    "input.touchdevice.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the touch screen",
+      "description": "When off, touches do nothing.",
+      "x-keywords": ["touchscreen"]
+    },
+    "input.touchdevice.output": {
+      "type": "string",
+      "format": "monitor",
+      "default": "DP-1",
+      "title": "Monitor of the touch screen",
+      "description": "Until it is set, touches go to the monitor in use.",
+      "x-defaultFromTarget": true,
+      "x-when": {"option": "input.touchdevice.enabled", "equals": true},
+      "x-keywords": ["touchscreen"]
+    },
+    "input.touchdevice.transform": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3, 4, 5, 6],
+      "x-enumLabels": [
+        "None",
+        "90 degrees",
+        "180 degrees",
+        "270 degrees",
+        "Mirrored",
+        "Mirrored, 90 degrees",
+        "Mirrored, 180 degrees"
+      ],
+      "default": 0,
+      "title": "Rotation of the touch screen",
+      "description": "Choose the same rotation as the monitor.",
+      "x-when": {"option": "input.touchdevice.enabled", "equals": true},
+      "x-keywords": ["touchscreen", "transform"],
+      "x-advanced": true
+    },
+    "input.tablet.enabled": {
+      "type": "boolean",
+      "default": true,
+      "title": "Use the tablet",
+      "description": "When off, the pen does nothing.",
+      "x-keywords": ["pen", "stylus"]
+    },
+    "input.tablet.output": {
+      "type": "string",
+      "format": "monitor",
+      "default": "DP-1",
+      "title": "Monitor of the tablet",
+      "description": "Until it is set, the tablet covers all monitors.",
+      "x-defaultFromTarget": true,
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "x-keywords": ["pen", "stylus"]
+    },
+    "input.tablet.relative_input": {
+      "type": "boolean",
+      "default": false,
+      "title": "Move the pointer like a mouse",
+      "description": "The pointer moves from where it is. When off, each point of the tablet is a point of the screen.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["pen", "stylus"]
+    },
+    "input.tablet.left_handed": {
+      "type": "boolean",
+      "default": false,
+      "title": "Left-handed tablet",
+      "description": "Turns the tablet upside down, so its buttons are on the other side.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["pen", "stylus"]
+    },
+    "input.tablet.transform": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3, 4, 5, 6],
+      "x-enumLabels": [
+        "None",
+        "90 degrees",
+        "180 degrees",
+        "270 degrees",
+        "Mirrored",
+        "Mirrored, 90 degrees",
+        "Mirrored, 180 degrees"
+      ],
+      "default": 0,
+      "title": "Rotation of the tablet",
+      "description": "How the tablet is turned.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["pen", "stylus", "transform"],
+      "x-advanced": true
+    },
+    "input.tablet.active_area_size": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 500, "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [0, 0],
+      "title": "Part of the tablet to use",
+      "description": "Width and height in millimeters. With 0, all of it is used. Going back to 0 only works after the tablet is plugged in again.",
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "$comment": "0.57.1 raised the limit to 5000. The limits here are the ones that every 0.57 version accepts.",
+      "x-keywords": ["pen", "stylus", "active area"],
+      "x-advanced": true
+    },
+    "input.tablet.active_area_position": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 0, "maximum": 500, "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [0, 0],
+      "title": "Position of the part in use",
+      "description": "In millimeters from the top left corner of the tablet: first to the right, then down.",
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "$comment": "0.57.1 raised the limit to 5000. The limits here are the ones that every 0.57 version accepts.",
+      "x-keywords": ["pen", "stylus", "active area"],
+      "x-advanced": true
+    },
+    "input.tablet.region_size": {
+      "type": "array",
+      "items": {"type": "number", "minimum": 1, "maximum": 4000, "x-unit": "px", "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [1920, 1080],
+      "title": "Part of the screen to cover",
+      "description": "Width and height. Until it is set, the tablet covers the whole monitor, or all of them.",
+      "x-defaultFromTarget": true,
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "$comment": "Hyprland's default is 0 by 0, which means not set. 0.57.0 takes up to 4000, and from 0.57.1 on the limits are 1 to 100000.",
+      "x-keywords": ["pen", "stylus", "region"],
+      "x-advanced": true
+    },
+    "input.tablet.region_position": {
+      "type": "array",
+      "items": {"type": "number", "minimum": -20000, "maximum": 20000, "x-unit": "px", "x-step": 1},
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ordered": true,
+      "default": [0, 0],
+      "title": "Position of the part covered",
+      "description": "First to the right, then down, from the top left corner of the monitor, or of all of them together.",
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "$comment": "0.57.1 raised the limit to 100000. The limits here are the ones that every 0.57 version accepts.",
+      "x-keywords": ["pen", "stylus", "region"],
+      "x-advanced": true
+    },
+    "input.tablet.absolute_region_position": {
+      "type": "boolean",
+      "default": false,
+      "title": "Position in the whole monitor layout",
+      "description": "The position of the part covered then uses the coordinates of the layout. Only matters while no monitor is set for the tablet.",
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablet.relative_input", "equals": false}
+        ]
+      },
+      "x-keywords": ["pen", "stylus", "region"],
+      "x-advanced": true
+    },
+    "input.tablettool.pressure_range_min": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": -1,
+      "title": "Pressure where it starts to draw",
+      "description": "0.1 is a tenth of what the pen can measure. A number below 0 uses the default of the pen.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["stylus", "tablet"],
+      "x-advanced": true
+    },
+    "input.tablettool.pressure_range_max": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": -1,
+      "title": "Pressure that counts as full",
+      "description": "It must be higher than the one where it starts to draw. A number below 0 uses the default of the pen.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["stylus", "tablet"],
+      "x-advanced": true
+    },
+    "input.tablettool.eraser_button_mode": {
+      "type": "integer",
+      "enum": [0, 1],
+      "x-enumLabels": ["Default of the pen", "Normal button"],
+      "default": 0,
+      "title": "Eraser button",
+      "description": "On most pens, holding this button turns the pen into an eraser.",
+      "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-keywords": ["stylus", "tablet"],
+      "x-advanced": true
+    },
+    "input.tablettool.eraser_button_override": {
+      "type": "integer",
+      "enum": [0, 331, 332, 329],
+      "x-enumLabels": ["Default of the pen", "First button", "Second button", "Third button"],
+      "default": 0,
+      "title": "Button the eraser acts as",
+      "description": "Which button of the pen the apps see.",
+      "x-when": {
+        "all": [
+          {"option": "input.tablet.enabled", "equals": true},
+          {"option": "input.tablettool.eraser_button_mode", "equals": 1}
+        ]
+      },
+      "$comment": "The codes of BTN_STYLUS, BTN_STYLUS2 and BTN_STYLUS3 in Linux.",
+      "x-keywords": ["stylus", "tablet"],
+      "x-advanced": true
+    },
+    "input_capture.capture_modifiers": {
+      "type": "boolean",
+      "default": false,
+      "title": "Share the modifier keys",
+      "description": "Apps that share the mouse and keyboard with another computer also get Ctrl, Shift, Alt and Super.",
+      "x-keywords": ["input capture", "kvm"],
+      "x-advanced": true
+    },
+    "input_capture.enforce_barriers": {
+      "type": "boolean",
+      "default": true,
+      "title": "Refuse wrong screen edges",
+      "description": "An app that asks for a crossing point that is not on the edge of a monitor gets an error, which may close it.",
+      "x-keywords": ["input capture", "kvm", "barrier"],
+      "x-advanced": true
+    },
+    "gestures.workspace_swipe_invert": {
+      "type": "boolean",
+      "default": true,
+      "title": "Workspaces follow the fingers",
+      "description": "On the touchpad, moving the fingers to the left shows the next workspace. When off, it shows the previous one.",
+      "x-keywords": ["swipe", "natural", "invert"]
+    },
+    "gestures.workspace_swipe_distance": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000,
+      "x-unit": "px",
+      "x-step": 10,
+      "default": 300,
+      "title": "Length of a swipe",
+      "description": "How far the fingers move on the touchpad for a whole workspace.",
+      "x-keywords": ["swipe"]
+    },
+    "gestures.workspace_swipe_cancel_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-step": 0.05,
+      "default": 0.5,
+      "title": "How much is enough to change",
+      "description": "0.5 is half of the way. A shorter swipe goes back.",
+      "x-keywords": ["swipe"]
+    },
+    "gestures.workspace_swipe_min_speed_to_force": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-unit": "px",
+      "default": 30,
+      "title": "Speed that is enough to change",
+      "description": "A swipe this fast changes the workspace even when it is short. 0 turns this off.",
+      "x-keywords": ["swipe"],
+      "x-advanced": true
+    },
+    "gestures.workspace_swipe_create_new": {
+      "type": "boolean",
+      "default": true,
+      "title": "New workspace after the last one",
+      "description": "A swipe past the last workspace opens a new one.",
+      "x-keywords": ["swipe"]
+    },
+    "gestures.workspace_swipe_use_r": {
+      "type": "boolean",
+      "default": false,
+      "title": "Do not skip empty workspaces",
+      "description": "A swipe goes to the next number, even when nothing is open there. When off, it goes to the next workspace in use on the monitor.",
+      "x-keywords": ["swipe"],
+      "x-advanced": true
+    },
+    "gestures.workspace_swipe_forever": {
+      "type": "boolean",
+      "default": false,
+      "title": "Pass several workspaces in one swipe",
+      "description": "The swipe goes on while the fingers move. When off, it stops at the next workspace.",
+      "x-keywords": ["swipe"]
+    },
+    "gestures.workspace_swipe_direction_lock": {
+      "type": "boolean",
+      "default": true,
+      "title": "Keep the direction of the swipe",
+      "description": "A swipe that started to one side does not go to the other.",
+      "x-keywords": ["swipe"],
+      "x-advanced": true
+    },
+    "gestures.workspace_swipe_direction_lock_threshold": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "x-unit": "px",
+      "default": 10,
+      "title": "Distance that sets the direction",
+      "description": "How far the fingers move until the direction is kept.",
+      "x-when": {"option": "gestures.workspace_swipe_direction_lock", "equals": true},
+      "x-keywords": ["swipe"],
+      "x-advanced": true
+    },
+    "gestures.workspace_swipe_touch": {
+      "type": "boolean",
+      "default": false,
+      "title": "Swipe from the edge of the screen",
+      "description": "The edge is as wide as the gap at the screen edges plus the border of the windows. Without them, there is no edge to touch.",
+      "x-keywords": ["touchscreen", "swipe"]
+    },
+    "gestures.workspace_swipe_touch_invert": {
+      "type": "boolean",
+      "default": false,
+      "title": "Opposite direction on a touch screen",
+      "description": "Swiping from the right edge then shows the previous workspace.",
+      "x-when": {"option": "gestures.workspace_swipe_touch", "equals": true},
+      "x-keywords": ["touchscreen", "swipe", "invert"],
+      "x-advanced": true
+    },
+    "gestures.close_max_timeout": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 2000,
+      "x-unit": "ms",
+      "x-step": 100,
+      "default": 1000,
+      "title": "Time for the window to close",
+      "description": "After a closing gesture, a window that is still open comes back, such as one that asks to save.",
+      "x-advanced": true
+    },
+    "gestures.scrolling.move_snap_to_grid": {
+      "type": "boolean",
+      "default": true,
+      "title": "Stop at a column",
+      "description": "When off, it can stop between two columns.",
+      "x-keywords": ["snap"]
+    },
+    "gestures.scrolling.move_snap_cursor": {
+      "type": "boolean",
+      "default": true,
+      "title": "Take the pointer along",
+      "description": "The pointer goes to the window that got the focus.",
+      "x-keywords": ["cursor", "snap"],
       "x-advanced": true
     },
     "cursor.no_warps": {
@@ -4442,6 +4945,7 @@
       "input.kb_options": {"global": {"location": "config", "path": ["input", "kb_options"]}},
       "input.kb_model": {"global": {"location": "config", "path": ["input", "kb_model"]}},
       "input.kb_rules": {"global": {"location": "config", "path": ["input", "kb_rules"]}},
+      "input.kb_file": {"global": {"location": "config", "path": ["input", "kb_file"]}},
       "input.numlock_by_default": {
         "global": {"location": "config", "path": ["input", "numlock_by_default"]}
       },
@@ -4527,6 +5031,117 @@
       },
       "input.off_window_axis_events": {
         "global": {"location": "config", "path": ["input", "off_window_axis_events"]}
+      },
+      "input.virtualkeyboard.share_states": {
+        "global": {"location": "config", "path": ["input", "virtualkeyboard", "share_states"]}
+      },
+      "input.virtualkeyboard.release_pressed_on_close": {
+        "global": {
+          "location": "config",
+          "path": ["input", "virtualkeyboard", "release_pressed_on_close"]
+        }
+      },
+      "input.touchdevice.enabled": {
+        "global": {"location": "config", "path": ["input", "touchdevice", "enabled"]}
+      },
+      "input.touchdevice.output": {
+        "global": {"location": "config", "path": ["input", "touchdevice", "output"]}
+      },
+      "input.touchdevice.transform": {
+        "global": {"location": "config", "path": ["input", "touchdevice", "transform"]}
+      },
+      "input.tablet.enabled": {
+        "global": {"location": "config", "path": ["input", "tablet", "enabled"]}
+      },
+      "input.tablet.output": {
+        "global": {"location": "config", "path": ["input", "tablet", "output"]}
+      },
+      "input.tablet.relative_input": {
+        "global": {"location": "config", "path": ["input", "tablet", "relative_input"]}
+      },
+      "input.tablet.left_handed": {
+        "global": {"location": "config", "path": ["input", "tablet", "left_handed"]}
+      },
+      "input.tablet.transform": {
+        "global": {"location": "config", "path": ["input", "tablet", "transform"]}
+      },
+      "input.tablet.active_area_size": {
+        "global": {"location": "config", "path": ["input", "tablet", "active_area_size"]}
+      },
+      "input.tablet.active_area_position": {
+        "global": {"location": "config", "path": ["input", "tablet", "active_area_position"]}
+      },
+      "input.tablet.region_size": {
+        "global": {"location": "config", "path": ["input", "tablet", "region_size"]}
+      },
+      "input.tablet.region_position": {
+        "global": {"location": "config", "path": ["input", "tablet", "region_position"]}
+      },
+      "input.tablet.absolute_region_position": {
+        "global": {"location": "config", "path": ["input", "tablet", "absolute_region_position"]}
+      },
+      "input.tablettool.pressure_range_min": {
+        "global": {"location": "config", "path": ["input", "tablettool", "pressure_range_min"]}
+      },
+      "input.tablettool.pressure_range_max": {
+        "global": {"location": "config", "path": ["input", "tablettool", "pressure_range_max"]}
+      },
+      "input.tablettool.eraser_button_mode": {
+        "global": {"location": "config", "path": ["input", "tablettool", "eraser_button_mode"]}
+      },
+      "input.tablettool.eraser_button_override": {
+        "global": {"location": "config", "path": ["input", "tablettool", "eraser_button_override"]}
+      },
+      "input_capture.capture_modifiers": {
+        "global": {"location": "config", "path": ["input_capture", "capture_modifiers"]}
+      },
+      "input_capture.enforce_barriers": {
+        "global": {"location": "config", "path": ["input_capture", "enforce_barriers"]}
+      },
+      "gestures.workspace_swipe_invert": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_invert"]}
+      },
+      "gestures.workspace_swipe_distance": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_distance"]}
+      },
+      "gestures.workspace_swipe_cancel_ratio": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_cancel_ratio"]}
+      },
+      "gestures.workspace_swipe_min_speed_to_force": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_min_speed_to_force"]}
+      },
+      "gestures.workspace_swipe_create_new": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_create_new"]}
+      },
+      "gestures.workspace_swipe_use_r": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_use_r"]}
+      },
+      "gestures.workspace_swipe_forever": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_forever"]}
+      },
+      "gestures.workspace_swipe_direction_lock": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_direction_lock"]}
+      },
+      "gestures.workspace_swipe_direction_lock_threshold": {
+        "global": {
+          "location": "config",
+          "path": ["gestures", "workspace_swipe_direction_lock_threshold"]
+        }
+      },
+      "gestures.workspace_swipe_touch": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_touch"]}
+      },
+      "gestures.workspace_swipe_touch_invert": {
+        "global": {"location": "config", "path": ["gestures", "workspace_swipe_touch_invert"]}
+      },
+      "gestures.close_max_timeout": {
+        "global": {"location": "config", "path": ["gestures", "close_max_timeout"]}
+      },
+      "gestures.scrolling.move_snap_to_grid": {
+        "global": {"location": "config", "path": ["gestures", "scrolling", "move_snap_to_grid"]}
+      },
+      "gestures.scrolling.move_snap_cursor": {
+        "global": {"location": "config", "path": ["gestures", "scrolling", "move_snap_cursor"]}
       },
       "cursor.no_warps": {"global": {"location": "config", "path": ["cursor", "no_warps"]}},
       "cursor.persistent_warps": {
