@@ -946,8 +946,9 @@ void TestValueEdit::givingBack()
              same);
 }
 
-// Random edits, one after another. Whatever happens, a valid value stays valid, commands stay as
-// they were, no read-only part gets a new value, and a refused edit says why.
+// Random edits, one after another. Whatever happens, they add no problem to the value they start
+// from, so a valid value stays valid; commands stay as they were, no read-only part gets a new
+// value, and a refused edit says why.
 void TestValueEdit::randomEdits()
 {
     const std::vector<std::pair<std::string, std::string>> starts{
@@ -964,6 +965,14 @@ void TestValueEdit::randomEdits()
         {"lockedItems", R"([{"a":1,"b":2}])"},
         {"fixedItems", "[7,8]"},
         {"fixedEntries", R"({"p":7})"},
+        // Wrong in several ways each.
+        {"names", R"(["a",5,"","a","b"])"},
+        {"rules", R"([{"id":5,"x":1},{"on":"x","id":"b"},"c",{}])"},
+        {"steps", R"([{"run":5,"secs":"x"},{"run":"c","secs":1}])"},
+        {"table", R"({"\u0007":{"a":"x"},"p":7,"q":{"a":1}})"},
+        {"margins", R"({"left":99,"x":1})"},
+        {"either", R"(["abcd",1,"a"])"},
+        {"service", R"({"args":"a","on":5})"},
     };
     const std::vector<std::string> values{
         "[7,8,1]",
@@ -1016,7 +1025,8 @@ void TestValueEdit::randomEdits()
     for (int round = 0; round < 3000; ++round) {
         const auto &[name, start] = starts[random() % starts.size()];
         const ValueSchema &schema = schemas().at(name);
-        json::Value value = parsed(start);
+        const json::Value first = parsed(start);
+        json::Value value = first.clone();
         const std::string commands = commandsIn(schema, value);
         const std::multiset<std::string> readOnly = readOnlyIn(schema, value);
         for (int i = 0; i < 8; ++i) {
@@ -1044,7 +1054,7 @@ void TestValueEdit::randomEdits()
             }
             value = std::move(std::get<json::Value>(result));
             ++accepted[edit.substr(2, 3)];
-            QVERIFY2(validateValue(schema, value).empty(), context.c_str());
+            QVERIFY2(validateChange(schema, &first, value).empty(), context.c_str());
             QVERIFY2(commandsIn(schema, value) == commands, context.c_str());
             // Some can go, with the item they are in, but none is new.
             QVERIFY2(std::ranges::includes(readOnly, readOnlyIn(schema, value)), context.c_str());
