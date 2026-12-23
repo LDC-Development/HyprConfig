@@ -41,6 +41,12 @@ const Locations &testLocations()
             .pathRoot = "extra_monitor",
             .monitorsIn = MonitorsIn::Files,
         },
+        {
+            .id = "main_keys",
+            .scope = Scope::Monitor,
+            .pathRoot = "main",
+            .monitorsIn = MonitorsIn::Keys,
+        },
     });
     if (!locations.has_value()) {
         qFatal("the test's locations are not valid");
@@ -192,6 +198,10 @@ std::vector<FileTree> oneFile(std::string_view text)
     return files;
 }
 
+// Not written where they are used: moc cannot read every raw string with a `#` in it.
+constexpr std::string_view kSolidTint = R"({"look":{"tint":"#FF112233"}})";
+constexpr std::string_view kClearTint = R"({"look":{"tint":"#80112233"}})";
+
 constexpr Version kNewest{.major = 9, .minor = 0, .patch = 0};
 
 // "size 0,2 | mode! 0": the ids, the files, and `!` for a conflict.
@@ -285,6 +295,10 @@ class MigrateTest : public QObject
     void runningTwiceChangesNothing();
     void migrationsThatUndoEachOther();
     void aKeyInUseStays();
+    void aKeyWithOptionsInsideStays();
+    void aColorIsReadAsItIsStored();
+    void aPartOfAnOptionStays();
+    void aKeyWithMonitorsInsideStays();
     void aDeprecatedKeyIsNotInUse();
 };
 
@@ -686,6 +700,138 @@ void MigrateTest::aKeyInUseStays()
     const auto command = one(R"("type": "string", "x-executes": true, "default": "")", gone);
     QCOMPARE(found(command, oneFile(R"({"a":"ls"})")), "");
     QCOMPARE(found(names, oneFile(R"({"a":"round"})")), "names 0");
+}
+
+// The key was a switch, and is now a table with options.
+void MigrateTest::aKeyWithOptionsInsideStays()
+{
+    const auto gone = [](const std::string &key) {
+        return schemasWith(R"({ "id": "gone", "in": "1.1.0", "op": "remove",
+                                "at": { "location": "main", "path": [")" +
+                           key + R"("] } })");
+    };
+    const auto table = gone("n");
+    QCOMPARE(found(table, oneFile(R"({"n":true})")), "gone 0");
+    QCOMPARE(all(table, oneFile(R"({"n":true})")), "main {}");
+    QCOMPARE(found(table, oneFile(R"({"n":{"whole":5}})")), "");
+    QCOMPARE(found(table, oneFile(R"({"n":{"old":1,"percent":500,"flag":true}})")), "");
+    QCOMPARE(found(table, oneFile(R"({"n":{"tints":["#80112233"]}})")), "");
+
+    // Nothing in it is of the installed version.
+    QCOMPARE(found(table, oneFile(R"({"n":{}})")), "gone 0");
+    QCOMPARE(found(table, oneFile(R"({"n":{"old":1}})")), "gone 0");
+    QCOMPARE(found(table, oneFile(R"({"n":{"percent":500}})")), "gone 0");
+
+    // Each file by itself.
+    std::vector<FileTree> files = oneFile(R"({"n":true})");
+    files.push_back(file("main", R"({"n":{"whole":5}})"));
+    QCOMPARE(found(table, files), "gone 0");
+
+    // The same key in another file is another key.
+    const auto other = schemasWith(R"({ "id": "gone", "in": "1.1.0", "op": "remove",
+                                        "at": { "location": "secrets", "path": ["n"] } })");
+    std::vector<FileTree> secrets;
+    secrets.push_back(file("secrets", R"({"n":{"whole":5}})"));
+    QCOMPARE(found(other, secrets), "gone 0");
+
+    // Moving the table would take its options away too.
+    const auto moved = schemasWith(step("moved", "1.1.0", "n", "m"));
+    QCOMPARE(found(moved, oneFile(R"({"n":{"whole":5}})")), "");
+    QCOMPARE(all(moved, oneFile(R"({"n":{"whole":"x"}})")), "main {m:{whole:'x'}}");
+
+    // A command that this version still runs.
+    QCOMPARE(found(gone("run"), oneFile(R"({"run":{"command":"ls"}})")), "");
+    QCOMPARE(found(gone("run"), oneFile(R"({"run":"ls"})")), "gone 0");
+}
+
+// #AARRGGBB in the file. Read as #RRGGBBAA, it would have an alpha, which the option doesn't allow.
+void MigrateTest::aColorIsReadAsItIsStored()
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(parsedSchema(R"j({ "hyprconfigSchema": 1, "target": "test_shell",
+        "title": "Test", "versions": { "min": "1.0.0", "max": null },
+        "groups": [ { "id": "all", "title": "All", "sections": [
+          { "id": "main", "options": ["tint"] } ] } ],
+        "options": { "tint": { "type": "string", "format": "color", "x-alpha": false,
+                               "default": "#000000", "title": "Tint" } },
+        "storage": {
+          "bindings": { "tint": {
+            "global": { "location": "main", "path": ["look", "tint"] },
+            "colorEncoding": "hex_argb" } },
+          "migrations": [ { "id": "gone", "in": "1.1.0", "op": "remove",
+                            "at": { "location": "main", "path": ["look"] } } ]
+        } })j"));
+    QCOMPARE(found(schemas, oneFile(kSolidTint)), "");
+    QCOMPARE(found(schemas, oneFile(kClearTint)), "gone 0");
+}
+
+void MigrateTest::aPartOfAnOptionStays()
+{
+    const auto one = [](const std::string &node, const std::string &path) {
+        std::vector<SchemaFile> schemas;
+        schemas.push_back(schemaWithKey("1.0.0", "null", "a", node,
+                                        R"({ "id": "gone", "in": "1.1.0", "op": "remove",
+                                             "at": { "location": "main", "path": )" +
+                                            path + " } }"));
+        return schemas;
+    };
+    // The key was an option of its own, and is now a field of a group.
+    const std::string group = R"("type": "object", "default": {}, "x-order": ["b", "c", "d"],
+        "properties": {
+          "b": { "type": "integer", "title": "B" },
+          "c": { "type": "object", "title": "C", "x-order": ["e"],
+                 "properties": { "e": { "type": "string", "format": "color", "title": "E" } } },
+          "d": { "type": "integer", "title": "D", "deprecated": true }
+        })";
+    QCOMPARE(found(one(group, R"(["a", "b"])"), oneFile(R"({"a":{"b":1}})")), "");
+    QCOMPARE(found(one(group, R"(["a", "b"])"), oneFile(R"({"a":{"b":"x"}})")), "gone 0");
+    QCOMPARE(found(one(group, R"(["a", "c", "e"])"), oneFile(R"({"a":{"c":{"e":"#112233"}}})")),
+             "");
+    QCOMPARE(found(one(group, R"(["a", "old"])"), oneFile(R"({"a":{"b":1,"old":1}})")), "gone 0");
+    QCOMPARE(found(one(group, R"(["a", "b", "old"])"), oneFile(R"({"a":{"b":{"old":1}}})")),
+             "gone 0");
+    QCOMPARE(found(one(group, R"(["a", "d"])"), oneFile(R"({"a":{"d":1}})")), "gone 0");
+
+    const std::string map = R"("type": "object", "default": {}, "maxProperties": 9,
+        "additionalProperties": { "type": "integer" })";
+    QCOMPARE(found(one(map, R"(["a", "b"])"), oneFile(R"({"a":{"b":1}})")), "");
+    QCOMPARE(found(one(map, R"(["a", "b"])"), oneFile(R"({"a":{"b":"x"}})")), "gone 0");
+
+    // The option itself is not in use, so neither is a part of it.
+    QCOMPARE(
+        found(one(group + R"(, "x-since": "9.1.0")", R"(["a", "b"])"), oneFile(R"({"a":{"b":1}})")),
+        "gone 0");
+    QCOMPARE(
+        found(one(group + R"(, "deprecated": true)", R"(["a", "b"])"), oneFile(R"({"a":{"b":1}})")),
+        "gone 0");
+}
+
+// The options of each monitor are in one table.
+void MigrateTest::aKeyWithMonitorsInsideStays()
+{
+    const auto gone = [](const std::string &path) {
+        std::vector<SchemaFile> one;
+        one.push_back(parsedSchema(R"({ "hyprconfigSchema": 1, "target": "test_shell",
+            "title": "Test", "versions": { "min": "1.0.0", "max": null },
+            "groups": [ { "id": "all", "title": "All", "sections": [
+              { "id": "main", "options": ["size"] } ] } ],
+            "options": { "size": { "type": "integer", "default": 1, "title": "Size",
+                                   "x-scopes": ["monitor"] } },
+            "storage": {
+              "bindings": { "size": { "monitor": {
+                "location": "main_keys", "path": ["screens", "{monitor}", "size"] } } },
+              "migrations": [ { "id": "gone", "in": "1.1.0", "op": "remove",
+                                "at": { "location": "main", "path": )" +
+                                   path + " } } ] } }"));
+        return one;
+    };
+    const auto one = gone(R"(["screens", "DP-1"])");
+    QCOMPARE(found(one, oneFile(R"({"screens":{"DP-1":{"size":2}}})")), "");
+    QCOMPARE(found(one, oneFile(R"({"screens":{"DP-1":2,"DP-2":{"size":2}}})")), "gone 0");
+    const auto schemas = gone(R"(["screens"])");
+    QCOMPARE(found(schemas, oneFile(R"({"screens":2})")), "gone 0");
+    QCOMPARE(found(schemas, oneFile(R"({"screens":{"DP-1":{"old":1}}})")), "gone 0");
+    QCOMPARE(found(schemas, oneFile(R"({"screens":{"DP-1":{"old":1},"DP-2":{"size":2}}})")), "");
 }
 
 void MigrateTest::aDeprecatedKeyIsNotInUse()

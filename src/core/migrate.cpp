@@ -187,6 +187,68 @@ bool isValid(const schema::ValueSchema &shape, const json::Value &value,
     return validateValue(shape, readColors(shape, value, colors)).empty();
 }
 
+// The schema of what is at `path` in a value of `shape`, or null when the schema has nothing there
+// or it is deprecated.
+const schema::ValueSchema *partAt(const schema::ValueSchema &shape, Path path)
+{
+    const schema::ValueSchema *part = &shape;
+    for (const std::string &key : path) {
+        if (annotations(*part).deprecated) {
+            return nullptr;
+        }
+        const schema::ValueSchema &whole = resolved(*part);
+        if (whole.kind == schema::ValueSchema::Kind::Map) {
+            part = whole.entries.get();
+            continue;
+        }
+        const schema::Field *field = whole.findField(key);
+        if (field == nullptr) {
+            return nullptr;
+        }
+        part = field->schema.get();
+    }
+    return annotations(*part).deprecated ? nullptr : part;
+}
+
+// Whether `tree` has a value at `path` that `isGood`. At `monitorAt`, every key counts.
+// NOLINTNEXTLINE(misc-no-recursion): only for the monitor, and a path has at most one.
+bool hasValue(const json::Value &tree, Path path, std::optional<std::size_t> monitorAt,
+              const auto &isGood)
+{
+    if (!monitorAt.has_value()) {
+        const json::Value *value = valueAt(tree, path);
+        return value != nullptr && isGood(*value);
+    }
+    const json::Value *monitors = valueAt(tree, path.first(*monitorAt));
+    // NOLINTNEXTLINE(misc-no-recursion): as above.
+    return monitors != nullptr && std::ranges::any_of(monitors->members(), [&](const auto &one) {
+               return hasValue(one.value, path.subspan(*monitorAt + 1), std::nullopt, isGood);
+           });
+}
+
+// Whether an option of this shape, stored at `bound`, uses something of `value`, which is at `path`
+// in the same file.
+bool usesValue(const schema::ValueSchema &shape, schema::ColorEncoding colors, const Place &bound,
+               Path path, const json::Value &value)
+{
+    const std::size_t shared = std::min(bound.path.size(), path.size());
+    for (std::size_t i = 0; i < shared; ++i) {
+        if (bound.monitorAt != i && bound.path[i] != path[i]) {
+            return false;
+        }
+    }
+    const schema::ValueSchema *part = partAt(shape, path.subspan(shared));
+    if (part == nullptr) {
+        return false;
+    }
+    std::optional<std::size_t> monitorAt;
+    if (bound.monitorAt.has_value() && *bound.monitorAt >= shared) {
+        monitorAt = *bound.monitorAt - shared;
+    }
+    return hasValue(value, Path(bound.path).subspan(shared), monitorAt,
+                    [&](const json::Value &one) { return isValid(resolved(*part), one, colors); });
+}
+
 // The files of a target while migrations run on them.
 class Files
 {
@@ -353,18 +415,29 @@ class Files
         return static_cast<std::size_t>(binding - schema.bindings.begin());
     }
 
-    // Whether the installed version still uses the key at `place`, which holds `value`: it has an
-    // option there that the value is valid for. A deprecated one does not count, so that its value
-    // can move to the replacement.
+    // Whether the installed version still uses something at `place`, which holds `value`: the key
+    // of an option, a part of one, or a key with options in it. A deprecated option does not count,
+    // so that its value can move to the replacement.
     [[nodiscard]] bool isInUse(const Place &place, const json::Value &value) const
     {
-        const auto index = m_installed != nullptr ? optionAt(*m_installed, place) : std::nullopt;
-        if (!index.has_value()) {
+        if (m_installed == nullptr) {
             return false;
         }
-        const schema::Option &option = m_installed->catalog.options[*index];
-        return existsIn(option, m_version) && !annotations(option.value).deprecated &&
-               isValid(resolved(option.value), value, m_installed->bindings[*index].colors);
+        for (std::size_t i = 0; i < m_installed->bindings.size(); ++i) {
+            const schema::Option &option = m_installed->catalog.options[i];
+            if (!existsIn(option, m_version)) {
+                continue;
+            }
+            const schema::Binding &binding = m_installed->bindings[i];
+            const auto uses = [&](const std::optional<Place> &bound) {
+                return bound.has_value() && rootOf(*bound) == rootOf(place) &&
+                       usesValue(option.value, binding.colors, *bound, place.path, value);
+            };
+            if (uses(binding.global) || uses(binding.monitor)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // converted() for the option that `schema` stores at `place`, which the loader checks is there.

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. A migration does not apply where the installed version still uses the old key, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -1034,11 +1034,17 @@ Rules:
   Without one, nothing would say what is valid.
 - **A key still in use.** A migration does not apply, and the value stays, where the installed
   version still uses the old key (`from` or `at`). That is so when the schema file for the detected
-  version (§11.1) stores an option at that same key, that version has the option (§11.2), and the
-  value there is valid for it (§12, rule 5). Otherwise a key that comes back in a later version
-  would be offered for removal, and two migrations that undo each other would take turns forever.
-  - An option with `"deprecated": true` does not count. The target still reads it, but its value
-    should move to the replacement.
+  version (§11.1) has an option, that version has it too (§11.2), and one of these is true:
+  - the option is stored at that same key, and the value there is valid for it (§12, rule 5);
+  - the old key is inside the option: it is a field of a group or an entry of a map, and the value
+    there is valid for that field or entry;
+  - the option is stored inside the old key, for any monitor, and the file has a valid value for it.
+
+  Otherwise a key that comes back in a later version would be offered for removal, two migrations
+  that undo each other would take turns forever, and removing an old switch `panel` would delete the
+  table `panel` that replaced it.
+  - An option or a field with `"deprecated": true` does not count. The target still reads it, but its
+    value should move to the replacement.
 - Two files of a target can have the same migration, with the same `id`. The user sees it once: the
   first one that applies, in the order above.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
