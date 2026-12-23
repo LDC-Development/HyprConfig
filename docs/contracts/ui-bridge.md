@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -222,7 +222,7 @@ The three states come from schema contract §11.1.
 
 | Property | Type | Meaning |
 |---|---|---|
-| `versionState` | `Target.VersionState` | `VersionUnknown` while `Detecting`, then `VersionExact`, `VersionUntested` or `VersionUnsupported`. |
+| `versionState` | `Target.VersionState` | `VersionUnknown` while `Detecting`, then `VersionExact`, `VersionUntested` or `VersionUnsupported`. It stays `VersionUnknown` when a schema file of the app itself is not valid, because then no schema can be chosen: the status is `Failed`, with `SchemaInvalid` in `problems`. |
 | `detectedVersion` | `string` | The version used for matching, `MAJOR.MINOR.PATCH`. Empty when none was detected. |
 | `reportedVersion` | `string` | The version text exactly as the target reported it, for display and bug reports. Empty when none was detected. |
 | `unsupportedReason` | `Target.UnsupportedReason` | `None`, or why the state is `VersionUnsupported`: `NotInstalled`, `NotDetected` (installed, but the version could not be read), `TooOld` (older than every schema file), `NoSchema` (the target has no schema files at all). |
@@ -317,7 +317,7 @@ draws a monitor without known geometry apart from the picture (for example, not 
 | `changedOnDisk` | `bool` | A file that has unsaved edits changed on disk since the core read it. The edits will be merged on save (§10.2). |
 | `save()` | method, returns `editResult` | Starts a save (§8.1). |
 | `discardChanges()` | method, returns `editResult` | Drops every unsaved edit of the target, and with them every conflict. |
-| `acceptChangedOwnFile()` | method, returns `editResult` | Allows the next save to replace a file HyprConfig owns that changed outside the app (§10.3). |
+| `acceptChangedOwnFile()` | method, returns `editResult` | Allows the next save or migration to replace a file HyprConfig owns that changed outside the app (§10.3). |
 | `restartNeeded` | `bool` | A saved change waits for a restart of the target (§8.2). |
 | `restartOptions` | `list<Option>` | The options behind `restartNeeded`. |
 | `operationFinished(result: operationResult)` | signal | An operation ended (§9.3). |
@@ -590,9 +590,10 @@ explain it once instead of on every option.
   they replace what is set outside. The UI shows the whole value before saving.
 
 **When the core asks:** once the target is `Ready`, and after every save or restore, when the
-reload has finished. It SHOULD ask again when the program says it reloaded its configuration.
-Asking never delays `Ready` and never sets `busy`. New answers arrive through the change signals
-of the properties.
+reload has finished. It does not notice when the program reloads its configuration for another
+reason: Hyprland says so on a socket, and HyprConfig opens none (module contract,
+[`module-interface.md`](module-interface.md), §6, rule 3). Asking never delays `Ready` and never
+sets `busy`. New answers arrive through the change signals of the properties.
 
 **Reading the answers.** They are text from another program, so the core treats them as
 untrusted:
@@ -692,7 +693,7 @@ Then the core, for every file the save would write:
    unsaved edits back on top, and finishes with outcome `ChangedOnDisk` (§10.2). If the file
    can no longer be read safely, the save finishes with outcome `Failed` and the issue that
    says why (`ReadFailed`, `ParseFailed` or `FileTooLarge`), and the status becomes `Failed`
-   (§5.1). If a file HyprConfig owns changed since the app last wrote it, and the user has not
+   (§5.1). If a file HyprConfig owns is not as the app left it (§10.3), and the user has not
    accepted that with `acceptChangedOwnFile()`, the save finishes with outcome
    `NeedsConfirmation` and the issue `OwnFileChanged` (§10.3).
 2. **Makes one backup** of every file it is about to write. If the backup fails, nothing is
@@ -703,6 +704,12 @@ Then the core, for every file the save would write:
 4. **Applies** the change (§8.2) and finishes with outcome `Done`.
 
 A save covers every scope with unsaved edits, not only the current one.
+
+Before step 2, the core checks every new value once more, as the edits did (§16, item 1). When
+something is wrong, nothing is written, the edits stay, and the outcome is `Failed`, with an issue
+for each problem that names its option. `BadPath` says here that the file has something other than an
+object where the path of the option goes through, such as `"panel": 5` for `panel.size`. Writing the
+value would drop what is there, so the user has to correct the file or drop the edit.
 
 ### 8.2 How live, reload and restart reach the UI
 
@@ -809,7 +816,7 @@ The list can grow (§19). Codes are grouped here only for reading.
 | Group | Codes |
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
-| Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath`, `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
+| Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
 | Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` (a notice, §5.1) |
 | Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
 
@@ -857,9 +864,10 @@ edits can be read again (§5.1).
 ### 10.3 Files HyprConfig owns
 
 For a file HyprConfig owns (the generated `hyprconfig.lua`), the core keeps its own state and
-never merges. When the file changed since the app last wrote it, a save ends with
+never merges. The state remembers the text of the file. When the file is not that text, or is
+missing, or there is no state for it (module contract §4), a save or a migration ends with
 `NeedsConfirmation` and `OwnFileChanged`. After the user agrees, `acceptChangedOwnFile()` allows
-the next save to replace it, and the backup made by that save keeps the changed version.
+the next one to replace it, and the backup it makes keeps the changed version.
 
 ---
 
@@ -901,6 +909,12 @@ Rules:
 - It is an operation of its own (§9.3, `Migrate`): one backup (reason `Migrate`), then the
   chosen migrations in order, then the result is applied as in §8.2. Migrations that are not
   in `choices` are left alone and stay in the list.
+- It checks the files first, as step 1 of a save does (§8.1). So it can also end with
+  `ChangedOnDisk`, or with `NeedsConfirmation` and `OwnFileChanged` (§10.3). Then nothing is
+  written.
+- `KeepNew` and `UseOld` count for the files that had the conflict when the user was asked. When a
+  migration that ran before makes a conflict in another file, both values stay there, and the
+  migration is in the list again, now with `conflict`.
 - Until a rename is applied, the option shows the value at its new key, which is usually
   unset, while the user's old value sits under the old key. So the UI SHOULD show pending
   migrations before the user starts editing (#26).
