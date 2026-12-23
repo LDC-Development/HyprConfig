@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -215,6 +215,14 @@ cannot see whether that file loads the generated `hyprconfig.lua`. When the Hypr
 can tell that saved values are not loaded (#15), it adds a notice with the issue code
 `OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add to `hyprland.lua`,
 `require("hyprconfig")`. The code lets the UI show that line set apart from the text.
+
+**`NewFileAtRisk`.** The target does not know a file that HyprConfig has just created, and its own
+next write would replace it with the target's values. Everything saved there would be lost without
+a word. Caelestia does this when `~/.config/caelestia/` did not exist when it started
+(`docs/caelestia-module.md` §6). The module adds the notice after each operation that leaves such a
+file (module contract §5.2). Its `message` says to restart the target before changing anything in
+it. The options are in `restartOptions` too (§8.2), but "restart needed" alone does not say that
+the values can be lost.
 
 ### 5.2 Version detection
 
@@ -747,7 +755,8 @@ value would drop what is there, so the user has to correct the file or drop the 
   restarts: Caelestia does not see a file in a folder that did not exist when it started. The
   module says so (`needRestart`, module contract §5.2), and the options that the operation changed
   in that file go to `restartOptions` too, whatever their `applyMode`. So `applyMode` says what a
-  change of the option usually needs, and `restartOptions` what waits for a restart now.
+  change of the option usually needs, and `restartOptions` what waits for a restart now. When the
+  target could also write over the file before that, the notice `NewFileAtRisk` says so (§5.1).
 - **After saving**, `operationResult.reload` is `ReloadNotNeeded`, `ReloadDone` or
   `ReloadFailed`. When it failed, the result's issues say why (the issue code `ReloadFailed`,
   e.g. because Hyprland is not running), and
@@ -842,7 +851,7 @@ The list can grow (§19). Codes are grouped here only for reading.
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
 | Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
-| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` (a notice, §5.1), `FileReadOnly` (§6.4) |
+| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` and `NewFileAtRisk` (notices, §5.1), `FileReadOnly` (§6.4) |
 | Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
 
 ---
