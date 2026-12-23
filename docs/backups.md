@@ -84,8 +84,8 @@ Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
 
 - Undoing the first Hyprland save removes `hyprconfig.lua`. A user who already added
   `require("hyprconfig")` would then get an error from Hyprland at that line. The backup store
-  knows nothing about Lua, so the Hyprland module (#15) handles it: after an undo that removed
-  the file, it writes an empty `hyprconfig.lua`.
+  knows nothing about Lua, so the core handles it when it undoes (#15): it writes what the
+  Hyprland module gives for no values (`docs/contracts/module-interface.md` §4).
 
 `putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
 fails (ui-bridge §8.1, step 3).
