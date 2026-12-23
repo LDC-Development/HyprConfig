@@ -260,8 +260,9 @@ come in this order, each group in schema order:
 3. those that need their id to match.
 
 The id is for people who know an option by the name it has in the target's own docs: `gaps_in`
-finds `general.gaps_in`. It counts last because ids also hold everyday words: `input` is in the
-id of every option of `input.*`.
+finds `general.gaps_in`. A `:` counts as a `.`, so `general:gaps_in`, the way `hyprctl` writes
+it, finds it too. The id counts last because ids also hold everyday words: `input` is in the id
+of every option of `input.*`.
 
 Hidden options (§6.5) are never returned. Advanced options are returned with `advanced` set, so
 the UI applies its own "show advanced options" setting. An empty `text` returns an empty list.
