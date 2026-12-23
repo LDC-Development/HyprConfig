@@ -161,8 +161,8 @@ core::schema::SchemaFile otherSchema()
     return std::move(*file);
 }
 
-// A real target in any state. The bridge only makes targets that are ready until #85, so these
-// properties take the place of the ones with the same name in Target.
+// A real target that a test can put in any state, with any message: these properties take the place
+// of the ones with the same name in Target.
 class TargetInAnyState : public TargetBridge
 {
     Q_OBJECT
@@ -174,11 +174,12 @@ class TargetInAnyState : public TargetBridge
   public:
     using TargetBridge::TargetBridge;
 
+    // These take the place of the ones in TargetBridge on purpose.
+    // NOLINTBEGIN(bugprone-derived-method-shadowing-base-method)
     [[nodiscard]] Status status() const { return m_status; }
     [[nodiscard]] QList<IssueValue> problems() const { return m_problems; }
-    // Takes the place of the one in TargetBridge on purpose, like the two above.
-    // NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method)
     [[nodiscard]] bool hasUnsavedChanges() const { return m_unsaved; }
+    // NOLINTEND(bugprone-derived-method-shadowing-base-method)
     void setUnsaved(bool unsaved)
     {
         m_unsaved = unsaved;

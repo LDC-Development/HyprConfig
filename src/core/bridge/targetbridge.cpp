@@ -6,6 +6,7 @@
 #include "core/issue.h"
 #include "core/optionrules.h"
 #include "core/scalarcheck.h"
+#include "core/schemachoice.h"
 
 #include <algorithm>
 #include <utility>
@@ -13,6 +14,7 @@
 namespace hyprconfig::bridge {
 
 namespace schema = core::schema;
+namespace version = core::version;
 
 namespace {
 
@@ -22,66 +24,209 @@ EditResultValue refused(core::IssueCode code)
     return {.issues = {IssueValue::from(issue, nullptr)}};
 }
 
+// A problem of the whole target.
+IssueValue problem(core::IssueCode code, const QString &message)
+{
+    IssueValue issue =
+        IssueValue::from(core::Issue{.code = code, .path = {}, .optionId = {}}, nullptr);
+    issue.message = message;
+    return issue;
+}
+
+// `%1` is the name of the file.
+QString whyUnreadable(core::IssueCode why)
+{
+    switch (why) {
+    case core::IssueCode::ParseFailed:
+        return TargetBridge::tr("%1 has a mistake, so it can't be read.");
+    case core::IssueCode::FileTooLarge:
+        return TargetBridge::tr("%1 is too large to be read.");
+    default:
+        return TargetBridge::tr("%1 can't be opened.");
+    }
+}
+
+IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &title,
+                          const QString &version)
+{
+    switch (reason) {
+    case version::UnsupportedReason::NotInstalled:
+        return problem(core::IssueCode::NotInstalled,
+                       TargetBridge::tr("%1 is not installed.").arg(title));
+    case version::UnsupportedReason::NotDetected:
+        return problem(
+            core::IssueCode::NotDetected,
+            TargetBridge::tr("HyprConfig could not find out the version of %1.").arg(title));
+    case version::UnsupportedReason::TooOld:
+        return problem(core::IssueCode::TooOld,
+                       TargetBridge::tr("%1 %2 is older than the versions that HyprConfig knows.")
+                           .arg(title, version));
+    default:
+        return problem(core::IssueCode::NoSchema,
+                       TargetBridge::tr("HyprConfig has no options for %1.").arg(title));
+    }
+}
+
 } // namespace
+
+TargetBridge::Loaded::Loaded(schema::SchemaFile file, schema::Version installed,
+                             schema::Translation texts)
+    : schema(std::move(file)), translation(std::move(texts)), search(schema.catalog, translation),
+      version(installed), values(schema.catalog, installed, {}),
+      dependents(schema.catalog.options.size())
+{
+}
+
+TargetBridge::TargetBridge(QString id, QString title, version::ConfirmedVersions *confirmed,
+                           QObject *parent)
+    : QObject(parent), m_id(std::move(id)), m_confirmed(confirmed)
+{
+    m_state.title = std::move(title);
+}
 
 TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
                            schema::Translation translation, std::vector<schema::SavedValue> saved,
                            QObject *parent)
-    : QObject(parent), m_schema(std::move(schema)), m_translation(std::move(translation)),
-      m_search(catalog(), m_translation), m_version(version),
-      m_title(toQString(m_translation.text(schema::kTargetPlace, "title", catalog().title))),
-      m_values(catalog(), version, std::move(saved)), m_dependents(catalog().options.size())
+    : TargetBridge(toQString(schema.catalog.target), toQString(schema.catalog.title), nullptr,
+                   parent)
 {
-    m_options.reserve(catalog().options.size());
-    for (const schema::Option &option : catalog().options) {
-        const std::size_t index = m_options.size();
-        m_options.push_back(std::make_unique<OptionBridge>(index, option, m_translation, this));
-        OptionBridge *bridge = m_options.back().get();
-        bridge->update();
-        if (option.when) {
-            for (const std::size_t other : schema::optionsIn(*option.when)) {
-                m_dependents[other].push_back(bridge);
-            }
-        }
-    }
-    for (const schema::Page &page : catalog().pages) {
-        m_pages.push_back(std::make_unique<OptionPageBridge>(page, m_translation, this));
-    }
+    std::vector<schema::SchemaFile> files;
+    files.push_back(std::move(schema));
+    setDetected(
+        {
+            .failure = version::Failure::None,
+            .version = version,
+            .reported = toQString(version).toStdString(),
+            .distributor = {},
+        },
+        std::move(files), std::move(translation));
+    setSaved(std::move(saved));
 }
 
 TargetBridge::~TargetBridge() = default;
 
-QString TargetBridge::id() const
+void TargetBridge::setDetected(
+    const version::Result &detected,
+    std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files,
+    schema::Translation translation)
 {
-    return toQString(catalog().target);
+    Q_ASSERT(m_state.status == Detecting);
+    State next = m_state;
+    next.detectedVersion = detected.version ? toQString(*detected.version) : QString();
+    next.reportedVersion = toQString(detected.reported);
+
+    auto *schemas = std::get_if<std::vector<schema::SchemaFile>>(&files);
+    std::vector<schema::VersionRange> ranges;
+    if (schemas != nullptr) {
+        ranges.reserve(schemas->size());
+        for (const schema::SchemaFile &file : *schemas) {
+            ranges.push_back(file.catalog.versions);
+        }
+    }
+    const version::SchemaChoice choice = version::chooseSchema(detected, ranges);
+    if (schemas != nullptr && choice.index && detected.version) {
+        const schema::VersionRange range = ranges[*choice.index];
+        load(std::move((*schemas)[*choice.index]), *detected.version, std::move(translation));
+        next.status = Loading;
+        next.title = toQString(m_loaded->translation.text(schema::kTargetPlace, "title",
+                                                          m_loaded->schema.catalog.title));
+        next.schemaMin = toQString(range.min());
+        next.schemaMax = range.max() ? toQString(*range.max()) : QString();
+        next.versionState =
+            choice.state == version::VersionState::Exact ? VersionExact : VersionUntested;
+        next.untestedConfirmed = next.versionState == VersionUntested && m_confirmed != nullptr &&
+                                 m_confirmed->contains(toText(m_id), m_loaded->version);
+    } else if (schemas == nullptr && choice.reason == version::UnsupportedReason::NoSchema) {
+        // There are schema files, so what they say about the version stays unknown.
+        const QString file = m_id + u'/' + toQString(std::get<schema::LoadError>(files).file);
+        const QString message = tr("HyprConfig's own file %1 is not valid.").arg(file);
+        next.status = Failed;
+        next.problems = {problem(core::IssueCode::SchemaInvalid, message)};
+    } else {
+        next.status = Unsupported;
+        next.versionState = VersionUnsupported;
+        next.unsupportedReason = static_cast<UnsupportedReason>(choice.reason);
+        next.problems = {whyUnsupported(choice.reason, next.title, next.detectedVersion)};
+    }
+    become(std::move(next));
+}
+
+void TargetBridge::setSaved(std::vector<schema::SavedValue> saved)
+{
+    Q_ASSERT(m_loaded != nullptr);
+    m_loaded->values.updateSaved(std::move(saved));
+    State next = m_state;
+    next.status = Ready;
+    next.problems.clear();
+    become(std::move(next));
+}
+
+void TargetBridge::setUnreadable(const std::vector<UnreadableFile> &files)
+{
+    Q_ASSERT(m_loaded != nullptr);
+    State next = m_state;
+    next.status = Failed;
+    next.problems.clear();
+    for (const auto &[why, name] : files) {
+        next.problems.append(problem(why, whyUnreadable(why).arg(name)));
+    }
+    become(std::move(next));
+}
+
+void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
+                        schema::Translation translation)
+{
+    m_loaded = std::make_unique<Loaded>(std::move(schema), version, std::move(translation));
+    const schema::Catalog &catalog = m_loaded->schema.catalog;
+    const schema::Translation &texts = m_loaded->translation;
+    m_loaded->options.reserve(catalog.options.size());
+    for (const schema::Option &option : catalog.options) {
+        const std::size_t index = m_loaded->options.size();
+        m_loaded->options.push_back(std::make_unique<OptionBridge>(index, option, texts, this));
+        if (option.when) {
+            for (const std::size_t other : schema::optionsIn(*option.when)) {
+                m_loaded->dependents[other].push_back(m_loaded->options.back().get());
+            }
+        }
+    }
+    for (const schema::Page &page : catalog.pages) {
+        m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
+    }
 }
 
 QList<OptionPageBridge *> TargetBridge::pages() const
 {
     QList<OptionPageBridge *> pages;
-    pages.reserve(static_cast<qsizetype>(m_pages.size()));
-    for (const auto &page : m_pages) {
-        pages.append(page.get());
+    if (shown() != nullptr) {
+        pages.reserve(static_cast<qsizetype>(m_loaded->pages.size()));
+        for (const auto &page : m_loaded->pages) {
+            pages.append(page.get());
+        }
     }
     return pages;
 }
 
 bool TargetBridge::hasMonitorScope() const
 {
-    return std::ranges::any_of(catalog().options, &schema::Option::monitor);
+    const schema::Catalog *catalog = shown();
+    return catalog != nullptr && std::ranges::any_of(catalog->options, &schema::Option::monitor);
 }
 
 OptionBridge *TargetBridge::option(const QString &id) const
 {
-    const schema::Option *option = catalog().find(id.toStdString());
-    return option != nullptr ? optionAt(static_cast<std::size_t>(option - catalog().options.data()))
+    const schema::Catalog *catalog = shown();
+    const schema::Option *option = catalog != nullptr ? catalog->find(id.toStdString()) : nullptr;
+    return option != nullptr ? optionAt(static_cast<std::size_t>(option - catalog->options.data()))
                              : nullptr;
 }
 
 QList<OptionBridge *> TargetBridge::findOptions(const QString &text) const
 {
     QList<OptionBridge *> found;
-    for (const std::size_t index : m_search.find(toText(text))) {
+    if (shown() == nullptr) {
+        return found;
+    }
+    for (const std::size_t index : m_loaded->search.find(toText(text))) {
         OptionBridge *option = optionAt(index);
         if (!option->hidden()) {
             found.append(option);
@@ -105,7 +250,7 @@ EditResultValue TargetBridge::setScopeMonitor(const QString &name)
         return refused(*code);
     }
     m_scopeMonitor = name;
-    refresh(allOptions(), true);
+    refresh(allOptions(), [this] { emit scopeMonitorChanged(); });
     return {};
 }
 
@@ -114,9 +259,33 @@ EditResultValue TargetBridge::discardChanges()
     if (const auto code = refuseChange()) {
         return refused(*code);
     }
-    m_values.discard();
-    refresh(allOptions());
+    if (m_loaded != nullptr) {
+        m_loaded->values.discard();
+        refresh(allOptions());
+    }
     return {};
+}
+
+EditResultValue TargetBridge::confirmUntestedVersion()
+{
+    if (m_state.versionState != VersionUntested) {
+        return refused(core::IssueCode::NotUntested);
+    }
+    if (!m_state.untestedConfirmed) {
+        if (m_confirmed != nullptr && !m_confirmed->add(toText(m_id), m_loaded->version)) {
+            qWarning("HyprConfig: the confirmation of an untested version could not be saved, so "
+                     "the app will ask for it again.");
+        }
+        State next = m_state;
+        next.untestedConfirmed = true;
+        become(std::move(next));
+    }
+    return {};
+}
+
+std::optional<core::IssueCode> TargetBridge::refuseEdit()
+{
+    return m_state.status == Ready ? refuseChange() : core::IssueCode::TargetNotReady;
 }
 
 std::optional<core::IssueCode> TargetBridge::refuseChange()
@@ -129,7 +298,7 @@ std::optional<core::IssueCode> TargetBridge::refuseChange()
         qWarning(
             "HyprConfig: more than %zu changes in a row in \"%s\". Do two signal handlers undo "
             "each other's changes?",
-            kMaxChangesInARow, catalog().target.c_str());
+            kMaxChangesInARow, qUtf8Printable(m_id));
     }
     return core::IssueCode::Busy;
 }
@@ -137,11 +306,45 @@ std::optional<core::IssueCode> TargetBridge::refuseChange()
 void TargetBridge::valueChanged(std::size_t index)
 {
     std::vector<OptionBridge *> options{optionAt(index)};
-    options.insert(options.end(), m_dependents[index].begin(), m_dependents[index].end());
+    const std::vector<OptionBridge *> &dependents = m_loaded->dependents[index];
+    options.insert(options.end(), dependents.begin(), dependents.end());
     refresh(options);
 }
 
-void TargetBridge::refresh(const std::vector<OptionBridge *> &options, bool scopeChanged)
+void TargetBridge::become(State next)
+{
+    const State before = std::exchange(m_state, std::move(next));
+    const bool firstReady = m_state.status == Ready && !m_wasReady;
+    m_wasReady = m_wasReady || firstReady;
+    refresh(allOptions(), [this, before, now = m_state, firstReady] {
+        if (firstReady) {
+            emit pagesChanged();
+        }
+        tellChanges(before, now);
+    });
+}
+
+void TargetBridge::tellChanges(const State &before, const State &now)
+{
+    const auto tell = [this, &before, &now](auto State::*field, void (TargetBridge::*signal)()) {
+        if (before.*field != now.*field) {
+            emit(this->*signal)();
+        }
+    };
+    tell(&State::title, &TargetBridge::titleChanged);
+    tell(&State::versionState, &TargetBridge::versionStateChanged);
+    tell(&State::detectedVersion, &TargetBridge::detectedVersionChanged);
+    tell(&State::reportedVersion, &TargetBridge::reportedVersionChanged);
+    tell(&State::unsupportedReason, &TargetBridge::unsupportedReasonChanged);
+    tell(&State::schemaMin, &TargetBridge::schemaMinChanged);
+    tell(&State::schemaMax, &TargetBridge::schemaMaxChanged);
+    tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
+    tell(&State::problems, &TargetBridge::problemsChanged);
+    tell(&State::status, &TargetBridge::statusChanged);
+}
+
+void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
+                           const std::function<void()> &tellMore)
 {
     struct Change
     {
@@ -160,12 +363,14 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options, bool scop
         });
     }
     const QList<OptionBridge *> modifiedBefore = std::exchange(m_modifiedOptions, {});
-    for (const std::size_t option : m_values.modifiedOptions()) {
-        m_modifiedOptions.append(optionAt(option));
+    if (m_loaded != nullptr) {
+        for (const std::size_t option : m_loaded->values.modifiedOptions()) {
+            m_modifiedOptions.append(optionAt(option));
+        }
     }
 
     tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions,
-          scopeChanged] {
+          tellMore] {
         // First, so that Core has told its own before a handler of an option makes another change.
         if (modified.isEmpty() != modifiedBefore.isEmpty()) {
             emit hasUnsavedChangesChanged();
@@ -176,8 +381,8 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options, bool scop
         for (const Change &change : changes) {
             change.option->tellChanges(change.before, change.now);
         }
-        if (scopeChanged) {
-            emit scopeMonitorChanged();
+        if (tellMore) {
+            tellMore();
         }
     });
 }
@@ -196,12 +401,19 @@ void TargetBridge::tell(std::function<void()> emitSignals)
     m_changesInARow = 0;
 }
 
+const schema::Catalog *TargetBridge::shown() const
+{
+    return m_wasReady ? &m_loaded->schema.catalog : nullptr;
+}
+
 std::vector<OptionBridge *> TargetBridge::allOptions() const
 {
     std::vector<OptionBridge *> options;
-    options.reserve(m_options.size());
-    for (const auto &option : m_options) {
-        options.push_back(option.get());
+    if (m_loaded != nullptr) {
+        options.reserve(m_loaded->options.size());
+        for (const auto &option : m_loaded->options) {
+            options.push_back(option.get());
+        }
     }
     return options;
 }

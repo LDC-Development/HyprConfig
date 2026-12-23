@@ -136,8 +136,12 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
         return tr("These settings can't be set for one monitor.");
     case IssueCode::UnsupportedMonitor:
         return tr("The name of this monitor is not supported.");
+    case IssueCode::TargetNotReady:
+        return tr("These settings can't be changed until they can be read.");
     case IssueCode::Busy:
         return tr("Another change is still running. Try again in a moment.");
+    case IssueCode::NotUntested:
+        return tr("There is no untested version to accept.");
     default: // nothing reports the other codes yet
         return tr("Something went wrong.");
     }
