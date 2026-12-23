@@ -28,7 +28,7 @@ TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
                            schema::Translation translation, std::vector<schema::SavedValue> saved,
                            QObject *parent)
     : QObject(parent), m_schema(std::move(schema)), m_translation(std::move(translation)),
-      m_version(version),
+      m_search(catalog(), m_translation), m_version(version),
       m_title(toQString(m_translation.text(schema::kTargetPlace, "title", catalog().title))),
       m_values(catalog(), version, std::move(saved)), m_dependents(catalog().options.size())
 {
@@ -76,6 +76,18 @@ OptionBridge *TargetBridge::option(const QString &id) const
     const schema::Option *option = catalog().find(id.toStdString());
     return option != nullptr ? optionAt(static_cast<std::size_t>(option - catalog().options.data()))
                              : nullptr;
+}
+
+QList<OptionBridge *> TargetBridge::findOptions(const QString &text) const
+{
+    QList<OptionBridge *> found;
+    for (const std::size_t index : m_search.find(toText(text))) {
+        OptionBridge *option = optionAt(index);
+        if (!option->hidden()) {
+            found.append(option);
+        }
+    }
+    return found;
 }
 
 EditResultValue TargetBridge::setScopeMonitor(const QString &name)

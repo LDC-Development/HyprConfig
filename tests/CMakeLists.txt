@@ -242,6 +242,12 @@ hyprconfig_set_compile_options(tst_optionrules)
 
 add_test(NAME optionrules COMMAND tst_optionrules)
 
+qt_add_executable(tst_optionsearch tst_optionsearch.cpp)
+target_link_libraries(tst_optionsearch PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_optionsearch)
+
+add_test(NAME optionsearch COMMAND tst_optionsearch)
+
 qt_add_executable(tst_optionvalues tst_optionvalues.cpp)
 target_link_libraries(tst_optionvalues PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_optionvalues)

@@ -444,6 +444,12 @@ void TestBridge::expressions_data()
         R"("panel.accent panel.border panel.inactive_border")");
     row("monitor scope", "Core.targets.map(t => t.hasMonitorScope)", "[true,false]");
     row("no such option", "Core.targets[0].option('nope')", "null");
+    row("search", "ids(Core.targets[0].findOptions('Border'))",
+        R"("panel.border panel.inactive_border game_mode.border_color")");
+    row("search, an advanced option", "Core.targets[0].findOptions('other monitors')[0].advanced",
+        "true");
+    row("search, a hidden option", "Core.targets[0].findOptions('hide automatically').length", "0");
+    row("search, no text", "Core.targets[0].findOptions('').length", "0");
     row("target state",
         "(t => [t.busy, t.hasUnsavedChanges, t.scopeMonitor, t.problems.length, t.notices.length])"
         "(Core.targets[0])",
@@ -666,11 +672,12 @@ void TestBridge::versions()
 {
     const QString state =
         QStringLiteral("['media.visualizer_rate', 'general.legacy_mode'].map(ex)"
-                       ".map(o => [o.hidden, o.lockReason === Option.NotAvailable])");
+                       ".map(o => [o.hidden, o.lockReason === Option.NotAvailable,"
+                       " o.target.findOptions(o.title).includes(o)])");
     for (const auto &[minor, expected] : {
-             std::pair{1U, "[[true,true],[false,false]]"},
-             std::pair{2U, "[[false,false],[false,false]]"},
-             std::pair{5U, "[[false,false],[true,true]]"},
+             std::pair{1U, "[[true,true,false],[false,false,true]]"},
+             std::pair{2U, "[[false,false,true],[false,false,true]]"},
+             std::pair{5U, "[[false,false,true],[true,true,false]]"},
          }) {
         const std::unique_ptr<CoreBridge> core = makeCore({.major = 1, .minor = minor});
         QQmlEngine engine;
@@ -1457,6 +1464,8 @@ void TestBridge::translated_data()
         R"(["Posição","Borda da tela onde o painel fica.","Posição"])");
     row("the translated words, then the English ones", "Array.from(ex('panel.enabled').keywords)",
         R"(["barra","barra de tarefas","bar","taskbar"])");
+    row("search", "['POSICAO', 'taskbar'].map(text => ids(Core.targets[0].findOptions(text)))",
+        R"(["panel.position","panel.enabled"])");
     row("deprecated", "ex('panel.autohide').deprecationMessage",
         R"("Substituída por Visibilidade. Por enquanto, o shell ainda lê esta opção.")");
     row("enum",
