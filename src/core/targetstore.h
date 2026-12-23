@@ -1,0 +1,183 @@
+#pragma once
+
+#include "core/backupstore.h"
+#include "core/issue.h"
+#include "core/json.h"
+#include "core/module.h"
+#include "core/optionvalues.h"
+#include "core/schemaloader.h"
+#include "core/schemasyntax.h"
+#include "core/targetedit.h"
+
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// The files of one target: reading them, saving the user's changes with a backup first, and undo
+// (docs/contracts/ui-bridge.md §8 and §10, docs/contracts/module-interface.md §3 to §5).
+//
+// This is the only code that writes to a target's files. It writes to the paths of the module and
+// to the app's own state, and nowhere else.
+namespace hyprconfig::core {
+
+struct FileProblem
+{
+    IssueCode code = IssueCode::ReadFailed; // ReadFailed, ParseFailed or FileTooLarge
+    std::filesystem::path file;
+};
+
+struct TargetValues
+{
+    std::vector<schema::SavedValue> values; // for schema::OptionValues
+    // Names of monitors that the app does not use (schema-format.md §13, rule 3), sorted. They come
+    // from the disk and can hold anything.
+    std::vector<std::string> unsupportedMonitors;
+};
+
+// How a save or an undo ended (ui-bridge §9.3). With several files, the last one here counts.
+enum class StoreOutcome : std::uint8_t
+{
+    Done,
+    NeedsConfirmation, // see acceptChangedOwnFile()
+    ChangedOnDisk,     // another program changed a file: load() again, then the user saves again
+    Failed,
+};
+
+struct StoreResult
+{
+    StoreOutcome outcome = StoreOutcome::Failed;
+    std::vector<Issue> issues;  // why, for any outcome but Done
+    std::filesystem::path file; // the file the issue is about, when it is about one
+    std::string backupId;       // the backup that was made; empty when nothing was written
+    // Writing failed, and so did putting back what was already written: the files are partly
+    // changed, and the user has to know.
+    bool rollbackFailed = false;
+
+    // Only with Done:
+    SaveReport report; // for ModuleCall. Without files when there was nothing to write
+    std::vector<std::size_t> needRestart; // the options that changed and have `"x-apply":
+                                          // "restart"`, as indexes in Catalog::options, sorted
+};
+
+class TargetStore
+{
+  public:
+    // `module` passed checkModules(), and `schema` is for `version`, the installed one, and was
+    // loaded with the module's locations. Both must outlive this object.
+    //
+    // `state` is the folder of the app's own state. The backups go to `backups/<id>` in it
+    // (docs/backups.md), and what the app remembers of its own files to `values/<id>`.
+    TargetStore(const Module &module, const schema::SchemaFile &schema, schema::Version version,
+                const std::filesystem::path &state, BackupStore::Clock clock = {});
+
+    // Reads every file of the target. The first problem found is also in problem(), and then the
+    // values are empty and nothing can be saved until a load() works. An undo still can be done.
+    std::optional<FileProblem> load();
+    [[nodiscard]] bool isLoaded() const { return m_loaded; }
+    [[nodiscard]] const std::optional<FileProblem> &problem() const { return m_problem; }
+
+    // What the files set, as the last load(), save() or restore() left them.
+    [[nodiscard]] TargetValues values() const;
+
+    // Writes the changes, each made from what values() has. Before that:
+    // 1. checks them (changeValues()). Failed, with the issues;
+    // 2. checks that no other program changed the files to write since they were read. For one that
+    //    the target owns, ChangedOnDisk. For one that HyprConfig owns, NeedsConfirmation with
+    //    OwnFileChanged;
+    // 3. makes one backup of all of them (BackupFailed).
+    // When one of the writes fails, the files are put back from the backup (WriteFailed).
+    //
+    // TargetNotReady without a load() that worked.
+    [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
+
+    // Lets the next save replace a file of HyprConfig that something else changed. It holds until
+    // a save or an undo has written.
+    void acceptChangedOwnFile() { m_accepted = true; }
+
+    // The backups, newest first. The app's own state is not among their files.
+    [[nodiscard]] std::vector<BackupInfo> backups() const;
+
+    // Puts the files of a backup back, after making a backup of how they are now, and reads
+    // everything again: see problem(). The errors are those of BackupStore::restore().
+    //
+    // A file that HyprConfig owns never goes away, because the user's own config loads it. Where
+    // the backup has none, it gets the text for no values.
+    [[nodiscard]] StoreResult restore(std::string_view id);
+
+  private:
+    // The locations with one path root: one file, or one for each monitor.
+    struct Group
+    {
+        std::string pathRoot;
+        std::size_t location = 0;          // the first of them
+        LocationFile file;                 // its path in normal form, as a backup has it
+        std::optional<LocationFile> state; // set exactly for a file that HyprConfig owns
+    };
+    struct FileId
+    {
+        std::size_t group = 0;
+        std::string monitor; // set exactly when each monitor has a file
+
+        friend auto operator<=>(const FileId &, const FileId &) = default;
+    };
+    // What a file held when it was read or written. By default, that of no file.
+    struct Known
+    {
+        std::optional<std::string> bytes; // of a file the target owns; nothing without a file
+        bool hasState = false;            // of a file HyprConfig owns, also when it is not readable
+        std::string textHash;             // of a file HyprConfig owns
+        json::Value values;               // always an object
+    };
+    // A file to write, and the values it will hold.
+    struct NewFile
+    {
+        FileId id;
+        json::Value values;
+    };
+    struct Plan;
+
+    [[nodiscard]] std::filesystem::path pathOfFile(const FileId &id) const;
+    // The same file, as the module wrote its path. For the module, which can compare it.
+    [[nodiscard]] std::filesystem::path pathForModule(const FileId &id) const;
+    [[nodiscard]] std::filesystem::path pathOfState(const FileId &id) const;
+    // The file at `path`, one of the target's or the state of one.
+    [[nodiscard]] std::optional<FileId> fileAt(const std::filesystem::path &path) const;
+
+    [[nodiscard]] std::optional<FileProblem> read(std::size_t group, std::map<FileId, Known> &files,
+                                                  std::vector<std::string> &unsupported) const;
+    [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
+                                                    const json::Value &values) const;
+
+    // The steps of a save. Each says why it stops, and then nothing was written, or it was put
+    // back.
+    [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);
+    [[nodiscard]] std::optional<StoreResult> plan(std::vector<NewFile> files, Plan &plan) const;
+    // Whether the file is still as the app knows it. Sets how it is about to change.
+    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change) const;
+    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan) const;
+    [[nodiscard]] std::optional<StoreResult> writeAll(const Plan &plan,
+                                                      const std::string &backupId);
+
+    const Module &m_module;
+    const schema::SchemaFile &m_schema;
+    schema::Version m_version;
+    std::vector<Group> m_groups;
+    std::vector<std::size_t> m_groupOf; // by location
+    BackupStore m_backups;
+
+    std::map<FileId, Known> m_files;
+    std::vector<std::string> m_unsupported; // the folders that name no monitor
+    std::optional<FileProblem> m_problem;
+    bool m_loaded = false;
+    bool m_accepted = false;
+    std::vector<std::filesystem::path> m_newFolders; // since the app started
+};
+
+} // namespace hyprconfig::core
