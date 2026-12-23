@@ -120,7 +120,8 @@ class BackupStore
     // Errors: NoSuchBackup (unknown or broken id, or a path outside targetFiles), ReadFailed (a
     // copy cannot be read), BackupFailed (the Restore backup failed; nothing written),
     // WriteFailed (a file could not be written; the files already changed are put back from the
-    // Restore backup, and rollbackFailed says if that failed too).
+    // Restore backup, which is then removed, and the result has no id. rollbackFailed says if that
+    // failed too; then the backup stays).
     // A file that is there keeps its current permissions; one made again gets the backup's. When
     // its folder is gone, createParentFolders() makes it again.
     //
@@ -139,8 +140,8 @@ class BackupStore
                                        std::span<const std::filesystem::path> targetFiles,
                                        std::span<const std::filesystem::path> written);
 
-    // Removes a backup that nobody needs: that of a failed save whose files were all put back. As
-    // the newest one, it would make the next undo change nothing.
+    // Removes a backup that nobody needs: that of a failed save or undo whose files were all put
+    // back. As the newest one, it would make the next undo change nothing.
     void remove(std::string_view id) const;
 
   private:

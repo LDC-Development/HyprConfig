@@ -6,6 +6,7 @@
 // for files that only HyprConfig writes.
 
 #include "core/atomicfile.h"
+#include "core/backupstore.h"
 #include "core/issue.h"
 #include "core/json.h"
 #include "core/luawriter.h"
@@ -689,6 +690,12 @@ class TestTargetStore : public QObject
         QVERIFY(!files.load().has_value());
         const StoreResult first = save(files, {change("gap", "2")});
         QCOMPARE(first.outcome, StoreOutcome::Done);
+        // A backup that someone changed can name the state alone.
+        const std::vector<fs::path> onlyState{m_ownState};
+        const std::string changed = BackupStore(m_state / "backups" / "test_shell")
+                                        .create(onlyState, BackupReason::Save)
+                                        .id;
+        QVERIFY(!changed.empty());
         const fs::path mine = m_config / "hyprland.lua";
         put(mine, "-- mine");
         fs::remove(m_ownState);
@@ -700,6 +707,7 @@ class TestTargetStore : public QObject
         QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
         QVERIFY(result.file == m_ownState);
         QCOMPARE(codesOf(files.restore(first.backupId)), Codes{IssueCode::WriteFailed});
+        QCOMPARE(codesOf(files.restore(changed)), Codes{IssueCode::WriteFailed});
         QCOMPARE(contentOf(mine), std::string("-- mine"));
         QVERIFY(fs::is_symlink(m_ownState));
     }
