@@ -1,4 +1,4 @@
-// Tests for finding options by their texts (core/optionsearch.h).
+// Tests for finding options by their texts and ids (core/optionsearch.h).
 
 #include "core/json.h"
 #include "core/optionsearch.h"
@@ -36,7 +36,7 @@ constexpr std::string_view kSchema = R"({
       "id": "look",
       "title": "Look",
       "sections": [
-        { "id": "main", "title": "Main", "options": ["gaps", "edge"] },
+        { "id": "main", "title": "Main", "options": ["gaps", "window.vrr_mode", "edge"] },
         { "id": "rest", "options": ["size"] }
       ]
     },
@@ -52,6 +52,7 @@ constexpr std::string_view kSchema = R"({
       "x-keywords": ["glass"]
     },
     "size": { "type": "integer", "default": 0, "title": "Window size" },
+    "window.vrr_mode": { "type": "boolean", "default": false, "title": "Adaptive sync" },
     "gaps": {
       "type": "integer",
       "default": 0,
@@ -128,7 +129,7 @@ void TestOptionSearch::find_data()
         QTest::newRow(name) << true << QByteArray(text) << QByteArray(expected);
     };
 
-    english("titles first, then in the order of the pages", "window", "size gaps edge");
+    english("titles, then other texts, then ids", "window", "size gaps edge window.vrr_mode");
     english("case", "gAPS", "gaps");
     english("description", "between", "gaps");
     english("description of a definition", "around", "edge");
@@ -136,9 +137,13 @@ void TestOptionSearch::find_data()
     english("part of a word", "argi", "gaps");
     english("words in any order", "windows space", "gaps");
     english("words of two texts", "edge line", "edge");
+    english("id", "window.vrr_mode", "window.vrr_mode");
+    english("part of an id, in another case", "Vrr_Mode", "window.vrr_mode");
+    english("words of a title and an id", "adaptive vrr", "window.vrr_mode");
     english("words of the title in any order", "size window", "size");
     english("one word that matches nothing", "gaps nothing", "");
     english("nothing across two texts", "gapsspace", "");
+    english("nothing across a text and an id", "glassblur", "");
     english("spaces around words", " \t gaps \n space\u00A0", "gaps");
     english("no text", "", "");
     english("only spaces", " \t\n", "");
@@ -152,7 +157,8 @@ void TestOptionSearch::find_data()
     english("no translation", "janela", "");
 
     translated("titles first", "janela", "size gaps edge");
-    translated("English too", "window", "size gaps edge");
+    translated("English too", "window", "size gaps edge window.vrr_mode");
+    translated("id", "vrr_mode", "window.vrr_mode");
     translated("no accent", "espacos", "gaps");
     translated("accent", "ESPAÇOS", "gaps");
     translated("accent as a character of its own", "espac\u0327os", "gaps");
