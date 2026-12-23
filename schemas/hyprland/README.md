@@ -83,6 +83,31 @@ A value the schema accepts must work in every version of its file.
   it refuses the very minimum it announces. For the shadow, the limit also changed between 0.57.1 and
   0.57.2. Look for this in every new limit that is not a whole number.
 
+## Translations
+
+`i18n/pt_BR.json` has the texts of both files in Brazilian Portuguese. Where the two versions say
+different things, the text says from which version on it is so.
+
+New texts should use the same words:
+
+| English | Portuguese |
+|---|---|
+| window in use | janela em uso |
+| tiled, floating, pinned window | janela lado a lado, flutuante, fixada |
+| workspace, special workspace | área de trabalho, área de trabalho especial |
+| full screen | tela cheia |
+| gap | espaço |
+| snapping | encaixe |
+| dimming | escurecimento |
+| inner glow | brilho interno |
+| main window, stack (Master layout) | janela principal, pilha |
+| tab (of a group) | aba |
+| app, pointer | aplicativo, ponteiro |
+
+The names of layouts, commands and window rules stay as they are in Hyprland. Numbers have a decimal
+comma, as the window shows them, except in `scrolling.explicit_column_widths`: the user types that
+text as Hyprland reads it, with a point.
+
 ## Not here yet
 
 `input.scroll_points` (it only works with a custom `input.accel_profile`) and
