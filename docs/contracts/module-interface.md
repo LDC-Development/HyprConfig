@@ -44,7 +44,7 @@ All of this is constant while the app runs.
 
 | Member | Meaning |
 |---|---|
-| `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups. |
+| `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups, so it has at most 32 characters: a lowercase letter, then lowercase letters, digits and `_`. |
 | `name` | The name to show before the schema is loaded (bridge contract §5.1). |
 | `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, or a file to read ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
 | `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
@@ -75,9 +75,15 @@ Rules:
 - A file owned by the target MUST be `json`. One owned by HyprConfig MAY be `json` or `lua`.
 - `path` and `fileName` are built only from what `main()` gave the module and from fixed text in
   its code. `fileName` is one name, without `/`, and is not `.` or `..`.
+- `path` MUST be inside the user's config folder, and have no `.` or `..` in it. `main()` gives
+  that folder to the core too, so the core can check this. It compares the text of the paths and
+  does not follow links.
+- A file HyprConfig owns MUST be called `hyprconfig.lua` or `hyprconfig.json`, so a module can
+  never claim a file of the user, such as `hyprland.lua`.
 
-The core checks these rules before it uses a module. Breaking one is a bug in the module: the
-target is then `Failed`, and nothing of it is read or written.
+The core checks these rules, and the one for `id`, before it uses a module. Breaking one is a bug
+in the module: the target is then `Failed` with no `backups`, and nothing of it is read or
+written, not even by an undo.
 
 ### 3.2 Files for each monitor
 
@@ -91,7 +97,8 @@ as an unsupported monitor, and its file is left alone.
 ### 3.3 Folders and files that do not exist yet
 
 - A missing file is normal. It means that nothing is set there.
-- When a save needs a folder that does not exist, the core creates it, and the ones above it.
+- When a save, an undo or a migration needs a folder that does not exist, the core creates it,
+  and the ones above it.
 - The core never deletes a folder.
 - When the last value in a target's file is reset, the file stays, with an empty object. Only an
   undo deletes a target's file, when the file did not exist before the save it undoes.
@@ -101,23 +108,38 @@ as an unsupported monitor, and its file is left alone.
 ## 4. Files HyprConfig owns
 
 The core keeps the saved values of such a file in its own state and never reads them back from
-the file (schema contract §12). An undo brings back both the file and that state.
+the file (schema contract §12). The backup of a save holds both the file and that state, and an
+undo brings back both. Otherwise the next save would write again what the user undid.
+
+Before a save, the file counts as changed outside the app (`OwnFileChanged`, bridge contract
+§10.3) in two cases:
+
+- its content is not what the core wrote last;
+- it exists, and the core has no state for it or cannot read that state. This happens, for
+  example, when the user copies `~/.config` to a new PC. Without this rule, the save would replace
+  the file with only the new change.
 
 When the core saves, it asks the module for the whole text of the file: `render(path, values)`
 returns the bytes to write.
 
-- Each value has its location, its path inside it, with the name of the monitor already in place
-  of `{monitor}`, and the value itself. The core has checked the value against the schema and
-  converted its colors to the target's encoding.
+- Each value has its location, its path inside it, and the value itself. The name of the monitor
+  is already in place of `{monitor}`, and the value says which key of the path it is.
+- The core has checked each value against the schema and converted its colors to the target's
+  encoding. A saved value that does not pass the check, or whose option the installed version
+  does not have, is not in `values`. It stays in the state, and is written again when it fits: for
+  example, after going back to an older Hyprland and then updating it.
 - `render` MUST depend only on its arguments: the same values always give the same bytes. It
   MUST NOT read a file, the time or anything else.
-- In Lua, every string and every key that is not a path segment MUST go through the core's
-  escaping function (schema contract §13, rule 5; `CLAUDE.md`, security rule 2).
+- In Lua, only the keys of a path that come from the schema are written as bare names. The name of
+  a monitor and every key inside a value MUST be written as a string key (`["DP-1"] = …`). These
+  keys and every string MUST go through the core's escaping function (schema contract §9.2 and
+  §13, rule 5; `CLAUDE.md`, security rule 2).
+- A comment MUST have only fixed text, and nothing from `path` or `values`.
 - With no values, it MUST give a file that the target can load.
 
 The core never leaves the target without such a file once it has written one, because the user's
-own config loads it by name. When an undo would delete it, the core writes `render(path, {})`
-instead.
+own config loads it by name. When an undo would delete it, the core writes `render(path, {})` in
+its place, with a state that has no values. The file is never missing in between.
 
 A module without files of its own does not implement `render`.
 
@@ -133,8 +155,9 @@ answers once.
 
 | Member | Meaning |
 |---|---|
+| `number` | A different one for each call. |
 | `files` | Every file that was written: its path, its location, its monitor (empty for the global scope), and whether it was `Created`, `Replaced` or `Deleted`. |
-| `newFolders` | The folders that the core created for this save. |
+| `newFolders` | Every folder that the core has created since the app started: for this save, for one before it, or for one that failed. |
 | `needsReload` | Some option that changed has `"x-apply": "reload"`. |
 
 The report has no option values.
@@ -143,6 +166,7 @@ The report has no option values.
 
 | Member | Meaning |
 |---|---|
+| `number` | The one of the report it answers. |
 | `reload` | `NotNeeded`, `Done` or `Failed` (bridge contract §8.2). |
 | `needRestart` | The files of the report that the target only reads after it restarts. Usually empty. |
 | `notices` | Issue codes of the bridge contract (§9.4) that the user should see while the target is `Ready`, such as `OwnFileNotLoaded`. They replace those of the answer before. A new code is a change to the bridge contract. |
@@ -153,7 +177,8 @@ The report has no option values.
   is issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94).
 - The answer comes later, never from inside `apply()`, and exactly once for each call.
 - The core does not call `apply()` again before the answer. After 5 seconds without one it goes
-  on as if `reload` were `Failed`, and ignores a late answer.
+  on as if `reload` were `Failed`. It ignores an answer whose `number` is not that of the call it
+  waits for, so a late answer is never taken for the next one.
 - A failed reload does not undo the save.
 
 ---
@@ -166,8 +191,10 @@ These rules come on top of `CLAUDE.md`. Reviewers check them on every PR that to
 1. It never opens, writes, renames or deletes a file or a folder. It MAY check whether one exists.
 2. It starts no program except the fixed calls written in its docs, such as `hyprctl reload`: an
    absolute path from `main()`, an argument list and never a shell, and a limit on time and output.
-   No text from a schema, a file or the user is part of the arguments.
-3. It never uses the network.
+   No text from a schema, a file or the user goes into the arguments, the input or the environment
+   of the program.
+3. It never opens a connection: no network, no socket and no D-Bus. Hyprland's own socket can run
+   commands.
 4. It never logs a value.
 5. It never throws an exception into the core.
 
@@ -187,7 +214,7 @@ program there.
 | Its files | | `path` is `<config>/caelestia/monitors`, `fileName` is `shell.json` |
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
-| `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the new files in folders that Caelestia does not watch. |
+| `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
 is the one above.
@@ -198,6 +225,14 @@ struct LocationFile
     std::filesystem::path path;
     std::string fileName; // only for MonitorsIn::Files
     FileOwner owner = FileOwner::Target;
+};
+
+struct StoredValue
+{
+    std::size_t location = 0; // index in ModuleInfo::locations
+    std::vector<std::string> path;
+    std::optional<std::size_t> monitorAt; // which key of `path` is the name of a monitor
+    json::Value value;
 };
 
 struct ModuleInfo
@@ -236,7 +271,8 @@ class Module : public QObject
   Caelestia needs.
 - **A file in more than one part**, and **TOML**. No module needs them yet.
 - **Knowing that the target restarted.** Until then, "restart needed" stays until the app quits,
-  as bridge contract §8.2 allows.
+  as bridge contract §8.2 allows, and a save can ask for a restart that already happened
+  (`newFolders`, §5.1).
 
 ---
 
