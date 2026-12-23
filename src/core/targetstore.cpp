@@ -5,6 +5,7 @@
 #include "core/ownstate.h"
 #include "core/scalarcheck.h"
 #include "core/targetfile.h"
+#include "core/valuecheck.h"
 
 #include <algorithm>
 #include <set>
@@ -50,6 +51,14 @@ bool isThere(const fs::path &path)
     return fs::symlink_status(path, error).type() != fs::file_type::not_found;
 }
 
+// Whether `path` itself is a link. The app makes its own state, so one there is not its own, and
+// writing would go through it to a file that the user was never asked about.
+bool isLink(const fs::path &path)
+{
+    std::error_code error;
+    return fs::is_symlink(fs::symlink_status(path, error));
+}
+
 // The options that are not set to the same in both, in some scope. Sorted.
 std::vector<std::size_t> differences(const std::vector<schema::SavedValue> &before,
                                      const std::vector<schema::SavedValue> &after)
@@ -72,6 +81,24 @@ std::vector<std::size_t> differences(const std::vector<schema::SavedValue> &befo
         changed.insert(scope.first);
     }
     return {changed.begin(), changed.end()};
+}
+
+// What is wrong in the new values, also in a part that the user did not change. In a file of the
+// target that stays as it is, but a file of HyprConfig only gets values that are right in full: the
+// option would be missing there without a word.
+void addWrongParts(std::vector<Issue> &issues, const schema::Catalog &catalog,
+                   std::span<const ValueChange> changes)
+{
+    for (const ValueChange &change : changes) {
+        if (change.value == nullptr) {
+            continue;
+        }
+        const schema::Option &option = catalog.options[change.option];
+        for (Issue &issue : schema::validateValue(option.value, *change.value)) {
+            issue.optionId = option.id;
+            issues.push_back(std::move(issue));
+        }
+    }
 }
 
 // What the target has to do about these options.
@@ -287,6 +314,9 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         if (after == before) {
             continue;
         }
+        if (m_groups[id.group].state.has_value()) {
+            addWrongParts(issues, m_schema.catalog, own);
+        }
         files.push_back({.id = id, .values = std::move(after)});
         for (const ValueChange &change : own) {
             changed.insert(change.option);
@@ -323,6 +353,9 @@ std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &chan
     const Known none{.bytes = {}, .textHash = {}, .values = {}};
     const Known &known = found != m_files.end() ? found->second : none;
 
+    if (isLink(pathOfState(id))) {
+        return failed(IssueCode::WriteFailed, pathOfState(id));
+    }
     if (!m_groups[id.group].state.has_value()) {
         const auto now = readTargetFile(path);
         if (const auto *code = std::get_if<IssueCode>(&now)) {
@@ -400,8 +433,16 @@ std::optional<StoreResult> TargetStore::plan(std::vector<NewFile> files, Plan &p
         });
         plan.after.emplace_back(std::move(file.id), std::move(known));
     }
+    // Two paths can lead to one file, as when the user links the file of a monitor to that of
+    // another. Only the last text would stay, so such a save has to be made in two.
+    std::set<fs::path> real;
     plan.paths.reserve(plan.outputs.size());
     for (const Plan::Output &output : plan.outputs) {
+        std::error_code error;
+        const fs::path target = fs::weakly_canonical(output.path, error);
+        if (!error && !real.insert(target).second) {
+            return failed(IssueCode::WriteFailed, output.path);
+        }
         plan.paths.push_back(output.path);
     }
     return std::nullopt;
@@ -409,16 +450,23 @@ std::optional<StoreResult> TargetStore::plan(std::vector<NewFile> files, Plan &p
 
 std::optional<StoreResult> TargetStore::writeAll(const Plan &plan, const std::string &backupId)
 {
-    for (const Plan::Output &output : plan.outputs) {
+    for (std::size_t i = 0; i < plan.outputs.size(); ++i) {
+        const Plan::Output &output = plan.outputs[i];
         if (createParentFolders(output.path, m_newFolders) &&
             writeFileAtomically(output.path, output.bytes, output.permissions)) {
             continue;
         }
-        const BackupResult back = m_backups.putBack(backupId, plan.paths);
+        // A write that failed left its file as it was, and the ones after it were not touched.
+        const BackupResult back =
+            m_backups.putBack(backupId, plan.paths, std::span(plan.paths).first(i));
         m_newFolders.insert(m_newFolders.end(), back.newFolders.begin(), back.newFolders.end());
         StoreResult result = failed(IssueCode::WriteFailed, output.path);
-        result.backupId = backupId;
         result.rollbackFailed = !back.ok();
+        if (back.ok()) {
+            m_backups.remove(backupId);
+        } else {
+            result.backupId = backupId; // the user may need it
+        }
         return result;
     }
     return std::nullopt;
@@ -493,6 +541,9 @@ StoreResult TargetStore::restore(std::string_view id)
         ours.push_back(file.path);
         if (pathOfState(*found) == file.path) {
             continue;
+        }
+        if (isLink(pathOfState(*found))) {
+            return failed(IssueCode::WriteFailed, pathOfState(*found));
         }
         files.push_back({.id = *found, .existed = isThere(file.path)});
         if (file.existed || !m_groups[found->group].state.has_value()) {

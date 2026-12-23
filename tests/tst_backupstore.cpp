@@ -663,7 +663,7 @@ class TestBackupStore : public QObject
         put(victim, "changed later");
 
         QVERIFY(backups.restore(save.id, m_files).error == IssueCode::NoSuchBackup);
-        QVERIFY(backups.putBack(save.id, m_files).error == IssueCode::NoSuchBackup);
+        QVERIFY(backups.putBack(save.id, m_files, m_files).error == IssueCode::NoSuchBackup);
         QCOMPARE(contentOf(victim), std::string("changed later"));
     }
 
@@ -728,11 +728,45 @@ class TestBackupStore : public QObject
         const auto save = backups.create(m_files, BackupReason::Save);
         put(m_shell, "half of a failed save");
         m_now = 1000;
-        const auto done = backups.putBack(save.id, m_files);
+        const auto done = backups.putBack(save.id, m_files, m_files);
         QVERIFY(done.ok());
         QVERIFY(done.id.empty());
         QCOMPARE(contentOf(m_shell), std::string("before"));
         QCOMPARE(backups.list().size(), std::size_t{1});
+    }
+
+    void putBackLeavesTheOtherFilesAlone()
+    {
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save);
+        put(m_shell, "half of a failed save");
+        put(m_monitor, "from another program");
+        QVERIFY(backups.putBack(save.id, m_files, std::vector{m_shell}).ok());
+        QCOMPARE(contentOf(m_shell), std::string("before"));
+        QCOMPARE(contentOf(m_monitor), std::string("from another program"));
+        QVERIFY(backups.putBack(save.id, m_files, {}).ok());
+        QCOMPARE(contentOf(m_monitor), std::string("from another program"));
+    }
+
+    void onlyABackupIsRemoved()
+    {
+        put(m_shell, "before");
+        auto backups = store();
+        const auto first = backups.create(m_files, BackupReason::Save);
+        m_now = 1000;
+        const auto second = backups.create(m_files, BackupReason::Save);
+        put(backupDir() / "mine" / "note", "mine");
+        for (const char *id : {"", ".", "..", "mine", "../backups", "20261219T183005.123Z/.."}) {
+            backups.remove(id);
+        }
+        QCOMPARE(backups.list().size(), std::size_t{2});
+        QCOMPARE(contentOf(backupDir() / "mine" / "note"), std::string("mine"));
+        backups.remove(second.id);
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        QCOMPARE(backups.list().front().id, first.id);
+        QVERIFY(!fs::exists(backupDir() / second.id));
     }
 
     void restoreOfAPrunedBackupStillWorks()

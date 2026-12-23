@@ -132,10 +132,16 @@ class BackupStore
                                        std::span<const FileInstead> instead = {});
 
     // Puts the files of a backup back without making a new backup: for a save whose write
-    // failed (ui-bridge §8.1, step 3). Same checks and errors as restore(), minus BackupFailed. The
-    // result has no id.
+    // failed (ui-bridge §8.1, step 3). Only those at the paths in `written`, which the save had
+    // already changed: another program can have changed the others since. Same checks and errors as
+    // restore(), minus BackupFailed. The result has no id.
     [[nodiscard]] BackupResult putBack(std::string_view id,
-                                       std::span<const std::filesystem::path> targetFiles);
+                                       std::span<const std::filesystem::path> targetFiles,
+                                       std::span<const std::filesystem::path> written);
+
+    // Removes a backup that nobody needs: that of a failed save whose files were all put back. As
+    // the newest one, it would make the next undo change nothing.
+    void remove(std::string_view id) const;
 
   private:
     struct Loaded;

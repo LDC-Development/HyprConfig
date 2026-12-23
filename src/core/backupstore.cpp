@@ -539,12 +539,13 @@ struct Applied
 // after a failure, so as many files as possible end up as in the backup. A file that is there
 // keeps its current permissions; one that has to be made again gets those from the backup.
 // With `only`, just the files at those paths.
-Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nullptr)
+Applied applyEntries(const auto &entries,
+                     std::optional<std::span<const fs::path>> only = std::nullopt)
 {
     Applied result;
     for (const auto &entry : entries) {
         const fs::path &path = entry.file.path;
-        if (only != nullptr && std::ranges::find(*only, path) == only->end()) {
+        if (only.has_value() && std::ranges::find(*only, path) == only->end()) {
             continue;
         }
         bool done = false;
@@ -567,18 +568,27 @@ Applied applyEntries(const auto &entries, const std::vector<fs::path> *only = nu
 
 } // namespace
 
-BackupResult BackupStore::putBack(std::string_view id, std::span<const fs::path> targetFiles)
+BackupResult BackupStore::putBack(std::string_view id, std::span<const fs::path> targetFiles,
+                                  std::span<const fs::path> written)
 {
     Loaded loaded;
     if (const auto error = load(id, targetFiles, loaded)) {
         return failure(*error);
     }
-    Applied applied = applyEntries(loaded.entries);
+    Applied applied = applyEntries(loaded.entries, written);
     BackupResult result{.id = {}, .error = {}, .newFolders = std::move(applied.newFolders)};
     if (!applied.ok) {
         result.error = IssueCode::WriteFailed;
     }
     return result;
+}
+
+void BackupStore::remove(std::string_view id) const
+{
+    if (parseId(id)) {
+        std::error_code ignored;
+        fs::remove_all(dir_ / std::string(id), ignored);
+    }
 }
 
 BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path> targetFiles,
@@ -614,8 +624,8 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
     if (!applied.ok) {
         // Put back the files this restore changed, from the backup it just made.
         Loaded before;
-        const bool rolledBack = !load(made.id, targetFiles, before) &&
-                                applyEntries(before.entries, &applied.changed).ok;
+        const bool rolledBack =
+            !load(made.id, targetFiles, before) && applyEntries(before.entries, applied.changed).ok;
         made.error = IssueCode::WriteFailed;
         made.rollbackFailed = !rolledBack;
     }

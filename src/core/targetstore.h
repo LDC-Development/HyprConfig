@@ -55,7 +55,7 @@ struct StoreResult
     StoreOutcome outcome = StoreOutcome::Failed;
     std::vector<Issue> issues;  // why, for any outcome but Done
     std::filesystem::path file; // the file the issue is about, when it is about one
-    std::string backupId;       // the backup that was made; empty when nothing was written
+    std::string backupId;       // the backup that was made; empty when nothing changed
     // Writing failed, and so did putting back what was already written: the files are partly
     // changed, and the user has to know.
     bool rollbackFailed = false;
@@ -87,12 +87,16 @@ class TargetStore
     [[nodiscard]] TargetValues values() const;
 
     // Writes the changes, each made from what values() has. Before that:
-    // 1. checks them (changeValues()). Failed, with the issues;
+    // 1. checks them (changeValues()). Failed, with the issues. In a file that HyprConfig owns,
+    //    that includes a part of the value that was already wrong;
     // 2. checks that no other program changed the files to write since they were read. For one that
     //    the target owns, ChangedOnDisk. For one that HyprConfig owns, NeedsConfirmation with
     //    OwnFileChanged;
     // 3. makes one backup of all of them (BackupFailed).
-    // When one of the writes fails, the files are put back from the backup (WriteFailed).
+    // When one of the writes fails, the files already written are put back from the backup
+    // (WriteFailed), and then the backup goes away.
+    // WriteFailed also comes, before anything is written, when two of the files are the same one
+    // through a link, and when the app's own state is a link.
     //
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);

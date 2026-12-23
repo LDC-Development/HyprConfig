@@ -94,8 +94,9 @@ Because of step 3, undoing an undo is a redo: restore the `Restore` backup.
   `TargetStore` gives it that text (`FileInstead`). The file is replaced in one step, so it is never
   missing in between.
 
-`putBack(id)` does steps 1, 2 and 4 without a new backup. A save uses it when one of its writes
-fails (ui-bridge §8.1, step 3).
+`putBack(id)` does steps 1, 2 and 4 without a new backup, and only for the files that it is told. A
+save uses it when one of its writes fails (ui-bridge §8.1, step 3), for the files that it had already
+written. The others are as they were, or another program has changed them since.
 
 ## Saving
 
@@ -108,8 +109,14 @@ undoes. A save has these steps, and any of them can stop it:
 3. Every file to write is compared with what the app knows. A file of the target that changed gives
    `ChangedOnDisk`, and one that HyprConfig owns gives `OwnFileChanged`, a question to the user.
 4. One backup of all of them (`BackupFailed`).
-5. The files are written. If one fails (`WriteFailed`), `putBack()` puts all of them back. If that
-   fails too, the result says so (`rollbackFailed`).
+5. The files are written. If one fails (`WriteFailed`), `putBack()` puts back the ones before it, and
+   the backup is removed: as the newest one, it would make the next undo change nothing. If putting
+   them back fails too, the result says so (`rollbackFailed`), and the backup stays.
+
+Step 1 looks at the whole value of an option in a file that HyprConfig owns, also at the parts that
+the user did not change: a value that is partly wrong would be missing from the file. Two files that
+are the same one through a link are not saved together (`WriteFailed`), because only the last text
+would stay.
 
 Nothing is written before step 5, except the backup. Files whose values stay the same are not
 written, and a save that changes nothing makes no backup.
@@ -131,6 +138,8 @@ $XDG_STATE_HOME/hyprconfig/values/<target>/
 - Only the user can read it, because it can hold an `x-sensitive` value.
 - It is written before the file. If the app stops between the two, the hash does not match, and the
   next save asks first. No value is lost.
+- It is never a link. When it is one, nothing is written: the app would write through it to a file
+  that the user was not asked about.
 - It is not trusted. A value goes to the file only when it passes the schema, exists in the installed
   version, has no field that the schema does not list, and has no command. Any other value stays in
   the state and is not written.

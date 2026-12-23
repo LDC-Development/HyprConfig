@@ -21,7 +21,10 @@
 #include "fakemodule.h"
 
 #include <algorithm>
+#include <chrono>
+#include <csignal>
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -31,6 +34,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <utility>
 #include <variant>
@@ -69,8 +73,9 @@ constexpr std::string_view kSchema = R"j({
     "tint": { "type": "string", "format": "color", "default": "#000000FF", "title": "Tint" },
     "newer": { "type": "integer", "default": 1, "title": "Newer", "x-since": "2.0.0" },
     "rule": {
-      "type": "object", "default": {}, "title": "Rule", "x-order": ["on", "run"], "properties": {
+      "type": "object", "default": {}, "title": "Rule", "x-order": ["on", "level", "run"], "properties": {
         "on": { "type": "boolean", "title": "On" },
+        "level": { "type": "integer", "title": "Level" },
         "run": { "type": "string", "title": "Run", "x-executes": true }
       }
     },
@@ -199,12 +204,46 @@ class TestModule : public FakeModule
             return std::nullopt;
         }
         const auto table = luaTable(values);
-        return hasText && table.has_value() ? std::optional("-- test\nset(" + *table + ")\n")
-                                            : std::nullopt;
+        return hasText && table.has_value()
+                   ? std::optional("-- test\nset(" + *table + ")\n" + std::string(padding, '\n'))
+                   : std::nullopt;
     }
 
     bool hasText = true;
-    fs::path onlyPath; // when set, there is a text for no other path
+    std::size_t padding = 0; // more bytes at the end of the text
+    fs::path onlyPath;       // when set, there is a text for no other path
+};
+
+// While this exists, a write that makes a file larger than `limit` fails, and moves the folder
+// `from` to `to` at that moment. It is the only way to have something happen between two writes.
+class LargeWrites
+{
+  public:
+    LargeWrites(std::size_t limit, const fs::path &from, const fs::path &to)
+    {
+        s_from = from.string();
+        s_to = to.string();
+        getrlimit(RLIMIT_FSIZE, &m_before);
+        const rlimit now{.rlim_cur = limit, .rlim_max = m_before.rlim_max};
+        m_handler = std::signal(
+            SIGXFSZ, [](int) { static_cast<void>(std::rename(s_from.c_str(), s_to.c_str())); });
+        setrlimit(RLIMIT_FSIZE, &now);
+    }
+    ~LargeWrites()
+    {
+        setrlimit(RLIMIT_FSIZE, &m_before);
+        static_cast<void>(std::signal(SIGXFSZ, m_handler));
+    }
+    LargeWrites(const LargeWrites &) = delete;
+    LargeWrites &operator=(const LargeWrites &) = delete;
+    LargeWrites(LargeWrites &&) = delete;
+    LargeWrites &operator=(LargeWrites &&) = delete;
+
+  private:
+    static inline std::string s_from;
+    static inline std::string s_to;
+    rlimit m_before{};
+    void (*m_handler)(int) = nullptr;
 };
 
 // A value for a comparison. What a group holds is not shown.
@@ -594,8 +633,11 @@ class TestTargetStore : public QObject
         QCOMPARE(result.outcome, StoreOutcome::Failed);
         QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
         QVERIFY(result.file == m_ownMonitor);
-        QVERIFY(!result.backupId.empty());
         QVERIFY(!result.rollbackFailed);
+        // Nothing changed, so there is nothing to undo: the newest backup is that of the first
+        // save.
+        QVERIFY(result.backupId.empty());
+        QCOMPARE(files.backups().size(), std::size_t{1});
         QCOMPARE(contentOf(m_main), std::string(R"({ "panel": {"size": 3} })"));
         QCOMPARE(contentOf(m_own), own);
         QCOMPARE(contentOf(m_ownState), state);
@@ -609,7 +651,9 @@ class TestTargetStore : public QObject
         QCOMPARE(settingsOf(files), (Settings{{"gap", "3"}, {"gap@DP-1", "4"}, {"size", "5"}}));
     }
 
-    void aFileThatCannotBePutBackIsSaid()
+    // As when Home Manager made the configuration. Nothing was written, so there is nothing to put
+    // back, and that is no second failure.
+    void aFolderThatCannotBeWritten()
     {
         if (geteuid() == 0) {
             QSKIP("root can write everywhere");
@@ -618,11 +662,97 @@ class TestTargetStore : public QObject
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
         fs::permissions(m_config, fs::perms::owner_read | fs::perms::owner_exec);
-        const StoreResult result = save(files, {change("size", "5")});
+        const StoreResult result = save(files, {change("size", "5"), change("gap", "2")});
         fs::permissions(m_config, fs::perms::owner_all);
         QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
-        QVERIFY(result.rollbackFailed);
+        QVERIFY(result.file == m_main);
+        QVERIFY(!result.rollbackFailed);
+        QVERIFY(files.backups().empty());
         QCOMPARE(contentOf(m_main), std::string("{}"));
+    }
+
+    void aFileThatCannotBePutBackIsSaid()
+    {
+        put(m_main, "{}");
+        const auto now = std::chrono::system_clock::time_point(std::chrono::seconds(1));
+        const fs::path backups = m_state / "backups" / "test_shell";
+        TargetStore files(*m_module, testSchema(), kFirst, m_state, [now] { return now; });
+        QVERIFY(!files.load().has_value());
+        // The second file is too large for the limit that this sets, and at that moment the backup
+        // goes away.
+        m_module->padding = std::size_t{128} * 1024;
+        const LargeWrites large(std::size_t{64} * 1024, backups / "19700101T000001.000Z",
+                                backups / "gone");
+        const StoreResult result = save(files, {change("size", "5"), change("gap", "4")});
+        QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
+        QVERIFY(result.file == m_own);
+        QVERIFY(result.rollbackFailed);
+        QCOMPARE(result.backupId, std::string("19700101T000001.000Z"));
+        QVERIFY(fs::exists(backups / "gone"));
+        QVERIFY(parsed(contentOf(m_main)) == parsed(R"({"panel": {"size": 5}})"));
+    }
+
+    void oneFileUnderTwoNamesIsNotWrittenTwice()
+    {
+        const fs::path other = m_config / "monitors" / "DP-2" / "shell.json";
+        put(m_monitor, "{}");
+        fs::create_directories(other.parent_path());
+        fs::create_symlink(m_monitor, other);
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        const ValueChange first = change("size", "5", "DP-1");
+        const ValueChange second = change("size", "6", "DP-2");
+        const StoreResult both = save(files, {first, second});
+        QCOMPARE(codesOf(both), Codes{IssueCode::WriteFailed});
+        QVERIFY(both.file == other);
+        QCOMPARE(contentOf(m_monitor), std::string("{}"));
+        QVERIFY(files.backups().empty());
+
+        // One at a time, the app sees that the other one changed too.
+        QCOMPARE(save(files, {first}).outcome, StoreOutcome::Done);
+        QCOMPARE(save(files, {second}).outcome, StoreOutcome::ChangedOnDisk);
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {second}).outcome, StoreOutcome::Done);
+        QVERIFY(fs::is_symlink(other));
+    }
+
+    // The app's own state is never a link. Through one, a save would write a file of the user.
+    void aStateThatIsALinkIsNotWritten()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        const StoreResult first = save(files, {change("gap", "2")});
+        QCOMPARE(first.outcome, StoreOutcome::Done);
+        const fs::path mine = m_config / "hyprland.lua";
+        put(mine, "-- mine");
+        fs::remove(m_ownState);
+        fs::create_symlink(mine, m_ownState);
+
+        QVERIFY(!files.load().has_value());
+        files.acceptChangedOwnFile();
+        const StoreResult result = save(files, {change("gap", "3")});
+        QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
+        QVERIFY(result.file == m_ownState);
+        QCOMPARE(codesOf(files.restore(first.backupId)), Codes{IssueCode::WriteFailed});
+        QCOMPARE(contentOf(mine), std::string("-- mine"));
+        QVERIFY(fs::is_symlink(m_ownState));
+    }
+
+    // In a file of HyprConfig, the whole option would be missing.
+    void aValueThatIsPartlyWrongIsNotSaved()
+    {
+        put(m_ownState, R"({"format": 1, "sha256": "", "values": {"rule": {"on": 5}}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        files.acceptChangedOwnFile();
+        const StoreResult result = save(files, {change("rule", R"({"on": 5, "level": 2})")});
+        QCOMPARE(result.outcome, StoreOutcome::Failed);
+        QCOMPARE(codesOf(result), Codes{IssueCode::WrongType});
+        QCOMPARE(result.issues.front().optionId, std::string("rule"));
+        QVERIFY(!fs::exists(m_own));
+        QCOMPARE(save(files, {change("rule", R"({"on": true, "level": 2})")}).outcome,
+                 StoreOutcome::Done);
+        QVERIFY(has(contentOf(m_own), R"(["level"] = 2)"));
     }
 
     void aFileWithoutATextIsNotWritten()
