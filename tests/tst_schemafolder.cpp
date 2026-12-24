@@ -130,9 +130,29 @@ class TestSchemaFolder : public QObject
         };
         const fs::path withSteps = configFrom(root / "link" / ".." / "config");
         const fs::path withLink = configFrom(root / "link");
+        const fs::path twoSteps = configFrom(root / "link/../inside/./new/config");
+        // Nothing can open this one, so it leads nowhere else.
+        const fs::path nowhere = root / "missing/../config";
+        const fs::path fromNowhere = configFrom(nowhere);
+
+        // The same for the home folder.
+        const QByteArray home = qgetenv("HOME");
+        const QByteArray state = qgetenv("XDG_STATE_HOME");
+        qputenv("HOME", QByteArray::fromStdString((root / "link" / "..").string()));
+        const fs::path relative = configFrom("relative");
+        qunsetenv("XDG_CONFIG_HOME");
+        qunsetenv("XDG_STATE_HOME");
+        const AppPlaces atHome = findAppPlaces(app);
+        qputenv("HOME", home);
+        qputenv("XDG_STATE_HOME", state);
         qputenv("XDG_CONFIG_HOME", before);
         QCOMPARE(withSteps, real / "config");
         QCOMPARE(withLink, root / "link");
+        QCOMPARE(twoSteps, real / "inside/new/config");
+        QCOMPARE(fromNowhere, nowhere);
+        QCOMPARE(relative, real / ".config");
+        QCOMPARE(atHome.config, real / ".config");
+        QCOMPARE(atHome.state, real / ".local/state/hyprconfig");
 
         // One sign of a build next to the program is enough to keep it away from the real ones,
         // also when the installed schemas are there.

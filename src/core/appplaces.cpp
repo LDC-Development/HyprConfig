@@ -2,11 +2,11 @@
 
 #include "core/schemafolder.h"
 
-#include <algorithm>
 #include <optional>
+#include <QDir>
 #include <QFile>
-#include <QStandardPaths>
 #include <QString>
+#include <QtEnvironmentVariables>
 #include <system_error>
 
 namespace hyprconfig::core {
@@ -16,17 +16,42 @@ namespace fs = std::filesystem;
 namespace {
 
 // The user can write `..` in a folder's path. Without it, a path is the same for every program that
-// reads it, also after a link. Any other path stays as the user wrote it.
+// reads it, also after a link. Any other path stays as the user wrote it, and so does one with a
+// `..` after something that is no folder: no program can open that.
 fs::path withoutSteps(const fs::path &folder)
 {
-    const bool hasSteps = std::ranges::any_of(
-        folder, [](const fs::path &part) { return part == "." || part == ".."; });
-    if (!hasSteps) {
+    fs::path withSteps; // up to the last `.` or `..`
+    fs::path rest;
+    for (const fs::path &part : folder) {
+        rest /= part;
+        if (part == "." || part == "..") {
+            withSteps /= rest;
+            rest.clear();
+        }
+    }
+    if (withSteps.empty()) {
         return folder;
     }
     std::error_code error;
-    const fs::path real = fs::weakly_canonical(folder, error);
-    return error ? folder : real;
+    const fs::path real = fs::canonical(withSteps, error);
+    return error ? folder : real / rest;
+}
+
+// The folder that `variable` of the XDG spec names, or `standard` in the home folder. A relative
+// one is ignored, as the spec says. QStandardPaths would do the same, but it cleans $HOME first, so
+// a
+// `..` after a link there would lead to another folder than the one Hyprland reads.
+fs::path xdgFolder(const char *variable, const fs::path &standard)
+{
+    const fs::path folder = qgetenv(variable).toStdString();
+    if (folder.is_absolute()) {
+        return withoutSteps(folder);
+    }
+    fs::path home = qgetenv("HOME").toStdString();
+    if (!home.is_absolute()) {
+        home = QFile::encodeName(QDir::homePath()).toStdString();
+    }
+    return withoutSteps(home / standard);
 }
 
 } // namespace
@@ -48,16 +73,11 @@ AppPlaces findAppPlaces(const fs::path &executable)
             .config = folder / "config",
         };
     }
-    // A relative $XDG_STATE_HOME or $XDG_CONFIG_HOME is ignored, as the XDG spec says.
-    const auto standard = [](QStandardPaths::StandardLocation place) {
-        return withoutSteps(
-            QFile::encodeName(QStandardPaths::writableLocation(place)).toStdString());
-    };
     return {
         .schemas = *schemas,
         .hyprctl = "/usr/bin/hyprctl",
-        .state = standard(QStandardPaths::GenericStateLocation) / "hyprconfig",
-        .config = standard(QStandardPaths::GenericConfigLocation),
+        .state = xdgFolder("XDG_STATE_HOME", ".local/state") / "hyprconfig",
+        .config = xdgFolder("XDG_CONFIG_HOME", ".config"),
     };
 }
 

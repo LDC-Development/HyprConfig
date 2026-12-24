@@ -19,7 +19,8 @@ struct AppPlaces
     std::filesystem::path hyprctl;
     // The app's own state, such as the backups (docs/backups.md). It may not exist yet.
     std::filesystem::path state;
-    // The user's config folder, where each module has its files. Without `.` or `..` in it.
+    // The user's config folder, where each module has its files. It only has a `.` or `..` in it
+    // when no program can open it, and then checkModules() refuses the modules.
     std::filesystem::path config;
 };
 
