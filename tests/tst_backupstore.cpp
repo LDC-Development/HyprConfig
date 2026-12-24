@@ -375,6 +375,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(m_files, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
         }
         QCOMPARE(ids(backups.list()), (QStringList{made[6], made[5], made[4], made[0]}));
@@ -394,6 +395,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(i == 2 ? m_files : shellOnly, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
             put(m_shell, "shell " + std::to_string(i));
             if (i == 2) {
@@ -419,6 +421,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(i == 1 ? m_files : shellOnly, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
         }
         put(m_monitor, "written by HyprConfig");
@@ -435,6 +438,9 @@ class TestBackupStore : public QObject
         for (int i = 0; i < 4; ++i) {
             m_now = std::int64_t{i} * 1000;
             QVERIFY(backups.create(m_files, BackupReason::Save).ok());
+            QCOMPARE(backups.list().size(),
+                     std::min(std::size_t{3}, static_cast<std::size_t>(i) + 1));
+            backups.prune();
         }
         QCOMPARE(backups.list().size(), std::size_t{2});
         QCOMPARE(contentOf(backupDir() / "notes.txt"), std::string("mine"));
@@ -497,6 +503,33 @@ class TestBackupStore : public QObject
         m_now = 1000;
         QVERIFY(backups.restore(restored.id, m_files).ok());
         QCOMPARE(contentOf(m_monitor), std::string("created by the save"));
+    }
+
+    // For a file that must not go away: it is replaced, never removed first.
+    void restoreCanWriteSomethingElse()
+    {
+        const fs::path extra = fs::path(m_shell).replace_filename("extra.json");
+        const std::vector<fs::path> files = {m_shell, extra};
+        auto backups = store();
+        const auto none = backups.create(files, BackupReason::Save);
+        QVERIFY(none.ok());
+        put(m_shell, "saved");
+
+        const std::vector<FileInstead> instead = {
+            {.path = m_shell, .bytes = "empty", .permissions = {}},
+            {.path = m_shell.parent_path() / "other.json", .bytes = "x", .permissions = {}},
+        };
+        m_now = 1000;
+        const auto undone = backups.restore(none.id, files, instead);
+        QVERIFY(undone.ok());
+        QCOMPARE(contentOf(m_shell), std::string("empty"));
+        QVERIFY(!fs::exists(extra));
+        QVERIFY(!fs::exists(m_shell.parent_path() / "other.json"));
+
+        // What was there is in the backup, as for any other undo.
+        m_now = 2000;
+        QVERIFY(backups.restore(undone.id, files).ok());
+        QCOMPARE(contentOf(m_shell), std::string("saved"));
     }
 
     void restoreRecreatesADeletedFileWithItsPermissions()
@@ -636,7 +669,7 @@ class TestBackupStore : public QObject
         put(victim, "changed later");
 
         QVERIFY(backups.restore(save.id, m_files).error == IssueCode::NoSuchBackup);
-        QVERIFY(backups.putBack(save.id, m_files).error == IssueCode::NoSuchBackup);
+        QVERIFY(backups.putBack(save.id, m_files, m_files).error == IssueCode::NoSuchBackup);
         QCOMPARE(contentOf(victim), std::string("changed later"));
     }
 
@@ -686,12 +719,38 @@ class TestBackupStore : public QObject
         const auto result = backups.restore(save.id, m_files);
         fs::permissions(folder, fs::perms::owner_all);
         QVERIFY(result.error == IssueCode::WriteFailed);
-        QVERIFY(!result.id.empty());
+        // Its backup has nothing that the files don't, so the save's one is still the newest.
+        QVERIFY(result.id.empty());
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        QCOMPARE(backups.list().front().id, save.id);
         // The shell file was written and then put back; the monitor file was never written, so
         // the rollback leaves it alone and succeeds.
         QVERIFY(!result.rollbackFailed);
         QCOMPARE(contentOf(m_shell), std::string("after"));
         QCOMPARE(contentOf(m_monitor), std::string("monitor after"));
+    }
+
+    // It made one backup too many, and the one it was asked for is the oldest.
+    void failedWriteKeepsTheBackup()
+    {
+        if (::geteuid() == 0) {
+            QSKIP("root can write into a read-only folder");
+        }
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store(1);
+        const auto first = backups.create(m_files, BackupReason::Save);
+        m_now = 1000;
+        const auto second = backups.create(m_files, BackupReason::Save);
+        const auto folder = m_monitor.parent_path();
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        m_now = 2000;
+        const auto result = backups.restore(second.id, m_files);
+        fs::permissions(folder, fs::perms::owner_all);
+        QVERIFY(result.error == IssueCode::WriteFailed);
+        QCOMPARE(ids(backups.list()), (QStringList{QString::fromStdString(second.id),
+                                                   QString::fromStdString(first.id)}));
+        QVERIFY(backups.restore(second.id, m_files).ok());
     }
 
     void putBackMakesNoBackup()
@@ -701,16 +760,50 @@ class TestBackupStore : public QObject
         const auto save = backups.create(m_files, BackupReason::Save);
         put(m_shell, "half of a failed save");
         m_now = 1000;
-        const auto done = backups.putBack(save.id, m_files);
+        const auto done = backups.putBack(save.id, m_files, m_files);
         QVERIFY(done.ok());
         QVERIFY(done.id.empty());
         QCOMPARE(contentOf(m_shell), std::string("before"));
         QCOMPARE(backups.list().size(), std::size_t{1});
     }
 
+    void putBackLeavesTheOtherFilesAlone()
+    {
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store();
+        const auto save = backups.create(m_files, BackupReason::Save);
+        put(m_shell, "half of a failed save");
+        put(m_monitor, "from another program");
+        QVERIFY(backups.putBack(save.id, m_files, std::vector{m_shell}).ok());
+        QCOMPARE(contentOf(m_shell), std::string("before"));
+        QCOMPARE(contentOf(m_monitor), std::string("from another program"));
+        QVERIFY(backups.putBack(save.id, m_files, {}).ok());
+        QCOMPARE(contentOf(m_monitor), std::string("from another program"));
+    }
+
+    void onlyABackupIsRemoved()
+    {
+        put(m_shell, "before");
+        auto backups = store();
+        const auto first = backups.create(m_files, BackupReason::Save);
+        m_now = 1000;
+        const auto second = backups.create(m_files, BackupReason::Save);
+        put(backupDir() / "mine" / "note", "mine");
+        for (const char *id : {"", ".", "..", "mine", "../backups", "20261219T183005.123Z/.."}) {
+            backups.remove(id);
+        }
+        QCOMPARE(backups.list().size(), std::size_t{2});
+        QCOMPARE(contentOf(backupDir() / "mine" / "note"), std::string("mine"));
+        backups.remove(second.id);
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        QCOMPARE(backups.list().front().id, first.id);
+        QVERIFY(!fs::exists(backupDir() / second.id));
+    }
+
     void restoreOfAPrunedBackupStillWorks()
     {
-        // Restoring makes a backup, and that backup can prune the one being restored.
+        // Restoring makes a backup, and then the one that was restored can be one too many.
         put(m_shell, "0");
         auto backups = store(1);
         const auto first = backups.create(m_files, BackupReason::Save);

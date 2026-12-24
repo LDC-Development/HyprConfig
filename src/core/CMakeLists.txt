@@ -34,6 +34,8 @@ qt_add_library(hyprconfig_core STATIC
     optionsearch.h
     optionvalues.cpp
     optionvalues.h
+    ownstate.cpp
+    ownstate.h
     programrun.cpp
     programrun.h
     scalarcheck.cpp
@@ -68,6 +70,8 @@ qt_add_library(hyprconfig_core STATIC
     targetedit.h
     targetfile.cpp
     targetfile.h
+    targetstore.cpp
+    targetstore.h
     valuecheck.cpp
     valuecheck.h
     valueedit.cpp

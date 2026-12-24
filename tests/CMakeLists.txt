@@ -339,6 +339,12 @@ hyprconfig_set_compile_options(tst_module)
 
 add_test(NAME module COMMAND tst_module)
 
+qt_add_executable(tst_targetstore tst_targetstore.cpp fakemodule.h)
+target_link_libraries(tst_targetstore PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_targetstore)
+
+add_test(NAME targetstore COMMAND tst_targetstore)
+
 qt_add_executable(tst_hyprlandmodule tst_hyprlandmodule.cpp)
 target_link_libraries(tst_hyprlandmodule PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
 add_dependencies(tst_hyprlandmodule fake_hyprctl_reload)
