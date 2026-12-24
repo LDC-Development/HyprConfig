@@ -80,7 +80,16 @@ Found a security problem? You can report it now, in private: see [SECURITY.md](S
 
 ## About AI
 
-This project is developed with Claude Code and every change is reviewed by the maintainers.
+HyprConfig is built with AI assistance (Claude Code). Nullzeiger and Cmos design it, make the
+decisions and approve every change.
+
+Every change went through severe testing from every side. Everything was tested with extreme care,
+including a series of tests that kept my CPU at 100% for hours.
+
+During one of those tests, we even found security flaws in Caelestia itself, and we reported them
+to a maintainer. So I, Nullzeiger, can say that all the code in this project is high quality and
+extremely well verified, even though no human wrote it by hand.
+
 Project rules for contributors using Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## License
