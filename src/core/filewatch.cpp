@@ -1,10 +1,12 @@
 #include "core/filewatch.h"
 
+#include <cstddef>
 #include <QFile>
 #include <QFileInfo>
 #include <QString>
 #include <QStringList>
 #include <system_error>
+#include <vector>
 
 namespace hyprconfig::core {
 
@@ -12,42 +14,53 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// As many links in a row as Linux follows.
-constexpr int kMaxLinks = 40;
+// As many links on the way to one file as Linux follows.
+constexpr std::size_t kMaxLinks = 40;
 
-// The folder of `path`, or the nearest one above it that is there.
-fs::path nearestFolder(const fs::path &path)
+// One that can't be read can't be watched either.
+bool canWatch(const fs::path &place)
+{
+    return QFileInfo(QFile::decodeName(place.c_str())).isReadable();
+}
+
+// The folder that `path` is in, or the nearest one above it that is there and can be watched. It
+// tells when `path` appears, goes away, is replaced, or can be read again.
+fs::path folderToWatch(const fs::path &path)
 {
     std::error_code error;
     fs::path folder = path.parent_path();
-    while (!fs::is_directory(folder, error) && folder.has_relative_path()) {
+    while ((!fs::is_directory(folder, error) || !canWatch(folder)) && folder.has_relative_path()) {
         folder = folder.parent_path();
     }
     return folder;
 }
 
-// Adds what is there of the places where a change of `path` shows.
-void addPlaces(QStringList &places, fs::path path)
+// Adds what is there of the places where a change of `file` shows.
+void addPlaces(QStringList &places, const fs::path &file)
 {
-    // One that can't be read can't be watched either. Its folder tells when that changes.
     const auto add = [&places](const fs::path &place) {
-        const QString name = QFile::decodeName(place.c_str());
-        if (QFileInfo(name).isReadable()) {
-            places.append(name);
+        if (canWatch(place)) {
+            places.append(QFile::decodeName(place.c_str()));
         }
     };
-    add(path); // or what it links to
+    add(file); // or what it links to
 
-    // The folder tells when the file appears, goes away or is replaced. Behind a link, that happens
-    // in the folder of the file that it leads to, which may not be there now.
-    for (int links = 0; links <= kMaxLinks; ++links) {
-        add(nearestFolder(path));
-        std::error_code noLink;
-        const fs::path target = fs::read_symlink(path, noLink);
-        if (noLink) {
-            return;
+    // `file`, and where each link on the way leads. That may not be there now.
+    std::vector<fs::path> paths{file};
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        const fs::path path = paths[i];
+        const fs::path folder = path.parent_path();
+        for (fs::path part = path; part.has_relative_path(); part = part.parent_path()) {
+            std::error_code noLink;
+            const fs::path target = fs::read_symlink(part, noLink);
+            if (!noLink && paths.size() <= kMaxLinks) {
+                paths.push_back(part.parent_path() / target);
+            }
+            // The folder too: one that is moved away, and another put in its place, tells nothing.
+            if (!noLink || part == path || part == folder) {
+                add(folderToWatch(part));
+            }
         }
-        path = path.parent_path() / target;
     }
 }
 

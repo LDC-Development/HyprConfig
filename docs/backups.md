@@ -128,8 +128,8 @@ when it came before the backup, the backup has it.
 ### Files that another program changes
 
 Between two saves, `FileWatch` (`src/core/filewatch.*`) tells when a file of the target may have
-changed, also one that is not there yet, is replaced or is a link. Then `readChanged()` compares each
-one with what the app last read (ui-bridge §10):
+changed, also one that is not there yet, is replaced, or is behind a link. Then `readChanged()`
+compares each one with what the app last read (ui-bridge §10):
 
 - One without unsaved changes is read again.
 - One with unsaved changes waits. The next save finds the change in step 3 and writes nothing. Only

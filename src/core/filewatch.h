@@ -10,7 +10,8 @@
 namespace hyprconfig::core {
 
 // Tells when one of some files may have changed, also one that is not there yet, that is replaced
-// by another, or that is a link. It never opens a file: whoever asked looks at what is in them.
+// by another, or that is a link. The same goes for the folder it is in, and for a link anywhere on
+// the way. It never opens a file: whoever asked looks at what is in them.
 //
 // It can miss a change, for example on a network drive or once the user's limit of watches is
 // reached. So it is only there to show a change early: a save compares the files by itself

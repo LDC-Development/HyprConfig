@@ -886,6 +886,29 @@ class TestTargetOperations : public QObject
         QCOMPARE(watch.check(), QString());
     }
 
+    // As stow and Home Manager do it: the configuration is a link, and now it leads to another one.
+    void aFolderThatIsReplacedByAGoodOne()
+    {
+        const fs::path config = m_main.parent_path();
+        const fs::path good = config.parent_path() / "good";
+        const fs::path broken = config.parent_path() / "broken";
+        put(broken / "shell.json", R"({"panel": {"size": 3}})");
+        put(good / "shell.json", R"({"panel": {"size": 4}})");
+        fs::remove_all(config);
+        fs::create_symlink(broken, config);
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        put(broken / "monitors" / "DP-1" / "shell.json", "{");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        const fs::path link = config.string() + ".new";
+        fs::create_symlink(good, link);
+        fs::rename(link, config);
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_target->conflicts().size(), 1);
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QCOMPARE(option("size")->savedValue(), QVariant(4));
+    }
+
     // Broken from the first start on, and then as it was before.
     void aFileThatIsRepairedWithoutAChange()
     {

@@ -97,6 +97,25 @@ class TestFileWatch : public QObject
             fs::remove(root / "app/file");
             fs::create_symlink("/dev/null", root / "app/file");
         });
+        QTest::newRow("another folder") << file << Step([](const fs::path &root) {
+            write(root / "new/file", "2");
+            fs::rename(root / "app", root / "old");
+            fs::rename(root / "new", root / "app");
+        });
+        const Step folderLink = [](const fs::path &root) {
+            write(root / "dots/one/file", "1");
+            write(root / "dots/two/file", "2");
+            fs::create_symlink("dots/one", root / "app");
+        };
+        QTest::newRow("another link to a folder") << folderLink << Step([](const fs::path &root) {
+            fs::create_symlink("dots/two", root / "new");
+            fs::rename(root / "new", root / "app");
+        });
+        QTest::newRow("another folder behind a link")
+            << folderLink << Step([](const fs::path &root) {
+                   fs::rename(root / "dots/one", root / "dots/old");
+                   fs::rename(root / "dots/two", root / "dots/one");
+               });
     }
 
     // Each change is told, and so is the next one, whatever the first did to the watch.
@@ -166,6 +185,71 @@ class TestFileWatch : public QObject
         QSignalSpy changed(&watch, &FileWatch::changed);
         watch.watch(paths);
         fs::permissions(paths.front(), fs::perms::owner_all);
+        QVERIFY(changed.wait(kLongEnough));
+    }
+
+    // Nor can this folder be watched, but one above it can.
+    void aFolderThatCannotBeRead()
+    {
+        if (::geteuid() == 0) {
+            QSKIP("root can read every folder");
+        }
+        const std::vector<fs::path> paths{m_root / "app/monitor/file"};
+        write(paths.front(), "1");
+        FileWatch watch;
+        QSignalSpy changed(&watch, &FileWatch::changed);
+        for (const char *name : {"app/monitor", "app"}) {
+            fs::permissions(m_root / name, fs::perms::none);
+            watch.watch(paths);
+            changed.clear();
+            fs::permissions(m_root / name, fs::perms::owner_all);
+            QVERIFY(changed.wait(kLongEnough));
+        }
+    }
+
+    void foldersThatAreNotThere()
+    {
+        const std::vector<fs::path> paths{m_root / "app/monitor/file"};
+        FileWatch watch;
+        QSignalSpy changed(&watch, &FileWatch::changed);
+        watch.watch(paths);
+        write(paths.front(), "1");
+        QVERIFY(changed.wait(kLongEnough));
+    }
+
+    // Any folder on the way can be a link, and what it leads to can be one too.
+    void aLinkHigherUp_data()
+    {
+        QTest::addColumn<Step>("change");
+        QTest::newRow("another folder") << Step([](const fs::path &root) {
+            fs::rename(root / "dots/one", root / "dots/old");
+            fs::rename(root / "dots/two", root / "dots/one");
+        });
+        QTest::newRow("the first link") << Step([](const fs::path &root) {
+            fs::create_symlink("../dots/two", root / "home/new");
+            fs::rename(root / "home/new", root / "home/config");
+        });
+        QTest::newRow("the link behind it") << Step([](const fs::path &root) {
+            fs::create_symlink("../dots/two", root / "links/new");
+            fs::rename(root / "links/new", root / "links/current");
+        });
+    }
+
+    void aLinkHigherUp()
+    {
+        QFETCH(const Step, change);
+        write(m_root / "dots/one/app/monitor/file", "1");
+        write(m_root / "dots/two/app/monitor/file", "2");
+        fs::create_directory(m_root / "links");
+        fs::create_directory(m_root / "home");
+        fs::create_symlink("../dots/one", m_root / "links/current");
+        fs::create_symlink("../links/current", m_root / "home/config");
+        const std::vector<fs::path> paths{m_root / "home/config/app/monitor/file"};
+        FileWatch watch;
+        QSignalSpy changed(&watch, &FileWatch::changed);
+        watch.watch(paths);
+        QVERIFY(!changed.wait(kNothingComes));
+        change(m_root);
         QVERIFY(changed.wait(kLongEnough));
     }
 
