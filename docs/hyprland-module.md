@@ -121,8 +121,8 @@ exists. It never opens it.
 ### Limits
 
 - **Text is not escaped by Hyprland.** One with a `"` in it makes the JSON invalid, and JSON would
-  read a `\` in it, as in `\bkitty\b`, as part of another character. Both are unknown. The rule about
-  the three members keeps such text from passing as something else.
+  read a `\` in it, as in `\bkitty\b`, as part of another character. Both are unknown. The rule
+  about the three members keeps such text from passing as something else.
 - **`set` stays `true` for a value that HyprConfig's own file sets,** so nobody can tell whether the
   user's files set it as well. The app says that it does not know (bridge contract §6.8).
 - **Angles can be one degree low.** Hyprland keeps them in radians and cuts off the fraction: 46
