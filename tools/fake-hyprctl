@@ -2,11 +2,25 @@
 # Stands in for hyprctl when the app runs from the build tree, so it never reaches the Hyprland that
 # is running (src/core/appplaces.h). The build puts a copy next to the app; to see the app with
 # another version of Hyprland, or with a reload that fails, change it there.
+#
+# Its Hyprland loads the hyprconfig.lua of the build tree, and the user has set the rounding of the
+# windows in a file of their own.
 case "$*" in
 "-j version") echo '{"version": "0.57.2"}' ;;
+"-j configerrors") echo '[""]' ;;
+"-j getoption "*)
+    own="$(dirname "$0")/config/hypr/hyprconfig.lua"
+    if [ "$3" = "decoration.rounding" ]; then
+        echo "{\"option\": \"$3\", \"int\": 15, \"set\": true}"
+    elif grep -qs "^ *${3##*.} = " "$own"; then
+        echo "{\"option\": \"$3\", \"int\": 0, \"set\": true}"
+    else
+        echo "{\"option\": \"$3\", \"int\": 0, \"set\": false}"
+    fi
+    ;;
 "reload") echo ok ;;
 *)
-    echo "fake-hyprctl: it only knows '-j version' and 'reload'" >&2
+    echo "fake-hyprctl: it only knows '-j version', '-j configerrors', '-j getoption' and 'reload'" >&2
     exit 64
     ;;
 esac

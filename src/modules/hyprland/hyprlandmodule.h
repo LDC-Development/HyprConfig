@@ -5,12 +5,15 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <QObject>
 #include <span>
 #include <string>
 
 namespace hyprconfig::modules::hyprland {
+
+class OptionQuery;
 
 // How long `hyprctl reload` may take. Hyprland stops the user's config after 1.5 seconds, and the
 // core gives up on a module after 5 (core/modulecall.h), so the module answers before that.
@@ -22,8 +25,9 @@ inline constexpr std::size_t kMaxReloadOutputBytes = std::size_t{4} * 1024;
 // Hyprland, as the core sees it (docs/contracts/module-interface.md, docs/hyprland-module.md). It
 // has one file, `<config>/hypr/hyprconfig.lua`, which only HyprConfig writes.
 //
-// It never opens a file, and never looks at the user's own config. The only program it starts is
-// `hyprctl`, with the one argument `reload`.
+// It never opens a file. Of the user's own config, it only looks whether Caelestia's hypr-user.lua
+// is there. The only program it starts is
+// `hyprctl`, with the one argument `reload` or as in OptionQuery (modules/hyprland/optionquery.h).
 class HyprlandModule : public core::Module
 {
     Q_OBJECT
@@ -32,6 +36,11 @@ class HyprlandModule : public core::Module
     // The user's config folder and the program `hyprctl`, both absolute. Only main() chooses them.
     HyprlandModule(const std::filesystem::path &configFolder, const std::filesystem::path &hyprctl,
                    QObject *parent = nullptr);
+    HyprlandModule(const HyprlandModule &) = delete;
+    HyprlandModule &operator=(const HyprlandModule &) = delete;
+    HyprlandModule(HyprlandModule &&) = delete;
+    HyprlandModule &operator=(HyprlandModule &&) = delete;
+    ~HyprlandModule() override;
 
     // Instead of kReloadTimeout. For tests.
     void setReloadTimeout(std::chrono::milliseconds timeout);
@@ -49,8 +58,13 @@ class HyprlandModule : public core::Module
     // `Failed` when Hyprland did not say that it reloaded, for example because it is not running.
     void apply(const core::SaveReport &report) override;
 
+    // Asks Hyprland which options are set (OptionQuery).
+    void askOutside(const core::OutsideQuestion &question) override;
+
   private:
     core::ModuleInfo m_info;
+    std::filesystem::path m_caelestiaUserFile; // the Caelestia dotfiles make it, and load it last
+    std::unique_ptr<OptionQuery> m_query;      // the last one, which may still run
     std::chrono::milliseconds m_reloadTimeout = kReloadTimeout;
 };
 

@@ -3,12 +3,15 @@
 #include "core/programrun.h"
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/optionquery.h"
 
 #include <cstdint>
 #include <QFile>
 #include <QString>
 #include <QStringList>
 #include <string_view>
+#include <system_error>
+#include <utility>
 
 namespace hyprconfig::modules::hyprland {
 
@@ -35,6 +38,7 @@ core::ModuleInfo makeInfo(const std::filesystem::path &configFolder,
                     .owner = core::FileOwner::HyprConfig,
                 },
             },
+        .hasOutsideConfig = true,
     };
 }
 
@@ -53,9 +57,12 @@ bool isReloaded(const core::ProgramResult &result)
 
 HyprlandModule::HyprlandModule(const std::filesystem::path &configFolder,
                                const std::filesystem::path &hyprctl, QObject *parent)
-    : Module(parent), m_info(makeInfo(configFolder, hyprctl))
+    : Module(parent), m_info(makeInfo(configFolder, hyprctl)),
+      m_caelestiaUserFile(configFolder / "caelestia" / "hypr-user.lua")
 {
 }
+
+HyprlandModule::~HyprlandModule() = default;
 
 void HyprlandModule::setReloadTimeout(std::chrono::milliseconds timeout)
 {
@@ -73,6 +80,8 @@ std::optional<std::string> HyprlandModule::render(const std::filesystem::path &p
 
 void HyprlandModule::apply(const core::SaveReport &report)
 {
+    m_query.reset(); // its answer would be about the files from before
+
     const auto answer = [this, number = report.number](core::ReloadResult reload) {
         emit applied({.number = number, .reload = reload, .needRestart = {}, .notices = {}});
     };
@@ -100,6 +109,20 @@ void HyprlandModule::apply(const core::SaveReport &report)
                 answer(isReloaded(result) ? core::ReloadResult::Done : core::ReloadResult::Failed);
             });
     run->start();
+}
+
+void HyprlandModule::askOutside(const core::OutsideQuestion &question)
+{
+    m_query = std::make_unique<OptionQuery>(
+        question, QFile::decodeName(m_info.versionCheck.program.c_str()), kQueryTimeout);
+    connect(m_query.get(), &OptionQuery::finished, this, [this](core::OutsideAnswer answer) {
+        std::error_code error;
+        if (std::filesystem::exists(m_caelestiaUserFile, error)) {
+            answer.userConfig = core::OutsideAnswer::UserConfig::CaelestiaDotfiles;
+        }
+        emit outsideAnswered(answer);
+    });
+    m_query->start();
 }
 
 } // namespace hyprconfig::modules::hyprland
