@@ -24,17 +24,20 @@ opens the user's files (`CLAUDE.md`).
 
 ## 2. The programs it starts
 
-One, with fixed arguments:
+Two, with fixed arguments:
 
 | Call | When | Limits |
 |---|---|---|
 | `hyprctl reload` | After a save, an undo or a migration that wrote the file | 4 seconds, 4 KiB of output |
+| `hyprctl -j monitors` | At the start, and when Qt says that a monitor came, went, moved or changed its size | 3 seconds, 256 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
 - There is no shell, and nothing from a schema, a file or the user goes into the call.
-- The output is only compared with `ok`. It is never shown or logged.
+- The output of `reload` is only compared with `ok`. It is never shown or logged.
+- That of `monitors` is untrusted text (`monitorreader.h`). The app takes the name, the place and
+  the size of each monitor, and uses none of it when a part is not as expected.
 
-The core also runs `hyprctl -j version` to find the version (`src/core/versiondetect.h`). Both go
+The core also runs `hyprctl -j version` to find the version (`src/core/versiondetect.h`). All of them go
 through `src/core/programrun.h`.
 
 ## 3. Why it asks for a reload every time

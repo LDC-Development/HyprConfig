@@ -4,7 +4,10 @@
 # another version of Hyprland, change it there.
 if [ "$*" = "-j version" ]; then
     echo '{"version": "0.57.2"}'
+elif [ "$*" = "-j monitors" ]; then
+    echo '[{"name": "DP-1", "width": 2560, "height": 1440, "x": 0, "y": 0, "scale": 1, "transform": 0},'
+    echo ' {"name": "HDMI-A-1", "width": 3840, "height": 2160, "x": 2560, "y": 0, "scale": 2, "transform": 0}]'
 else
-    echo "fake-hyprctl: it only knows '-j version'" >&2
+    echo "fake-hyprctl: it only knows '-j version' and '-j monitors'" >&2
     exit 64
 fi

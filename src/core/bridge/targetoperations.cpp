@@ -274,7 +274,9 @@ void TargetBridge::showValues(State &next)
         next.problems.append(IssueValue::about(problem->code, displayName(problem->file)));
     } else {
         next.status = Ready;
-        m_loaded->values.updateSaved(store.values().values);
+        core::TargetValues values = store.values();
+        m_loaded->values.updateSaved(std::move(values.values));
+        m_unsupportedMonitors = std::move(values.unsupportedMonitors);
     }
     showMigrations(next);
 }

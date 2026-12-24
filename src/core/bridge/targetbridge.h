@@ -6,6 +6,7 @@
 #include "core/confirmedversions.h"
 #include "core/issue.h"
 #include "core/module.h"
+#include "core/monitors.h"
 #include "core/optionsearch.h"
 #include "core/optionvalues.h"
 #include "core/schemacatalog.h"
@@ -29,12 +30,14 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <QVariantList>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
 
 Q_MOC_INCLUDE("core/bridge/conflictbridge.h")
 Q_MOC_INCLUDE("core/bridge/migrationbridge.h")
+Q_MOC_INCLUDE("core/bridge/monitorbridge.h")
 Q_MOC_INCLUDE("core/bridge/optionbridge.h")
 Q_MOC_INCLUDE("core/bridge/pagebridge.h")
 
@@ -42,6 +45,7 @@ namespace hyprconfig::bridge {
 
 class ConflictBridge;
 class MigrationBridge;
+class MonitorBridge;
 class OptionBridge;
 class OptionPageBridge;
 struct TargetFiles;
@@ -49,8 +53,7 @@ struct TargetFiles;
 // `Target` of the bridge (docs/contracts/ui-bridge.md §5): one program that HyprConfig configures.
 //
 // It starts as Detecting, and shows what the core finds out in the three steps below:
-// setDetected(), and then openFiles(), from which on it reads and writes the files by itself. The
-// list of monitors is not here yet.
+// setDetected(), and then openFiles(), from which on it reads and writes the files by itself.
 class TargetBridge : public QObject
 {
     Q_OBJECT
@@ -117,6 +120,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::OptionPageBridge *> pages READ pages NOTIFY pagesChanged)
     Q_PROPERTY(bool hasMonitorScope READ hasMonitorScope NOTIFY pagesChanged)
     Q_PROPERTY(QString scopeMonitor READ scopeMonitor NOTIFY scopeMonitorChanged)
+    Q_PROPERTY(
+        QList<hyprconfig::bridge::MonitorBridge *> monitors READ monitors NOTIFY monitorsChanged)
     Q_PROPERTY(bool hasUnsavedChanges READ hasUnsavedChanges NOTIFY hasUnsavedChangesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
                    modifiedOptionsChanged)
@@ -169,6 +174,8 @@ class TargetBridge : public QObject
     void setSaved(std::vector<core::schema::SavedValue> saved);
     // Or why they can't be read. The target is Failed, and its options keep their values.
     void setUnreadable(const std::vector<UnreadableFile> &files);
+    // At any time: the monitors that Hyprland has now.
+    void setConnectedMonitors(core::ConnectedMonitors monitors);
 
     [[nodiscard]] QString id() const { return m_id; }
     [[nodiscard]] QString title() const { return m_state.title; }
@@ -186,6 +193,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<OptionPageBridge *> pages() const;
     [[nodiscard]] bool hasMonitorScope() const;
     [[nodiscard]] QString scopeMonitor() const { return m_scopeMonitor; }
+    // The connected ones as Hyprland orders them, then the others by name.
+    [[nodiscard]] QList<MonitorBridge *> monitors() const { return m_monitors; }
     [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
     [[nodiscard]] bool changedOnDisk() const { return m_state.changedOnDisk; }
@@ -244,6 +253,7 @@ class TargetBridge : public QObject
     void untestedConfirmedChanged();
     void pagesChanged();
     void scopeMonitorChanged();
+    void monitorsChanged();
     void hasUnsavedChangesChanged();
     void modifiedOptionsChanged();
     void changedOnDiskChanged();
@@ -313,6 +323,10 @@ class TargetBridge : public QObject
                  const std::function<void()> &tellMore = {});
     // Updates the list of conflicts. What it returns tells QML about it.
     [[nodiscard]] std::function<void()> updateConflicts();
+    // The same for the list of monitors.
+    [[nodiscard]] std::function<void()> updateMonitors();
+    // Those that have values of their own, in the files or in the unsaved changes.
+    [[nodiscard]] std::set<std::string> monitorsWithValues() const;
     // Runs `emitSignals`, for those of one change. A handler that makes another change has it at
     // once, but its signals wait: so each change is told in full, in order, and none for nothing.
     // Handlers can only make so many changes (refuseChange()), so this ends.
@@ -352,10 +366,13 @@ class TargetBridge : public QObject
     bool m_wasReady = false;
     QString m_scopeMonitor;
     QList<OptionBridge *> m_modifiedOptions;
-    QList<ConflictBridge *> m_conflicts;        // children of this object
-    bool m_couldUndo = false;                   // when canUndo was last told
-    std::deque<std::function<void()>> m_untold; // the first one is being told
-    std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
+    QList<ConflictBridge *> m_conflicts; // children of this object
+    QList<MonitorBridge *> m_monitors;   // children of this object
+    core::ConnectedMonitors m_connected;
+    std::vector<std::string> m_unsupportedMonitors; // TargetValues::unsupportedMonitors
+    bool m_couldUndo = false;                       // when canUndo was last told
+    std::deque<std::function<void()>> m_untold;     // the first one is being told
+    std::size_t m_changesInARow = 0;                // since m_untold was empty, with refused ones
 };
 
 } // namespace hyprconfig::bridge

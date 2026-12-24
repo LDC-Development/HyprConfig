@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/bridge/targetbridge.h"
+#include "core/monitors.h"
 
 #include <memory>
 #include <QColor>
@@ -44,6 +45,10 @@ class CoreBridge : public QObject
     CoreBridge(CoreBridge &&) = delete;
     CoreBridge &operator=(CoreBridge &&) = delete;
 
+    // The monitors that Hyprland has now, for this object and for every target. Until the first
+    // call, they are not known.
+    void setConnectedMonitors(const core::ConnectedMonitors &monitors);
+
     // Called by the QML engine.
     static CoreBridge *create(QQmlEngine *engine, QJSEngine *scriptEngine);
 
@@ -51,9 +56,8 @@ class CoreBridge : public QObject
     [[nodiscard]] QList<TargetBridge *> targets() const;
     [[nodiscard]] bool hasUnsavedChanges() const;
     [[nodiscard]] bool busy() const;
-    // The core does not ask Hyprland anything yet.
-    [[nodiscard]] static QStringList connectedMonitors() { return {}; }
-    [[nodiscard]] static bool monitorsKnown() { return false; }
+    [[nodiscard]] QStringList connectedMonitors() const { return m_connectedMonitors; }
+    [[nodiscard]] bool monitorsKnown() const { return m_monitorsKnown; }
     [[nodiscard]] QString language() const { return m_language; }
 
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::TargetBridge *target(const QString &id) const;
@@ -77,6 +81,8 @@ class CoreBridge : public QObject
 
     std::vector<std::unique_ptr<TargetBridge>> m_targets;
     QString m_language;
+    QStringList m_connectedMonitors;
+    bool m_monitorsKnown = false;
     // When QML was last told.
     bool m_hadUnsavedChanges = false;
     bool m_wasBusy = false;
