@@ -124,6 +124,7 @@ struct TargetStore::Plan
         fs::path path;
         std::string bytes;
         std::optional<fs::perms> permissions;
+        std::optional<fs::perms> limit;
     };
     std::vector<Output> outputs;
     std::vector<fs::path> paths; // of `outputs`
@@ -455,7 +456,7 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         if (m_groups[id.group].state.has_value()) {
             addWrongParts(issues, m_schema.catalog, own);
         }
-        files.push_back({.id = id, .values = std::move(after)});
+        files.push_back({.id = id, .values = std::move(after), .limit = {}});
         for (const ValueChange &change : own) {
             changed.insert(change.option);
         }
@@ -559,11 +560,17 @@ std::optional<StoreResult> TargetStore::plan(std::vector<NewFile> files, Plan &p
                 .path = pathOfState(file.id),
                 .bytes = std::move(*state),
                 .permissions = kPrivateFile,
+                .limit = {},
             });
         } else {
             known.bytes = *text;
         }
-        plan.outputs.push_back({.path = path, .bytes = std::move(*text), .permissions = {}});
+        plan.outputs.push_back({
+            .path = path,
+            .bytes = std::move(*text),
+            .permissions = {},
+            .limit = isThere(path) ? std::nullopt : file.limit,
+        });
         plan.files.push_back({
             .path = pathForModule(file.id),
             .location = m_groups[file.id.group].location,
@@ -591,7 +598,7 @@ std::optional<StoreResult> TargetStore::writeAll(const Plan &plan, const std::st
     for (std::size_t i = 0; i < plan.outputs.size(); ++i) {
         const Plan::Output &output = plan.outputs[i];
         if (createParentFolders(output.path, m_newFolders) &&
-            writeFileAtomically(output.path, output.bytes, output.permissions)) {
+            writeFileAtomically(output.path, output.bytes, output.permissions, output.limit)) {
             continue;
         }
         // A write that failed left its file as it was, and the ones after it were not touched.
@@ -754,11 +761,21 @@ StoreResult TargetStore::migrate(std::span<const schema::SchemaFile> schemas,
     }
 
     std::vector<NewFile> files;
+    fs::perms shared = fs::perms::all;
     for (FileTree &file : std::get<std::vector<FileTree>>(changed)) {
         files.push_back({
             .id = fileOf(file.pathRoot, std::move(file.monitor)),
             .values = std::move(file.tree),
+            .limit = {},
         });
+        std::error_code error;
+        const fs::file_status status = fs::status(pathOfFile(files.back().id), error);
+        if (fs::exists(status)) {
+            shared &= status.permissions();
+        }
+    }
+    for (NewFile &file : files) {
+        file.limit = shared | kPrivateFile;
     }
     const TargetValues old = values();
     StoreResult result = write(std::move(files), BackupReason::Migrate);
