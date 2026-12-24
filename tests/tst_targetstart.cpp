@@ -335,7 +335,7 @@ void TestTargetStart::whatTheUsersFilesSet()
     QVERIFY(!m_target->outsideConfigKnown()); // Ready does not wait for it
     const OptionBridge *gaps = m_target->option(QStringLiteral("general.gaps_in"));
     QCOMPARE(gaps->effectiveSource(), OptionBridge::NotSetHere);
-    QTRY_VERIFY_WITH_TIMEOUT(m_target->outsideConfigKnown(), 15'000);
+    QTRY_VERIFY_WITH_TIMEOUT(m_target->outsideConfigKnown(), hyprconfig::core::kOutsideTimeLimit);
     QCOMPARE(gaps->effectiveSource(), OptionBridge::FromOutside);
     const QVariantMap expected{
         {QStringLiteral("top"), 1},

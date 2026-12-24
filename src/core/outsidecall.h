@@ -22,7 +22,7 @@ class OutsideCall : public QObject
   public:
     explicit OutsideCall(Module &module, QObject *parent = nullptr);
 
-    // How long to wait for the answer. Must be set before ask(). For tests.
+    // Instead of kOutsideTimeLimit. Must be set before ask(). For tests.
     void setTimeout(std::chrono::milliseconds timeout);
 
     // Asks about these options. The question before, if it still waits, gets no answer any more.

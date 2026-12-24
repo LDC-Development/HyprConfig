@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -58,8 +59,12 @@ bool isReloaded(const core::ProgramResult &result)
 HyprlandModule::HyprlandModule(const std::filesystem::path &configFolder,
                                const std::filesystem::path &hyprctl, QObject *parent)
     : Module(parent), m_info(makeInfo(configFolder, hyprctl)),
-      m_caelestiaUserFile(configFolder / "caelestia" / "hypr-user.lua")
+      m_caelestiaUserFile(configFolder / "caelestia" / "hypr-user.lua"),
+      m_queryLimit(new QTimer(this))
 {
+    m_queryLimit->setSingleShot(true);
+    m_queryLimit->setInterval(core::kOutsideTimeLimit);
+    connect(m_queryLimit, &QTimer::timeout, this, [this] { m_query.reset(); });
 }
 
 HyprlandModule::~HyprlandModule() = default;
@@ -67,6 +72,11 @@ HyprlandModule::~HyprlandModule() = default;
 void HyprlandModule::setReloadTimeout(std::chrono::milliseconds timeout)
 {
     m_reloadTimeout = timeout;
+}
+
+void HyprlandModule::setOutsideTimeLimit(std::chrono::milliseconds limit)
+{
+    m_queryLimit->setInterval(limit);
 }
 
 std::optional<std::string> HyprlandModule::render(const std::filesystem::path &path,
@@ -122,6 +132,7 @@ void HyprlandModule::askOutside(const core::OutsideQuestion &question)
         }
         emit outsideAnswered(answer);
     });
+    m_queryLimit->start();
     m_query->start();
 }
 

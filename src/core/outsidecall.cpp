@@ -5,17 +5,11 @@
 
 namespace hyprconfig::core {
 
-namespace {
-
-constexpr std::chrono::seconds kDefaultTimeout{10};
-
-} // namespace
-
 OutsideCall::OutsideCall(Module &module, QObject *parent)
     : QObject(parent), m_module(module), m_timer(new QTimer(this))
 {
     m_timer->setSingleShot(true);
-    m_timer->setInterval(kDefaultTimeout);
+    m_timer->setInterval(kOutsideTimeLimit);
     connect(m_timer, &QTimer::timeout, this, [this] {
         OutsideAnswer none;
         none.number = m_number;

@@ -94,8 +94,8 @@ the option.
 
 **All or nothing.** With an error in the user's config, Hyprland may still use values from before
 it. So the module asks for the errors first, and then nothing is known when there is one, when a
-call fails, or when one gets no answer. The same goes for the core when all of it takes longer than
-10 seconds. A newer question or a save ends the one before.
+call fails, or when one gets no answer in 2 seconds. The same goes when all of it takes longer than
+2 minutes, and then the module stops asking. A newer question or a save ends the one before.
 
 **One option that can't be read is unknown,** and the others still count. The answer must be the
 whole JSON object with just the three members above, for the option that was asked about, with the

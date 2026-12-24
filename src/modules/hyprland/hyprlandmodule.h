@@ -11,6 +11,8 @@
 #include <span>
 #include <string>
 
+class QTimer;
+
 namespace hyprconfig::modules::hyprland {
 
 class OptionQuery;
@@ -44,6 +46,8 @@ class HyprlandModule : public core::Module
 
     // Instead of kReloadTimeout. For tests.
     void setReloadTimeout(std::chrono::milliseconds timeout);
+    // Instead of core::kOutsideTimeLimit. For tests.
+    void setOutsideTimeLimit(std::chrono::milliseconds limit);
 
     [[nodiscard]] const core::ModuleInfo &info() const override { return m_info; }
 
@@ -58,13 +62,15 @@ class HyprlandModule : public core::Module
     // `Failed` when Hyprland did not say that it reloaded, for example because it is not running.
     void apply(const core::SaveReport &report) override;
 
-    // Asks Hyprland which options are set (OptionQuery).
+    // Asks Hyprland which options are set (OptionQuery). Past core::kOutsideTimeLimit it stops, and
+    // gives no answer: the core has gone on without it.
     void askOutside(const core::OutsideQuestion &question) override;
 
   private:
     core::ModuleInfo m_info;
     std::filesystem::path m_caelestiaUserFile; // the Caelestia dotfiles make it, and load it last
     std::unique_ptr<OptionQuery> m_query;      // the last one, which may still run
+    QTimer *m_queryLimit = nullptr;            // stops m_query; child of this object
     std::chrono::milliseconds m_reloadTimeout = kReloadTimeout;
 };
 

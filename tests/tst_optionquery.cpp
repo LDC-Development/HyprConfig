@@ -392,6 +392,26 @@ class TestOptionQuery : public QObject
         QCOMPARE(answered.size(), 1);
     }
 
+    // The core has gone on without the answer by then.
+    void itStopsAtTheLimit()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        for (const char *id : {"decoration.rounding", "general.border_size"}) {
+            reply(id, answer(id, R"("int": 15)"));
+        }
+        const core::OutsideQuestion question =
+            questionAbout({"decoration.rounding", "general.border_size"});
+        QSignalSpy answered(&module, &core::Module::outsideAnswered);
+        module.setOutsideTimeLimit(1ms); // less than the three programs need
+        module.askOutside(question);
+        QVERIFY(!answered.wait(1000));
+        QVERIFY(calls().count('\n') < 3);
+
+        // It counts from the last question.
+        module.setOutsideTimeLimit(core::kOutsideTimeLimit);
+        QVERIFY(ask(module, question).known);
+    }
+
     void whichFileLoadsIt()
     {
         HyprlandModule module(m_config, m_hyprctl);
@@ -420,7 +440,7 @@ class TestOptionQuery : public QObject
         core::OutsideCall call(module);
         QSignalSpy finished(&call, &core::OutsideCall::finished);
         call.ask(options.question);
-        QVERIFY(finished.wait(15000));
+        QVERIFY(finished.wait(std::chrono::milliseconds(core::kOutsideTimeLimit)));
         const auto said = finished.front().front().value<OutsideAnswer>();
         QVERIFY(said.known);
         const core::OutsideReading reading = core::readOutside(file, none, options.asked, said);

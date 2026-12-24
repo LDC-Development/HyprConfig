@@ -7,6 +7,7 @@
 #include "core/valueschema.h"
 #include "core/versiondetect.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -114,6 +115,11 @@ struct ApplyResult
     std::vector<std::filesystem::path> needRestart;
     std::vector<IssueCode> notices; // they replace those of the answer before
 };
+
+// How long the answer to an OutsideQuestion may take. Then the core goes on without it, and the
+// module stops its programs. It is long because a module may need one call for each option, and
+// nothing waits for the answer.
+inline constexpr std::chrono::minutes kOutsideTimeLimit{2};
 
 // What the core asks about the values that are set outside HyprConfig (§5.3).
 struct OutsideQuestion

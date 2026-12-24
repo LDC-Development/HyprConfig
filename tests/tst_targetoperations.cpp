@@ -878,6 +878,41 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_module->questions.size(), std::size_t{3});
     }
 
+    // Something that hears of the end of a save can start the next one at once.
+    void asksOnlyAfterTheLastOperation()
+    {
+        openOutside();
+        QVERIFY(option("size")->set(5).ok());
+        connect(m_target, &TargetBridge::operationFinished, this, [this] {
+            if (m_results.size() == 1) {
+                QVERIFY(option("size")->set(6).ok());
+                QVERIFY(m_target->save().ok());
+            }
+        });
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_results.size(), std::size_t{1});
+        QVERIFY(m_target->busy());
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        QTRY_COMPARE(m_module->reports.size(), std::size_t{2});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_results.size(), std::size_t{2});
+        QVERIFY(!m_target->busy());
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+    }
+
+    // Nothing is asked while a file is broken.
+    void asksOnceTheFileIsRepaired()
+    {
+        put(m_main, "{");
+        openOutside();
+        QCOMPARE(m_target->status(), TargetBridge::Failed);
+        QVERIFY(m_module->questions.empty());
+        put(m_main, "{}");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+    }
+
     // Hyprland still has what it had before the save.
     void outsideAfterAReloadThatFails()
     {
