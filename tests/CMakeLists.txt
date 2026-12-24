@@ -72,12 +72,29 @@ target_compile_definitions(fake_hyprctl PRIVATE
 )
 hyprconfig_set_compile_options(fake_hyprctl)
 
+add_executable(fake_hyprctl_reload fakes/fake_version_program.cpp)
+target_compile_definitions(fake_hyprctl_reload PRIVATE
+    FAKE_NAME="fake_hyprctl_reload"
+    "FAKE_ARGS=\"reload\""
+)
+hyprconfig_set_compile_options(fake_hyprctl_reload)
+
 add_executable(fake_caelestia_version fakes/fake_version_program.cpp)
 target_compile_definitions(fake_caelestia_version PRIVATE
     FAKE_NAME="fake_caelestia_version"
     "FAKE_ARGS=\"-t\""
 )
 hyprconfig_set_compile_options(fake_caelestia_version)
+
+qt_add_executable(tst_programrun tst_programrun.cpp)
+target_link_libraries(tst_programrun PRIVATE hyprconfig_core Qt6::Test)
+add_dependencies(tst_programrun fake_hyprctl)
+hyprconfig_set_compile_options(tst_programrun)
+
+add_test(NAME programrun COMMAND tst_programrun)
+set_tests_properties(programrun PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+)
 
 qt_add_executable(tst_versiondetect tst_versiondetect.cpp)
 target_link_libraries(tst_versiondetect PRIVATE hyprconfig_core Qt6::Test)
@@ -183,6 +200,27 @@ target_link_libraries(tst_schemaloader PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_schemaloader)
 
 add_test(NAME schemaloader COMMAND tst_schemaloader)
+
+qt_add_executable(tst_schemafolder tst_schemafolder.cpp)
+target_link_libraries(tst_schemafolder PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schemafolder)
+
+add_test(NAME schemafolder COMMAND tst_schemafolder)
+set_tests_properties(schemafolder PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_APP=$<TARGET_FILE:hyprconfig>;HYPRCONFIG_TEST_SCHEMAS=${PROJECT_SOURCE_DIR}/schemas;HYPRCONFIG_TEST_BUILD=${PROJECT_BINARY_DIR};HYPRCONFIG_TEST_BIN=${CMAKE_INSTALL_FULL_BINDIR};HYPRCONFIG_TEST_CMAKE=${CMAKE_COMMAND}"
+)
+
+# The app's start, with the schemas it ships and a fake hyprctl.
+qt_add_executable(tst_targetstart tst_targetstart.cpp)
+target_link_libraries(tst_targetstart PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_targetstart PRIVATE HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+add_dependencies(tst_targetstart fake_hyprctl)
+hyprconfig_set_compile_options(tst_targetstart)
+
+add_test(NAME targetstart COMMAND tst_targetstart)
+set_tests_properties(targetstart PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+)
 
 qt_add_executable(tst_schematranslation tst_schematranslation.cpp)
 target_link_libraries(tst_schematranslation PRIVATE hyprconfig_core Qt6::Test)
@@ -306,6 +344,16 @@ target_link_libraries(tst_targetstore PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_targetstore)
 
 add_test(NAME targetstore COMMAND tst_targetstore)
+
+qt_add_executable(tst_hyprlandmodule tst_hyprlandmodule.cpp)
+target_link_libraries(tst_hyprlandmodule PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+add_dependencies(tst_hyprlandmodule fake_hyprctl_reload)
+hyprconfig_set_compile_options(tst_hyprlandmodule)
+
+add_test(NAME hyprlandmodule COMMAND tst_hyprlandmodule)
+set_tests_properties(hyprlandmodule PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_reload>"
+)
 
 qt_add_executable(tst_migrate tst_migrate.cpp)
 target_link_libraries(tst_migrate PRIVATE hyprconfig_core Qt6::Test)

@@ -235,12 +235,12 @@ void TestSchemaMigrations::everyField()
            {"id": "b.c", "in": "0.1.0", "op": "rename",
             "from": {"location": "main", "path": ["old-mode"]},
             "to": {"location": "secrets", "path": ["old-mode"]}},
-           {"id": "d", "in": "1.0.0", "op": "retype", "at": {"location": "extras", "path": ["x"]},
+           {"id": "d", "in": "1.0.0", "op": "retype", "at": {"location": "main", "path": ["mode"]},
             "convert": {"name": "int_to_bool"}},
            {"id": "e", "in": "1.0.0", "op": "rename_value",
             "at": {"location": "main", "path": ["side"]}, "values": {"up": "l", "": "r"}},
            {"id": "f", "in": "1.0.0", "op": "remove",
-            "at": {"location": "main_monitor", "path": ["x"]}})"));
+            "at": {"location": "extras", "path": ["x"]}})"));
     QCOMPARE(all.size(), std::size_t{5});
 
     const Migration &scale = all[0];
@@ -258,7 +258,7 @@ void TestSchemaMigrations::everyField()
     QVERIFY(!all[1].conversion && all[1].note.empty() && all[1].values.empty());
 
     QCOMPARE(all[2].op, Op::Retype);
-    QVERIFY(isPlace(all[2].from, "extras", {"x"}) && !all[2].to);
+    QVERIFY(isPlace(all[2].from, "main", {"mode"}) && !all[2].to);
     QCOMPARE(valueOf(all[2].conversion).converter, Converter::IntToBool);
 
     const Migration &values = all[3];
@@ -270,7 +270,7 @@ void TestSchemaMigrations::everyField()
     QCOMPARE(values.values[1].from, std::string());
 
     QCOMPARE(all[4].op, Op::Remove);
-    QVERIFY(isPlace(all[4].from, "main_monitor", {"x"}) && !all[4].to && !all[4].conversion);
+    QVERIFY(isPlace(all[4].from, "extras", {"x"}) && !all[4].to && !all[4].conversion);
 }
 
 void TestSchemaMigrations::ids()
@@ -381,11 +381,12 @@ void TestSchemaMigrations::badRenames()
 
 void TestSchemaMigrations::badConverters()
 {
-    const auto fails = [](const std::string &convert, SchemaErrorCode code, std::size_t member) {
+    const auto fails = [](const std::string &convert, SchemaErrorCode code, std::size_t member,
+                          const Path &path = {5}) {
         return isError(R"("op": "rename", "from": {"location": "main", "path": ["a"]},
                           "to": {"location": "main", "path": ["b"]}, "convert": )" +
                            convert,
-                       code, member, {5});
+                       code, member, path);
     };
     QVERIFY(fails("{}", MissingKeyword, kNoMember));
     QVERIFY(fails(R"({"name": 1})", WrongKeywordType, 0));
@@ -397,6 +398,12 @@ void TestSchemaMigrations::badConverters()
     QVERIFY(isError(R"("op": "retype", "at": {"location": "main", "path": ["a"]},
                        "convert": {"name": "scale", "factor": 2})",
                     BadKeywordValue, 0, {4}));
+
+    // No option is stored where the converted value goes.
+    QVERIFY(fails(R"({"name": "wrap_in_list"})", NoOptionThere, 4, {}));
+    QVERIFY(isError(R"("op": "retype", "at": {"location": "main", "path": ["a"]},
+                       "convert": {"name": "wrap_in_list"})",
+                    NoOptionThere, 3));
 }
 
 void TestSchemaMigrations::renamedValues()
@@ -471,11 +478,13 @@ void TestSchemaMigrations::commands()
     {
         std::string fields; // after `id` and `in`; the option is at `cmd`
         bool changes;
+        bool stored = true; // an option is stored where the converted value goes
     };
     const std::string cmd = R"({"location":"main","path":["cmd"]})";
     const std::string below = R"({"location":"main","path":["cmd","a"]})";
     const std::string other = R"({"location":"main","path":["other"]})";
     const std::string wrap = R"("convert":{"name":"wrap_in_list"})";
+    const std::string plain = R"("type":"string","default":"")";
     const std::vector<Case> cases{
         {.fields = R"("op":"remove","at":)" + cmd, .changes = false},
         {.fields = R"("op":"remove","at":)" + below, .changes = false},
@@ -487,19 +496,27 @@ void TestSchemaMigrations::commands()
             .changes = true,
         },
         {.fields = R"("op":"retype","at":)" + cmd + "," + wrap, .changes = true},
-        {.fields = R"("op":"retype","at":)" + below + "," + wrap, .changes = true},
+        {
+            .fields = R"("op":"retype","at":)" + below + "," + wrap,
+            .changes = true,
+            .stored = false,
+        },
         {.fields = R"("op":"retype","at":)" + other + "," + wrap, .changes = false},
     };
     for (const auto &[node, isCommand] : nodes) {
-        for (const auto &[fields, changes] : cases) {
+        for (const auto &[fields, changes, stored] : cases) {
             const std::string migration = R"({"id":"x","in":"1.0.0",)" + fields + "}";
-            const Result result = read(documentWith({{.id = "cmd", .node = node}}, migration));
+            const Result result = read(documentWith(
+                {{.id = "cmd", .node = node}, {.id = "other", .node = plain}}, migration));
             const auto *failure = std::get_if<SchemaError>(&result);
             std::string what = node;
             what += " with ";
             what += fields;
-            QVERIFY2((failure != nullptr) == (isCommand && changes), what.c_str());
-            if (failure != nullptr) {
+            const bool refused = isCommand && changes;
+            QVERIFY2((failure != nullptr) == (refused || !stored), what.c_str());
+            if (failure != nullptr && !refused) {
+                QCOMPARE(failure->code, NoOptionThere);
+            } else if (failure != nullptr) {
                 QCOMPARE(failure->code, ChangesCommand);
                 QCOMPARE(failure->member, kNoMember);
                 QCOMPARE(failure->path, (Path{4, 0, 0}));
@@ -523,8 +540,9 @@ void TestSchemaMigrations::manyMigrations()
     for (int i = 0; i < 5000; ++i) {
         migrations += i > 0 ? "," : "";
         migrations += R"({"id":"m)" + std::to_string(i);
-        migrations += R"(","in":"1.0.0","op":"retype","convert":{"name":"wrap_in_list"},)";
-        migrations += R"("at":{"location":"main","path":["p)" + std::to_string(i) + "\"]}}";
+        migrations += R"(","in":"1.0.0","op":"rename","from":{"location":"main","path":["p)";
+        migrations += std::to_string(i) + R"("]},"to":{"location":"main","path":["q)";
+        migrations += std::to_string(i) + "\"]}}";
     }
     QElapsedTimer timer;
     timer.start();

@@ -1,14 +1,29 @@
+#include "core/appplaces.h"
 #include "core/bridge/corebridge.h"
+#include "core/bridge/targetbridge.h"
+#include "core/bridge/targetstart.h"
+#include "core/confirmedversions.h"
+#include "core/versiondetect.h"
+#include "modules/hyprland/hyprland.h"
 
+#include <filesystem>
+#include <memory>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QTranslator>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 Q_IMPORT_QML_PLUGIN(HyprConfig_CorePlugin)
 Q_IMPORT_QML_PLUGIN(HyprConfig_ControlsPlugin)
 Q_IMPORT_QML_PLUGIN(HyprConfig_WindowPlugin)
+
+namespace bridge = hyprconfig::bridge;
+namespace core = hyprconfig::core;
+namespace hyprland = hyprconfig::modules::hyprland;
 
 int main(int argc, char *argv[])
 {
@@ -31,9 +46,26 @@ int main(int argc, char *argv[])
         qWarning("The English plurals are missing from the app.");
     }
 
-    // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1). No module is part of the app yet,
-    // so it has no target. Made before the engine, so it is also deleted after it.
-    const hyprconfig::bridge::CoreBridge core({});
+    // The kernel says where the program is.
+    std::error_code error;
+    const core::AppPlaces places =
+        core::findAppPlaces(std::filesystem::read_symlink("/proc/self/exe", error));
+    if (places.schemas.empty()) {
+        qWarning("The schemas are missing from the app, so it can't show any option.");
+    }
+    core::version::ConfirmedVersions confirmed(places.state / "confirmed-versions.json");
+
+    // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1), with a target for each module.
+    // Made before the engine, so it is also deleted after it.
+    std::vector<std::unique_ptr<bridge::TargetBridge>> targets;
+    targets.push_back(std::make_unique<bridge::TargetBridge>(
+        QString::fromLatin1(hyprland::kId), QString::fromLatin1(hyprland::kName), &confirmed));
+    const bridge::CoreBridge bridgeCore(std::move(targets));
+    bridge::startTarget(
+        *bridgeCore.targets().constFirst(),
+        std::make_unique<core::version::Detector>(core::version::Kind::Hyprland,
+                                                  QString::fromStdString(places.hyprctl.string())),
+        places.schemas, hyprland::locations());
 
     QQmlApplicationEngine engine;
     QObject::connect(

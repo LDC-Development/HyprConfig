@@ -62,8 +62,9 @@ $XDG_STATE_HOME/hyprconfig/backups/<target>/          0700
   such as `monitors/DP-1/shell.json`.
 - That is at most one extra backup per file, and usually one in all: the first save.
 - Nothing is removed because of its age.
-- Old backups are removed right after a new one is made. Only folders that are complete backups
-  are removed; anything else in the folder is left alone.
+- Old backups are removed once the save or undo that made a new one has worked. One that fails
+  removes none: the oldest can be the very one that the user is going back to.
+- Only folders that are complete backups are removed; anything else in the folder is left alone.
 
 ## Undo
 

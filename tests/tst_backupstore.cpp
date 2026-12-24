@@ -375,6 +375,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(m_files, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
         }
         QCOMPARE(ids(backups.list()), (QStringList{made[6], made[5], made[4], made[0]}));
@@ -394,6 +395,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(i == 2 ? m_files : shellOnly, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
             put(m_shell, "shell " + std::to_string(i));
             if (i == 2) {
@@ -419,6 +421,7 @@ class TestBackupStore : public QObject
             m_now = std::int64_t{i} * 1000;
             const auto result = backups.create(i == 1 ? m_files : shellOnly, BackupReason::Save);
             QVERIFY(result.ok());
+            backups.prune();
             made << QString::fromStdString(result.id);
         }
         put(m_monitor, "written by HyprConfig");
@@ -435,6 +438,9 @@ class TestBackupStore : public QObject
         for (int i = 0; i < 4; ++i) {
             m_now = std::int64_t{i} * 1000;
             QVERIFY(backups.create(m_files, BackupReason::Save).ok());
+            QCOMPARE(backups.list().size(),
+                     std::min(std::size_t{3}, static_cast<std::size_t>(i) + 1));
+            backups.prune();
         }
         QCOMPARE(backups.list().size(), std::size_t{2});
         QCOMPARE(contentOf(backupDir() / "notes.txt"), std::string("mine"));
@@ -724,6 +730,29 @@ class TestBackupStore : public QObject
         QCOMPARE(contentOf(m_monitor), std::string("monitor after"));
     }
 
+    // It made one backup too many, and the one it was asked for is the oldest.
+    void failedWriteKeepsTheBackup()
+    {
+        if (::geteuid() == 0) {
+            QSKIP("root can write into a read-only folder");
+        }
+        put(m_shell, "before");
+        put(m_monitor, "monitor before");
+        auto backups = store(1);
+        const auto first = backups.create(m_files, BackupReason::Save);
+        m_now = 1000;
+        const auto second = backups.create(m_files, BackupReason::Save);
+        const auto folder = m_monitor.parent_path();
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        m_now = 2000;
+        const auto result = backups.restore(second.id, m_files);
+        fs::permissions(folder, fs::perms::owner_all);
+        QVERIFY(result.error == IssueCode::WriteFailed);
+        QCOMPARE(ids(backups.list()), (QStringList{QString::fromStdString(second.id),
+                                                   QString::fromStdString(first.id)}));
+        QVERIFY(backups.restore(second.id, m_files).ok());
+    }
+
     void putBackMakesNoBackup()
     {
         put(m_shell, "before");
@@ -774,7 +803,7 @@ class TestBackupStore : public QObject
 
     void restoreOfAPrunedBackupStillWorks()
     {
-        // Restoring makes a backup, and that backup can prune the one being restored.
+        // Restoring makes a backup, and then the one that was restored can be one too many.
         put(m_shell, "0");
         auto backups = store(1);
         const auto first = backups.create(m_files, BackupReason::Save);

@@ -492,6 +492,7 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         if (auto stopped = writeAll(plan, backup.id)) {
             return std::move(*stopped);
         }
+        m_backups.prune();
         for (auto &[id, known] : plan.after) {
             m_files.insert_or_assign(std::move(id), std::move(known));
         }

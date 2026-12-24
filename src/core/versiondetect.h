@@ -6,29 +6,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <QByteArray>
 #include <QObject>
 #include <QString>
 #include <string>
 #include <string_view>
 
-class QProcess;
-class QTimer;
-
 // Detects the installed version of a target (issue #13; docs/contracts/ui-bridge.md §5.2,
 // docs/contracts/schema-format.md §11.1).
 //
-// Starting a program is a security boundary (CLAUDE.md, security rule 5):
-// - The program is an absolute path given to the constructor, with no default. Only main()
-//   chooses it. It never comes from user settings, a schema, a data file or an environment
-//   variable read here, so nothing outside the code can make HyprConfig start another program.
-// - The arguments are fixed in this file, one list per kind of target. No caller can add any.
-// - The program is started with an argument list (QProcess), never through a shell, and never
-//   looked up in PATH. Its standard input is empty and its standard error is thrown away.
-// - Its output is read up to a limit and its run time is limited. Past either limit the
-//   process is killed and the version counts as not detected.
-// - Its output is data. It is only parsed, never run, and only a short plain version text is
-//   kept from it.
+// Starting a program is a security boundary, and ProgramRun (core/programrun.h) keeps its rules:
+// an absolute path that only main() chooses, no shell, and a limit on time and output. The
+// arguments are fixed in this file, one list per kind of target, and no caller can add any. Past
+// either limit the version counts as not detected. Of the output, only a short plain version text
+// is kept.
 //
 // Newer versions of Caelestia have no such program. They have a small file with the version, and
 // its path follows the same rule: an absolute path that only main() chooses. It is read up to the
@@ -116,7 +106,7 @@ class Detector : public QObject
     Detector &operator=(const Detector &) = delete;
     Detector(Detector &&) = delete;
     Detector &operator=(Detector &&) = delete;
-    ~Detector() override;
+    ~Detector() override = default;
 
     // The longest the program may run. Must be set before start(). For tests.
     void setTimeout(std::chrono::milliseconds timeout);
@@ -132,19 +122,12 @@ class Detector : public QObject
   private:
     // The result from the version file, or nothing when there is no file to read.
     [[nodiscard]] std::optional<Result> readVersionFile() const;
-    void onReadyRead();
-    void onProcessFinished(int exitCode, int exitStatus);
-    void onErrorOccurred(int error);
-    void onTimeout();
-    void finish(Result result);
+    void finish(const Result &result);
 
     Kind m_kind;
     QString m_program;
     QString m_versionFile;
     std::chrono::milliseconds m_timeout = kDefaultTimeout;
-    QProcess *m_process = nullptr; // child of this object while a run is in progress
-    QTimer *m_timer = nullptr;     // child of this object
-    QByteArray m_output;
     bool m_running = false;
 };
 

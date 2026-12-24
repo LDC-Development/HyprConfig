@@ -57,7 +57,7 @@ constexpr std::string_view kSchema = R"({
       "type": "integer",
       "default": 0,
       "title": "Gaps",
-      "description": "Space between windows.",
+      "description": "Space between windows: in pixels.",
       "x-keywords": ["margin", "outer space"]
     },
     "edge": { "$ref": "#/$defs/line", "title": "Edge", "default": {} }
@@ -139,6 +139,8 @@ void TestOptionSearch::find_data()
     english("words of two texts", "edge line", "edge");
     english("id", "window.vrr_mode", "window.vrr_mode");
     english("part of an id, in another case", "Vrr_Mode", "window.vrr_mode");
+    english("id with a colon", "window:vrr_mode", "window.vrr_mode");
+    english("a colon is a dot in every text", "windows:", "gaps edge");
     english("words of a title and an id", "adaptive vrr", "window.vrr_mode");
     english("words of the title in any order", "size window", "size");
     english("one word that matches nothing", "gaps nothing", "");

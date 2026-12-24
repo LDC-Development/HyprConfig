@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -216,13 +216,21 @@ can tell that saved values are not loaded (#15), it adds a notice with the issue
 `OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add to `hyprland.lua`,
 `require("hyprconfig")`. The code lets the UI show that line set apart from the text.
 
+**`NewFileAtRisk`.** The target does not know a file that HyprConfig has just created, and its own
+next write would replace it with the target's values. Everything saved there would be lost without
+a word. Caelestia does this when `~/.config/caelestia/` did not exist when it started
+(`docs/caelestia-module.md` §6). The module adds the notice after each operation that leaves such a
+file (module contract §5.2). Its `message` says to restart the target before changing anything in
+it. The options are in `restartOptions` too (§8.2), but "restart needed" alone does not say that
+the values can be lost.
+
 ### 5.2 Version detection
 
 The three states come from schema contract §11.1.
 
 | Property | Type | Meaning |
 |---|---|---|
-| `versionState` | `Target.VersionState` | `VersionUnknown` while `Detecting`, then `VersionExact`, `VersionUntested` or `VersionUnsupported`. |
+| `versionState` | `Target.VersionState` | `VersionUnknown` while `Detecting`, then `VersionExact`, `VersionUntested` or `VersionUnsupported`. It stays `VersionUnknown` when a schema file of the app itself is not valid, because then no schema can be chosen: the status is `Failed`, with `SchemaInvalid` in `problems`. |
 | `detectedVersion` | `string` | The version used for matching, `MAJOR.MINOR.PATCH`. Empty when none was detected. |
 | `reportedVersion` | `string` | The version text exactly as the target reported it, for display and bug reports. Empty when none was detected. |
 | `unsupportedReason` | `Target.UnsupportedReason` | `None`, or why the state is `VersionUnsupported`: `NotInstalled`, `NotDetected` (installed, but the version could not be read), `TooOld` (older than every schema file), `NoSchema` (the target has no schema files at all). |
@@ -260,8 +268,9 @@ come in this order, each group in schema order:
 3. those that need their id to match.
 
 The id is for people who know an option by the name it has in the target's own docs: `gaps_in`
-finds `general.gaps_in`. It counts last because ids also hold everyday words: `input` is in the
-id of every option of `input.*`.
+finds `general.gaps_in`. A `:` counts as a `.`, so `general:gaps_in`, the way `hyprctl` writes
+it, finds it too. The id counts last because ids also hold everyday words: `input` is in the id
+of every option of `input.*`.
 
 Hidden options (§6.5) are never returned. Advanced options are returned with `advanced` set, so
 the UI applies its own "show advanced options" setting. An empty `text` returns an empty list.
@@ -327,9 +336,10 @@ draws a monitor without known geometry apart from the picture (for example, not 
 | `changedOnDisk` | `bool` | A file that has unsaved edits changed on disk since the core read it. The edits will be merged on save (§10.2). |
 | `save()` | method, returns `editResult` | Starts a save (§8.1). |
 | `discardChanges()` | method, returns `editResult` | Drops every unsaved edit of the target, and with them every conflict. |
-| `acceptChangedOwnFile()` | method, returns `editResult` | Allows the next save to replace a file HyprConfig owns that changed outside the app (§10.3). |
+| `acceptChangedOwnFile()` | method, returns `editResult` | Allows the next save or migration to replace a file HyprConfig owns that changed outside the app (§10.3). |
 | `restartNeeded` | `bool` | A saved change waits for a restart of the target (§8.2). |
 | `restartOptions` | `list<Option>` | The options behind `restartNeeded`. |
+| `readOnlyFiles` | `list<string>` | Display names of the target's files that the core cannot write (§6.4). Usually empty. |
 | `operationFinished(result: operationResult)` | signal | An operation ended (§9.3). |
 | `reloadedFromDisk(files: list<string>)` | signal | The core read files again after another program changed them (§10.1). `files` holds display names. |
 
@@ -414,8 +424,25 @@ for each option in `Target.modifiedOptions`, it lists the scopes in `modifiedSco
 | Property | Type | Meaning |
 |---|---|---|
 | `editable` | `bool` | The option itself is not locked in the current scope. `false` when `lockReason` is not `NotLocked`. Nested fields can still be locked one by one (§7: `readOnly`, `executes`). |
-| `lockReason` | `Option.LockReason` | Why the option cannot be edited: `NotLocked`, `ReadOnly`, `Command` (the option is a command field), `NotInScope`, `NotAvailable` (hidden by the version range, §6.5), `TargetNotReady`. The UI turns it into an explanation on screen. Schema contract §13, rule 4 requires one for commands. |
+| `lockReason` | `Option.LockReason` | Why the option cannot be edited: `NotLocked`, `ReadOnly`, `Command` (the option is a command field), `NotInScope`, `NotAvailable` (hidden by the version range, §6.5), `TargetNotReady`, `FileReadOnly` (below). The UI turns it into an explanation on screen. Schema contract §13, rule 4 requires one for commands. |
 | `resettable` | `bool` | `reset()` would be accepted: the option is set, editable, and holds no command field anywhere (`schema.containsExecutes` is `false`; schema contract §13, rule 4). |
+
+**A file that cannot be written.** Some users keep their configuration in a place that no program
+may change. With NixOS, for example, `shell.json` can be a link into the Nix store. The core finds
+this out each time it reads the files. After following links, a file is read-only when the user may
+not write it, or may not write in its folder, where the core replaces it. For a file that does not
+exist, the folder counts where it would be created, or the nearest one above it that exists. Then:
+
+- `Target.readOnlyFiles` has its display name, so the UI can explain it once and not on every
+  option.
+- An option whose value in the current scope belongs in that file has the `lockReason`
+  `FileReadOnly`. Its value is shown as usual, and edits and `reset()` are refused with the issue
+  `FileReadOnly`. `revert()` still works.
+- The status stays `Ready`, and options in other files can be edited.
+- A save, a restore or a migration that would write such a file ends with `Failed` and
+  `FileReadOnly`, and nothing is written.
+
+This can change at any moment, so a save can still end with `WriteFailed`.
 
 ### 6.5 Hidden, disabled, advanced
 
@@ -428,6 +455,7 @@ evaluates every rule. The UI only reads the result.
 | `advanced` | `bool`, constant | Shown only when the user chooses to see advanced options. This is UI state; the core does not keep it. |
 | `disabled` | `bool` | `x-when` is false in the current scope. The option is shown greyed out. |
 | `disabledBy` | `list<Option>` | The options its `x-when` refers to, for the hint that names them. Empty when the option has no `x-when`. |
+| `disabledHint` | `string`, constant | When the option has an effect, in a sentence of the schema (`x-whenHint`), translated. Empty when the schema has none: the hint then names the options in `disabledBy`. |
 | `ineffective` | `bool` | `disabled` and `isSet`: the value is set but has no effect while the condition is false. The UI says so (schema contract §8). |
 
 A disabled option keeps its value and can still be edited. A section whose options are all
@@ -474,9 +502,9 @@ hidden is not shown; the UI works this out from the properties above.
 
 ### 6.7 Editing
 
-Every edit method acts on the current scope, validates the change, and returns an
-`editResult` (§9.2). On failure nothing changes. On success the edit is kept in memory as an
-unsaved change and the option's properties update.
+Every edit method but `revertIn()` acts on the current scope. Each one validates the change and
+returns an `editResult` (§9.2). On failure nothing changes. On success the edit is kept in memory
+as an unsaved change and the option's properties update.
 
 **Paths.** A path is a JavaScript array that points inside the option's value. A string is a
 group field or a map key, and a number is a list index (counted from 0, at the item's current
@@ -497,6 +525,7 @@ second step's action (`"--now"` in the default value); in the group option `pane
 | `renameKey(mapPath: list, oldKey: string, newKey: string)` | Renames a map entry. It keeps its unknown fields under the new key (schema contract §5.5). |
 | `reset()` | Removes the value from the current scope: the key at global scope, the override at a monitor scope (schema contract §12, rule 2). |
 | `revert()` | Drops this option's unsaved edits in the current scope, back to `savedValue`. Not the same as `reset()`. |
+| `revertIn(monitor: string)` | The same for any scope (`""` is global), without switching to it. For the review across scopes (§6.3), which lists the scopes in `modifiedScopes`. Where the option has no unsaved edits, nothing changes and `ok` is `true`. |
 
 | Helper | Returns | Meaning |
 |---|---|---|
@@ -600,9 +629,10 @@ explain it once instead of on every option.
   they replace what is set outside. The UI shows the whole value before saving.
 
 **When the core asks:** once the target is `Ready`, and after every save or restore, when the
-reload has finished. It SHOULD ask again when the program says it reloaded its configuration.
-Asking never delays `Ready` and never sets `busy`. New answers arrive through the change signals
-of the properties.
+reload has finished. It does not notice when the program reloads its configuration for another
+reason: Hyprland says so on a socket, and HyprConfig opens none (module contract,
+[`module-interface.md`](module-interface.md), §6, rule 3). Asking never delays `Ready` and never
+sets `busy`. New answers arrive through the change signals of the properties.
 
 **Reading the answers.** They are text from another program, so the core treats them as
 untrusted:
@@ -702,7 +732,7 @@ Then the core, for every file the save would write:
    unsaved edits back on top, and finishes with outcome `ChangedOnDisk` (§10.2). If the file
    can no longer be read safely, the save finishes with outcome `Failed` and the issue that
    says why (`ReadFailed`, `ParseFailed` or `FileTooLarge`), and the status becomes `Failed`
-   (§5.1). If a file HyprConfig owns changed since the app last wrote it, and the user has not
+   (§5.1). If a file HyprConfig owns is not as the app left it (§10.3), and the user has not
    accepted that with `acceptChangedOwnFile()`, the save finishes with outcome
    `NeedsConfirmation` and the issue `OwnFileChanged` (§10.3).
 2. **Makes one backup** of every file it is about to write. If the backup fails, nothing is
@@ -713,6 +743,12 @@ Then the core, for every file the save would write:
 4. **Applies** the change (§8.2) and finishes with outcome `Done`.
 
 A save covers every scope with unsaved edits, not only the current one.
+
+Before step 2, the core checks every new value once more, as the edits did (§16, item 1). When
+something is wrong, nothing is written, the edits stay, and the outcome is `Failed`, with an issue
+for each problem that names its option. `BadPath` says here that the file has something other than an
+object where the path of the option goes through, such as `"panel": 5` for `panel.size`. Writing the
+value would drop what is there, so the user has to correct the file or drop the edit.
 
 ### 8.2 How live, reload and restart reach the UI
 
@@ -726,6 +762,12 @@ A save covers every scope with unsaved edits, not only the current one.
 
 - **Before saving**, the UI can show which edits will need a reload or a restart: each option
   in `modifiedOptions` has its `applyMode`.
+- **A file the target does not read yet.** Sometimes the target only reads a file after it
+  restarts: Caelestia does not see a file in a folder that did not exist when it started. The
+  module says so (`needRestart`, module contract §5.2), and the options that the operation changed
+  in that file go to `restartOptions` too, whatever their `applyMode`. So `applyMode` says what a
+  change of the option usually needs, and `restartOptions` what waits for a restart now. When the
+  target could also write over the file before that, the notice `NewFileAtRisk` says so (§5.1).
 - **After saving**, `operationResult.reload` is `ReloadNotNeeded`, `ReloadDone` or
   `ReloadFailed`. When it failed, the result's issues say why (the issue code `ReloadFailed`,
   e.g. because Hyprland is not running), and
@@ -819,8 +861,8 @@ The list can grow (§19). Codes are grouped here only for reading.
 | Group | Codes |
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
-| Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath`, `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
-| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` (a notice, §5.1) |
+| Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
+| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` and `NewFileAtRisk` (notices, §5.1), `FileReadOnly` (§6.4) |
 | Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
 
 ---
@@ -867,9 +909,11 @@ edits can be read again (§5.1).
 ### 10.3 Files HyprConfig owns
 
 For a file HyprConfig owns (the generated `hyprconfig.lua`), the core keeps its own state and
-never merges. When the file changed since the app last wrote it, a save ends with
-`NeedsConfirmation` and `OwnFileChanged`. After the user agrees, `acceptChangedOwnFile()` allows
-the next save to replace it, and the backup made by that save keeps the changed version.
+never merges. The state remembers the text of the file. A save or a migration ends with
+`NeedsConfirmation` and `OwnFileChanged` when the file is not that text, when it is missing but has
+a state, or when it exists without one (module contract §4). The first save finds no file and no
+state, so it does not ask. After the user agrees, `acceptChangedOwnFile()` allows the next save or
+migration to replace the file, and the backup it makes keeps the changed version.
 
 ---
 
@@ -894,6 +938,7 @@ This implements schema contract §11.3. Migrations never run on their own.
 | `option` | `Option` | The option whose binding the migration's new key belongs to, or `null` (a removed key has none). |
 | `files` | `list<string>` | Display names of the files it changes. One migration can apply to several per-monitor files. |
 | `conflict` | `bool` | A `rename` that found values at both the old and the new key. The user chooses. |
+| `deletesCommand` | `bool` | A `Remove` whose key holds a command in one of the user's files. HyprConfig never moves a command, so the user has to copy it to its new place by hand first (schema contract §11.3). The core cannot tell whether they did: the UI says it, and asks again before it sends `Apply`. |
 | `movesCommand` | `bool` | It moves a command field. The UI says so. Always `false` with schema format version 1, where migrations do not move commands (schema contract §11.3). |
 
 `choices` is an array of `{ id: string, choice: Migration.Choice }`:
@@ -904,6 +949,9 @@ This implements schema contract §11.3. Migrations never run on their own.
 | `KeepNew` | a `Rename` with `conflict` | Keeps the value at the new key and deletes the old key. |
 | `UseOld` | a `Rename` with `conflict` | Moves the old value over the new one, converting it when the migration says so. |
 
+The core knows that a key holds a command when its path overlaps that of an option with
+`x-executes`, in any schema file of the target (schema contract §9.2 and §11.3).
+
 Rules:
 
 - `applyMigrations` is refused with `UnsavedChanges` while the target has unsaved edits, with
@@ -911,6 +959,13 @@ Rules:
 - It is an operation of its own (§9.3, `Migrate`): one backup (reason `Migrate`), then the
   chosen migrations in order, then the result is applied as in §8.2. Migrations that are not
   in `choices` are left alone and stay in the list.
+- It checks the files first, as step 1 of a save does (§8.1). So it can also end with
+  `ChangedOnDisk`, or with `NeedsConfirmation` and `OwnFileChanged` (§10.3). Then nothing is
+  written.
+- `KeepNew` and `UseOld` choose between the two values that the user was asked about. Where a
+  migration that ran before changed one of them, or made the conflict, the choice does not count:
+  both values stay, and the migration is in the list again, with `conflict`. In the same way, a
+  `Remove` deletes only the value that was there when the user was asked.
 - Until a rename is applied, the option shows the value at its new key, which is usually
   unset, while the user's old value sits under the old key. So the UI SHOULD show pending
   migrations before the user starts editing (#26).

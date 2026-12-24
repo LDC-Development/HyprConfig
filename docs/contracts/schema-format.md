@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. `x-whenHint`, a sentence that says when an option has an effect (§4, §8, §10; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)). It is optional, and schemas ship with the app, so the format version stays 1. 8. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -153,6 +153,7 @@ Every option definition MUST have `type` (or `x-anyType`, §5.8, or `$ref`), `de
 | `x-scopes` | array of scope names | `["global"]` | Where the option can have its own value (§7). |
 | `x-apply` | `"live"` \| `"reload"` \| `"restart"` | `"live"` | How a change takes effect (§8). |
 | `x-when` | condition | none | The option only matters when the condition holds (§8). |
+| `x-whenHint` | string | none | When the option matters, in words (§8). |
 | `x-keywords` | array of strings | `[]` | Extra search words, in English (§10). |
 | `x-advanced` | boolean | `false` | Hidden unless the user shows advanced options. |
 | `x-sensitive` | boolean | `false` | Secret or personal value (§8). |
@@ -637,6 +638,10 @@ format is data with a fixed set of operators. There is no expression language.
   effective value is unknown while it is unset. Conditions MUST NOT form cycles.
 - Conditions are evaluated on the **effective** value (§7) in the scope being edited.
 - A false condition **disables** the option. The next section says what that means.
+- `x-whenHint` says in one plain sentence when the option has an effect, such as "Only used for a
+  panel at the top or bottom." It is only allowed next to `x-when`. A schema SHOULD have it when the
+  names of the other options are not enough to understand the condition. It never changes when the
+  option is disabled.
 
 ### Hidden or disabled
 
@@ -648,7 +653,7 @@ In short: **version ranges and deprecation hide, conditions disable.**
 | The detected version is outside the option's `x-since`/`x-until` (§11.2). | **Hidden.** The option does not exist in that version. |
 | `"deprecated": true` and the user's files do not set the option. | **Hidden.** When the files set it, it is shown with its deprecation message. |
 | `"x-advanced": true` | Hidden until the user chooses to show advanced options. |
-| `x-when` is false. | **Disabled.** Shown greyed out, with a hint that names the option or options it depends on. |
+| `x-when` is false. | **Disabled.** Shown greyed out, with a hint: its `x-whenHint`, or the option or options it depends on. |
 
 - A disabled option keeps its value. The value is still validated, written as it is and
   preserved.
@@ -789,15 +794,15 @@ The conversion code lives in the core. Adding an encoding is a change to this co
 ### Text fields
 
 `title`, `description`, `x-enumLabels`, `x-enumDescriptions`, `x-keywords`, group and section
-titles and descriptions, `x-deprecation.message` and migration `note` are all **plain text in
-English**.
+titles and descriptions, `x-whenHint`, `x-deprecation.message` and migration `note` are all **plain
+text in English**.
 
 - The UI MUST render them as plain text (`Text.PlainText` in QML). This rule matters:
   Qt's default `AutoText` renders text that looks like HTML, and an `<img src="https://…">`
   in a description would make the app load something from the network.
 - Control characters (§2): titles, labels (`x-enumLabels`) and keywords MUST NOT contain any.
-  Descriptions (`description`, `x-enumDescriptions`), `x-deprecation.message`, migration
-  notes and `$comment` MAY contain newline (U+000A) and no other control character.
+  Descriptions (`description`, `x-enumDescriptions`), `x-whenHint`, `x-deprecation.message`,
+  migration notes and `$comment` MAY contain newline (U+000A) and no other control character.
 - No markup and no links. These texts, `$comment` and every string in a translation file
   MUST NOT contain:
   - `://` right after one or more ASCII letters (a URL scheme, such as `https://`);
@@ -811,8 +816,8 @@ English**.
 
   Option values and defaults are not structure, so this check does not apply to them (§13,
   rule 2).
-- Lengths: titles and labels at most 80 characters; descriptions, `x-deprecation.message`,
-  notes and `$comment` at most 1000.
+- Lengths: titles and labels at most 80 characters; descriptions, `x-whenHint`,
+  `x-deprecation.message`, notes and `$comment` at most 1000.
 
 ### Displayed values
 
@@ -834,6 +839,7 @@ location in the file, then `:`, then the field:
 | Option title / description | `<optionId>:title`, `<optionId>:description` |
 | Option search words | `<optionId>:keywords` |
 | Enum value label / description | `<optionId>:enum.<value>`, `<optionId>:enumDescription.<value>` |
+| Hint for `x-when` | `<optionId>:whenHint` |
 | Deprecation message | `<optionId>:deprecation` |
 | Nested field | `<optionId>` + one step per level, then the field: `/items`, `/properties/<name>`, `/additionalProperties`. Example: `idle.steps/items/properties/seconds:title` |
 | `$defs` entry | `$defs/<name>` + the same steps. |
@@ -975,9 +981,9 @@ user's files. They live in `storage.migrations`, an ordered array.
 
 | `op` | Fields | Applies when | Effect |
 |---|---|---|---|
-| `rename` | `from`, `to`, optional `convert` | `from` exists | Moves the value, also across locations, converting it on the way when `convert` is given. |
+| `rename` | `from`, `to`, optional `convert` | `from` exists and the value can move (below) | Moves the value, also across locations, converting it on the way when `convert` is given. |
 | `remove` | `at` | `at` exists | Reports a key the target no longer reads. |
-| `retype` | `at`, `convert` | the value at `at` has the converter's input type | Converts the value in place. |
+| `retype` | `at`, `convert` | the value at `at` has the converter's input type and can be converted (below) | Converts the value in place. |
 | `rename_value` | `at`, `values` | the value at `at` is a key of `values` | Replaces the old enum value with the new one. |
 
 Converters for `retype`, a closed list implemented in the core:
@@ -1023,6 +1029,30 @@ Rules:
   both an old and a new value (no chains such as `a → b`, `b → c`).
 - **Conflicts:** if `rename` finds a value at both `from` and `to`, the value at `to` wins.
   The old one is kept and reported, and the user decides.
+- **A value that cannot move.** A `rename` does not apply, and the old key stays, when the file
+  has something other than an object where the path of `to` goes through. Writing there would drop
+  it.
+- **A value that cannot be converted.** A migration with `convert` does not apply, and the old
+  value stays, when the converter does not take the value, when the result is a number that JSON
+  cannot hold exactly (§5.2) or that is so small that it would become 0, or when the result is not
+  valid for the option at the new key (§12, rule 5). The same schema file MUST store an option there,
+  at `to` in a `rename` and at `at` in a `retype`: a binding entry as for `rename_value` above.
+  Without one, nothing would say what is valid.
+- **A key still in use.** A migration does not apply, and the value stays, where the installed
+  version still uses the old key (`from` or `at`). That is so when the schema file for the detected
+  version (§11.1) has an option, that version has it too (§11.2), and one of these is true:
+  - the option is stored at that same key, and the value there is valid for it (§12, rule 5);
+  - the old key is inside the option: it is a field of a group or an entry of a map, and the value
+    there is valid for that field or entry;
+  - the option is stored inside the old key, for any monitor, and the file has a valid value for it.
+
+  Otherwise a key that comes back in a later version would be offered for removal, two migrations
+  that undo each other would take turns forever, and removing an old switch `panel` would delete the
+  table `panel` that replaced it.
+  - An option or a field with `"deprecated": true` does not count. The target still reads it, but its
+    value should move to the replacement.
+- Two files of a target can have the same migration, with the same `id`. The user sees it once: the
+  first one that applies, in the order above.
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
 - **Migrations leave commands alone.** A migration MUST be a `remove` when the path in any of
   its `from`, `to` or `at` overlaps any binding path, global or per-monitor, of an option whose
@@ -1101,9 +1131,10 @@ They apply in two ways:
      content, and the UI says that another program changed the file. When the other program
      changed an option that the user also edited, the UI shows both values and the user picks
      one. Nothing is written until the user saves again.
-   - For files HyprConfig owns, the core keeps its own state and does not merge. If the file
-     changed since HyprConfig last wrote it, the UI warns before saving, and the backup keeps
-     the changed version.
+   - For files HyprConfig owns, the core keeps its own state and does not merge. If the file is
+     not the one that the state remembers (module contract,
+     [`module-interface.md`](module-interface.md), §4), the UI warns before saving, and the
+     backup keeps the changed version.
 
 ---
 

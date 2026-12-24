@@ -426,8 +426,6 @@ BackupResult BackupStore::create(std::span<const fs::path> files, BackupReason r
         discard();
         return failed();
     }
-
-    prune();
     return {.id = id, .error = std::nullopt, .newFolders = {}};
 }
 
@@ -614,7 +612,6 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
             entry.permissions = other->permissions;
         }
     }
-    // The backup's bytes are in memory now, so pruning inside create() cannot take them away.
     auto made = create(paths, BackupReason::Restore);
     if (!made.ok()) {
         return made;
@@ -632,7 +629,9 @@ BackupResult BackupStore::restore(std::string_view id, std::span<const fs::path>
             remove(made.id);
             made.id.clear();
         }
+        return made;
     }
+    prune();
     return made;
 }
 
