@@ -230,8 +230,9 @@ void TestTargetStart::aModuleThatBreaksARule()
     TargetBridge other(QStringLiteral("other"), QStringLiteral("Other"));
 
     write(QStringLiteral("fake_hyprctl.reply"), R"({"version": "0.57.2"})");
-    QTest::ignoreMessage(QtWarningMsg, "HyprConfig: the module of other breaks rule 3 of "
-                                       "core/modulecheck.h, so it is not used.");
+    QTest::ignoreMessage(QtWarningMsg,
+                         "HyprConfig: the module of other breaks the rule OutsideConfig "
+                         "of core/modulecheck.h, so it is not used.");
     std::vector<StartingTarget> targets;
     targets.push_back(starting(other, module));
     targets.push_back(starting(*m_target, *m_module));

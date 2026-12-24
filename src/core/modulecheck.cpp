@@ -127,6 +127,31 @@ std::optional<ModuleMistake> mistakeOfBoth(const ModuleInfo &a, const ModuleInfo
 
 } // namespace
 
+const char *nameOf(ModuleMistake mistake)
+{
+    switch (mistake) {
+    case ModuleMistake::BadId:
+        return "BadId";
+    case ModuleMistake::FileCount:
+        return "FileCount";
+    case ModuleMistake::BadPath:
+        return "BadPath";
+    case ModuleMistake::OutsideConfig:
+        return "OutsideConfig";
+    case ModuleMistake::BadFileName:
+        return "BadFileName";
+    case ModuleMistake::WrongFormat:
+        return "WrongFormat";
+    case ModuleMistake::NotOurName:
+        return "NotOurName";
+    case ModuleMistake::DifferentFiles:
+        return "DifferentFiles";
+    case ModuleMistake::SharedFile:
+        return "SharedFile";
+    }
+    return "";
+}
+
 std::vector<std::optional<ModuleMistake>> checkModules(std::span<const ModuleInfo *const> modules,
                                                        const fs::path &configFolder)
 {

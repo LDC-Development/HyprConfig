@@ -18,6 +18,7 @@
 #include <QTest>
 #include <set>
 #include <utility>
+#include <vector>
 
 using hyprconfig::core::AppPlaces;
 using hyprconfig::core::findAppPlaces;
@@ -130,9 +131,44 @@ class TestSchemaFolder : public QObject
         };
         const fs::path withSteps = configFrom(root / "link" / ".." / "config");
         const fs::path withLink = configFrom(root / "link");
+        const fs::path twoSteps = configFrom(root / "link/../inside/./new/config");
+        // Nothing can open this one, so it leads nowhere else.
+        const fs::path nowhere = root / "missing/../config";
+        const fs::path fromNowhere = configFrom(nowhere);
+
+        // The same for the home folder.
+        const QByteArray home = qgetenv("HOME");
+        const QByteArray state = qgetenv("XDG_STATE_HOME");
+        qputenv("HOME", QByteArray::fromStdString((root / "link" / "..").string()));
+        const fs::path relative = configFrom("relative");
+        qunsetenv("XDG_CONFIG_HOME");
+        qunsetenv("XDG_STATE_HOME");
+        const AppPlaces atHome = findAppPlaces(app);
+        // Never the folder that the app was started in. Without a place for the backups, there is
+        // no config folder either.
+        std::vector<AppPlaces> homeless;
+        for (const char *folder : {".", "..", "relative", ""}) {
+            qputenv("HOME", folder);
+            homeless.push_back(findAppPlaces(app));
+        }
+        qunsetenv("HOME");
+        homeless.push_back(findAppPlaces(app));
+        qputenv("XDG_CONFIG_HOME", before);
+        homeless.push_back(findAppPlaces(app));
+        qputenv("HOME", home);
+        qputenv("XDG_STATE_HOME", state);
         qputenv("XDG_CONFIG_HOME", before);
         QCOMPARE(withSteps, real / "config");
         QCOMPARE(withLink, root / "link");
+        QCOMPARE(twoSteps, real / "inside/new/config");
+        QCOMPARE(fromNowhere, nowhere);
+        QCOMPARE(relative, real / ".config");
+        QCOMPARE(atHome.config, real / ".config");
+        QCOMPARE(atHome.state, real / ".local/state/hyprconfig");
+        for (const AppPlaces &none : homeless) {
+            QCOMPARE(none.config, fs::path());
+            QCOMPARE(none.state, fs::path());
+        }
 
         // One sign of a build next to the program is enough to keep it away from the real ones,
         // also when the installed schemas are there.

@@ -15,6 +15,7 @@
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <string>
 
 using namespace hyprconfig::core;
@@ -136,6 +137,27 @@ class TestProgramRun : public QObject
         slow.timeout = 300ms;
         QCOMPARE(endOf(slow), ProgramEnd::Failed);
         QCOMPARE(calls(), QByteArray("-j\tversion\n"));
+    }
+
+    // The limit is for the program, and not for a thread that is busy with something else.
+    void aProgramThatEndsWhileNobodyLooks()
+    {
+        writeHomeFile(QStringLiteral("fake_hyprctl.reply"), "one");
+        ProgramCall quick = call();
+        quick.timeout = 1ms;
+        ProgramRun run(quick);
+        QSignalSpy finished(&run, &ProgramRun::finished);
+        run.start();
+        while (calls().isEmpty()) {
+            QThread::msleep(10);
+        }
+        QThread::msleep(300);
+        QVERIFY(finished.wait(15000));
+        QTest::qWait(50);
+        QCOMPARE(finished.size(), 1);
+        const auto result = finished.front().front().value<ProgramResult>();
+        QCOMPARE(result.end, ProgramEnd::Done);
+        QCOMPARE(result.output, std::string("one"));
     }
 
     void nothingToStart()

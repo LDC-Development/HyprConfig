@@ -14,6 +14,11 @@ ProgramRun::ProgramRun(ProgramCall call, QObject *parent)
 {
     m_timer->setSingleShot(true);
     connect(m_timer, &QTimer::timeout, this, [this] {
+        // This thread can be busy for longer than the program takes, for example while the window
+        // loads. A program that has ended by now ended in time: nobody had looked yet.
+        if (m_process != nullptr) {
+            m_process->waitForFinished(0);
+        }
         if (m_process != nullptr) {
             finish({});
         }
