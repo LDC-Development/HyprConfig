@@ -14,6 +14,8 @@ qt_add_qml_module(hyprconfig_bridge
         corebridge.h
         issuebridge.cpp
         issuebridge.h
+        operationbridge.cpp
+        operationbridge.h
         optionbridge.cpp
         optionbridge.h
         pagebridge.cpp
@@ -22,6 +24,8 @@ qt_add_qml_module(hyprconfig_bridge
         qmlvalue.h
         targetbridge.cpp
         targetbridge.h
+        targetfiles.h
+        targetoperations.cpp
         targetstart.cpp
         targetstart.h
         valueschemabridge.cpp

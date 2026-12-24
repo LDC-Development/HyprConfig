@@ -64,6 +64,50 @@ IssueValue IssueValue::from(const core::Issue &issue, const ValueSchemaBridge *n
     };
 }
 
+IssueValue IssueValue::about(IssueCode code, const QString &file)
+{
+    IssueValue issue = from({.code = code, .path = {}, .optionId = {}}, nullptr);
+    if (!file.isEmpty()) {
+        issue.message = messageOf(code, file);
+    }
+    return issue;
+}
+
+IssueValue IssueValue::aboutHalfWritten(IssueCode code, const QString &file)
+{
+    IssueValue issue = about(code, file);
+    issue.message =
+        file.isEmpty()
+            ? tr("Only some of the files were written, and they could not be put back. The newest "
+                 "backup has them all.")
+            : tr("%1 can't be written, and the files written before it could not be put back. The "
+                 "newest backup has them all.")
+                  .arg(file);
+    return issue;
+}
+
+QString IssueValue::messageOf(IssueCode code, const QString &file)
+{
+    switch (code) {
+    case IssueCode::ReadFailed:
+        return tr("%1 can't be opened.").arg(file);
+    case IssueCode::ParseFailed:
+        return tr("%1 has a mistake, so it can't be read.").arg(file);
+    case IssueCode::FileTooLarge:
+        return tr("%1 is too large to be read.").arg(file);
+    case IssueCode::WriteFailed:
+        return tr("%1 can't be written, so nothing was changed.").arg(file);
+    case IssueCode::ChangedOnDisk:
+        return tr("Another program changed %1, so nothing was saved yet. Check your changes and "
+                  "save again.")
+            .arg(file);
+    case IssueCode::OwnFileChanged:
+        return tr("%1 was changed outside HyprConfig, and saving replaces it.").arg(file);
+    default:
+        return messageOf(code, nullptr);
+    }
+}
+
 // A message never holds a part of the value, which may be sensitive (§9.1): only what the schema
 // says. It avoids counted nouns, so it needs no plural forms.
 QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
@@ -142,6 +186,27 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
         return tr("Another change is still running. Try again in a moment.");
     case IssueCode::NotUntested:
         return tr("There is no untested version to accept.");
+    case IssueCode::NothingToSave:
+        return tr("There are no changes to save.");
+    case IssueCode::UnsavedChanges:
+        return tr("There are changes that are not saved. Save or discard them first.");
+    case IssueCode::UnresolvedConflicts:
+        return tr("Another program changed some of the same settings. Choose which values to keep "
+                  "first.");
+    case IssueCode::UntestedVersion:
+        return tr("HyprConfig was not tested with the installed version. Confirm that you want to "
+                  "go on first.");
+    case IssueCode::BackupFailed:
+        return tr("The backup could not be made, so nothing was changed.");
+    case IssueCode::ReadFailed: // that of a file has its name
+        return tr("This backup can't be read, so nothing was changed.");
+    case IssueCode::WriteFailed:
+        return tr("The files can't be written, so nothing was changed.");
+    case IssueCode::ReloadFailed:
+        return tr("The files are saved, but the program did not load them. It will when it starts "
+                  "again.");
+    case IssueCode::NoSuchBackup:
+        return tr("This backup is not there any more.");
     default: // nothing reports the other codes yet
         return tr("Something went wrong.");
     }

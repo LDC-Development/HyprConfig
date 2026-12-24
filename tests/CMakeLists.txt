@@ -339,7 +339,7 @@ hyprconfig_set_compile_options(tst_module)
 
 add_test(NAME module COMMAND tst_module)
 
-qt_add_executable(tst_targetstore tst_targetstore.cpp fakemodule.h)
+qt_add_executable(tst_targetstore tst_targetstore.cpp fakemodule.h largewrites.h)
 target_link_libraries(tst_targetstore PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_targetstore)
 
@@ -361,7 +361,7 @@ hyprconfig_set_compile_options(tst_migrate)
 
 add_test(NAME migrate COMMAND tst_migrate)
 
-qt_add_executable(tst_bridge tst_bridge.cpp)
+qt_add_executable(tst_bridge tst_bridge.cpp watch.h)
 target_link_libraries(tst_bridge PRIVATE hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test)
 # The example schema (tests/data/schemas/README.md).
 target_compile_definitions(tst_bridge PRIVATE
@@ -370,3 +370,13 @@ target_compile_definitions(tst_bridge PRIVATE
 hyprconfig_set_compile_options(tst_bridge)
 
 add_test(NAME bridge COMMAND tst_bridge)
+
+qt_add_executable(tst_targetoperations
+    tst_targetoperations.cpp fakemodule.h largewrites.h watch.h
+)
+target_link_libraries(tst_targetoperations PRIVATE
+    hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test
+)
+hyprconfig_set_compile_options(tst_targetoperations)
+
+add_test(NAME targetoperations COMMAND tst_targetoperations)

@@ -50,7 +50,7 @@ class CoreBridge : public QObject
     [[nodiscard]] static int bridgeVersion() { return 1; }
     [[nodiscard]] QList<TargetBridge *> targets() const;
     [[nodiscard]] bool hasUnsavedChanges() const;
-    [[nodiscard]] static bool busy() { return false; }
+    [[nodiscard]] bool busy() const;
     // The core does not ask Hyprland anything yet.
     [[nodiscard]] static QStringList connectedMonitors() { return {}; }
     [[nodiscard]] static bool monitorsKnown() { return false; }
@@ -73,10 +73,13 @@ class CoreBridge : public QObject
     static CoreBridge *s_instance;
 
     void tellUnsavedChanges();
+    void tellBusy();
 
     std::vector<std::unique_ptr<TargetBridge>> m_targets;
     QString m_language;
-    bool m_hadUnsavedChanges = false; // when QML was last told
+    // When QML was last told.
+    bool m_hadUnsavedChanges = false;
+    bool m_wasBusy = false;
 };
 
 } // namespace hyprconfig::bridge

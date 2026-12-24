@@ -99,10 +99,17 @@ class IssueValue
     // schema of the part at the issue's path, for its bounds; null when there is none.
     [[nodiscard]] static IssueValue from(const core::Issue &issue, const ValueSchemaBridge *node);
 
+    // An issue that is about no value. `file` is the display name of the file it is about, empty
+    // when it is about none.
+    [[nodiscard]] static IssueValue about(core::IssueCode code, const QString &file = {});
+    // A write failed, and so did putting back what was already written.
+    [[nodiscard]] static IssueValue aboutHalfWritten(core::IssueCode code, const QString &file);
+
     friend bool operator==(const IssueValue &, const IssueValue &) = default;
 
   private:
     [[nodiscard]] static QString messageOf(core::IssueCode code, const ValueSchemaBridge *node);
+    [[nodiscard]] static QString messageOf(core::IssueCode code, const QString &file);
 };
 
 class EditResultValue
@@ -116,6 +123,12 @@ class EditResultValue
     QList<IssueValue> issues; // why the call was refused
 
     [[nodiscard]] bool ok() const { return issues.isEmpty(); }
+
+    // A call that was refused, for a reason that is about no value.
+    [[nodiscard]] static EditResultValue refused(core::IssueCode code)
+    {
+        return {.issues = {IssueValue::about(code)}};
+    }
 };
 
 } // namespace hyprconfig::bridge

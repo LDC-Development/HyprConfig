@@ -24,6 +24,7 @@ CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QStri
         target->setParent(this);
         connect(target.get(), &TargetBridge::hasUnsavedChangesChanged, this,
                 &CoreBridge::tellUnsavedChanges);
+        connect(target.get(), &TargetBridge::busyChanged, this, &CoreBridge::tellBusy);
     }
     s_instance = this;
 }
@@ -63,6 +64,19 @@ bool CoreBridge::hasUnsavedChanges() const
 {
     return std::ranges::any_of(m_targets,
                                [](const auto &target) { return target->hasUnsavedChanges(); });
+}
+
+bool CoreBridge::busy() const
+{
+    return std::ranges::any_of(m_targets, [](const auto &target) { return target->busy(); });
+}
+
+void CoreBridge::tellBusy()
+{
+    const bool now = busy();
+    if (now != std::exchange(m_wasBusy, now)) {
+        emit busyChanged();
+    }
 }
 
 void CoreBridge::tellUnsavedChanges()
