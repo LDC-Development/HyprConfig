@@ -43,6 +43,7 @@
     "panel.height:title": "Altura",
     "panel.height:description": "Altura de um painel em cima ou embaixo da tela.",
     "panel.height:keywords": ["tamanho", "espessura"],
+    "panel.height:whenHint": "Só vale para um painel em cima ou embaixo.",
     "panel.margins:title": "Margens",
     "panel.margins:description": "Espaço entre o painel e as bordas da tela.",
     "panel.margins/properties/top:title": "Em cima",

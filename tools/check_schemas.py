@@ -1122,6 +1122,11 @@ class DocumentChecker:
                 yield Problem(step(place, "replacement"), "names no option of this file")
         if "x-when" in option:
             yield from self._condition(option["x-when"], step(where, "x-when"), 1)
+        if "x-whenHint" in option:
+            place = step(where, "x-whenHint")
+            if "x-when" not in option:
+                yield Problem(place, "only allowed next to x-when")
+            yield from check_text(option["x-whenHint"], place, long=True)
 
     def _since_until(self, option: dict[str, Any], where: str) -> Iterator[Problem]:
         problems: list[Problem] = []
@@ -1399,6 +1404,8 @@ def text_keys(document: dict[str, Any]) -> Iterator[str]:
         yield from node_text_keys(option, name)
         if "x-keywords" in option:
             yield f"{name}:keywords"
+        if "x-whenHint" in option:
+            yield f"{name}:whenHint"
         if "message" in option.get("x-deprecation", {}):
             yield f"{name}:deprecation"
     for migration in document["storage"].get("migrations", []):
