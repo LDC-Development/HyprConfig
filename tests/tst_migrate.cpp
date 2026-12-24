@@ -300,6 +300,8 @@ class MigrateTest : public QObject
     void aPartOfAnOptionStays();
     void aKeyWithMonitorsInsideStays();
     void aDeprecatedKeyIsNotInUse();
+    void theCommandsThatAreDeleted();
+    void theCommandOfAMonitorIsDeleted();
 };
 
 void MigrateTest::aRenameMovesTheValue()
@@ -842,6 +844,82 @@ void MigrateTest::aDeprecatedKeyIsNotInUse()
                                     step("moved", "1.1.0", "a", "b")));
     QCOMPARE(found(schemas, oneFile(R"({"a":1})")), "moved 0");
     QCOMPARE(all(schemas, oneFile(R"({"a":1})")), "main {b:1}");
+}
+
+// The ids of the migrations that delete a command.
+std::string deleting(const std::vector<SchemaFile> &schemas, const std::vector<FileTree> &files)
+{
+    std::string ids;
+    for (const FoundMigration &one : findMigrations(schemas, testLocations(), kNewest, files)) {
+        if (deletesCommand(schemas, testLocations(), files, one)) {
+            ids += schemas[one.schema].migrations[one.migration].id + ' ';
+        }
+    }
+    return ids;
+}
+
+void MigrateTest::theCommandsThatAreDeleted()
+{
+    const auto gone = [](const std::string &id, const std::string &path) {
+        return R"({ "id": ")" + id + R"(", "in": "2.0.0", "op": "remove",
+                    "at": { "location": "main", "path": )" +
+               path + " } }";
+    };
+    // Only the old version has the command `run.command`.
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(schemaWith("1.0.0", "2.0.0", ""));
+    schemas.push_back(schemaWithKey("2.0.0", "null", "a", std::string(kInteger),
+                                    gone("key", R"(["run", "command"])") + ',' +
+                                        gone("part", R"(["n", "old"])") + ',' +
+                                        gone("inside", R"(["run", "command", "x"])") + ',' +
+                                        step("moved", "2.0.0", "style", "b")));
+    QCOMPARE(deleting(schemas, oneFile(R"({"run":{"command":"ls"},"n":{"old":1},"style":"x"})")),
+             "key ");
+    // Whatever the value is: it can be one that the program ran anyway.
+    QCOMPARE(deleting(schemas, oneFile(R"({"run":{"command":{"x":1}}})")), "key inside ");
+    QCOMPARE(deleting(schemas, oneFile(R"({"n":{"old":1},"style":"x"})")), "");
+
+    // The table around it, when the command is there.
+    schemas.pop_back();
+    schemas.push_back(schemaWithKey("2.0.0", "null", "a", std::string(kInteger),
+                                    gone("table", R"(["run"])") + ',' + gone("n", R"(["n"])")));
+    QCOMPARE(deleting(schemas, oneFile(R"({"run":{"command":"ls"},"n":{"whole":1}})")), "table ");
+    QCOMPARE(deleting(schemas, oneFile(R"({"run":{"other":1},"n":{"whole":1}})")), "");
+    // In one of the files is enough. The same key of another file is no command.
+    std::vector<FileTree> files = oneFile(R"({"run":{"other":1}})");
+    files.push_back(file("main", R"({"run":{"command":"ls"}})"));
+    QCOMPARE(deleting(schemas, files), "table ");
+    std::vector<SchemaFile> elsewhere;
+    elsewhere.push_back(schemaWith("1.0.0", "2.0.0", ""));
+    elsewhere.push_back(schemaWithKey("2.0.0", "null", "a", std::string(kInteger),
+                                      R"({ "id": "gone", "in": "2.0.0", "op": "remove",
+                                           "at": { "location": "secrets", "path": ["run"] } })"));
+    files.clear();
+    files.push_back(file("secrets", R"({"run":{"command":"ls"}})"));
+    QCOMPARE(found(elsewhere, files), "gone 0");
+    QCOMPARE(deleting(elsewhere, files), "");
+}
+
+void MigrateTest::theCommandOfAMonitorIsDeleted()
+{
+    std::vector<SchemaFile> schemas;
+    schemas.push_back(parsedSchema(R"({ "hyprconfigSchema": 1, "target": "test_shell",
+        "title": "Test", "versions": { "min": "1.0.0", "max": "2.0.0" },
+        "groups": [ { "id": "all", "title": "All", "sections": [
+          { "id": "main", "options": ["run"] } ] } ],
+        "options": { "run": { "type": "string", "default": "", "title": "Run",
+                              "x-executes": true, "x-scopes": ["monitor"] } },
+        "storage": { "bindings": { "run": { "monitor": {
+          "location": "main_keys", "path": ["screens", "{monitor}", "run"] } } } } })"));
+    schemas.push_back(schemaWithKey("2.0.0", "null", "a", std::string(kInteger),
+                                    R"({ "id": "all", "in": "2.0.0", "op": "remove",
+                                         "at": { "location": "main", "path": ["screens"] } },
+                                       { "id": "one", "in": "2.0.0", "op": "remove",
+                                         "at": { "location": "main",
+                                                 "path": ["screens", "DP-1"] } })"));
+    QCOMPARE(deleting(schemas, oneFile(R"({"screens":{"DP-1":{"run":"ls"}}})")), "all one ");
+    QCOMPARE(deleting(schemas, oneFile(R"({"screens":{"DP-1":{},"DP-2":{"run":"ls"}}})")), "all ");
+    QCOMPARE(deleting(schemas, oneFile(R"({"screens":{"DP-1":{"size":1}}})")), "");
 }
 
 } // namespace

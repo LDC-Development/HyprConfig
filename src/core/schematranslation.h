@@ -3,6 +3,7 @@
 #include "core/json.h"
 #include "core/scalarschema.h"
 #include "core/schemacatalog.h"
+#include "core/schemamigrations.h"
 #include "core/valueschema.h"
 
 #include <functional>
@@ -16,8 +17,7 @@
 //
 // A key of a translation file is a place, `:`, and a field: "panel.height:title". The place comes
 // from the ids in the schema, so the schema itself holds no key. The functions below give those
-// places, but not that of a migration's note, which nothing shows yet. What they give is only for
-// looking up a text, never part of a path or a command.
+// places. What they give is only for looking up a text, never part of a path or a command.
 //
 // The English texts stay in the schema: they are used where a translation has none, and the search
 // needs both (ui-bridge §5.2).
@@ -54,6 +54,7 @@ struct Translation
 inline constexpr std::string_view kTargetPlace = "target";
 [[nodiscard]] std::string placeOf(const Page &page);
 [[nodiscard]] std::string placeOf(const Page &page, const Section &section);
+[[nodiscard]] std::string placeOf(const Migration &migration);
 
 // The search words of an option: the translated ones, then the English ones (ui-bridge §6.1). The
 // views are into the option and the translation.

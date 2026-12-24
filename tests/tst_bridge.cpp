@@ -1726,7 +1726,7 @@ void TestBridge::everyTranslationIsShown()
         }
     }
     missing.subtract(shown);
-    // Migrations are not on the bridge yet.
+    // Migrations are only there with the user's files: see tst_targetoperations.cpp.
     QCOMPARE(missing, QSet<QString>{QStringLiteral("migration/weather_token_moved:note")});
 }
 

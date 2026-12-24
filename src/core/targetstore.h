@@ -3,8 +3,10 @@
 #include "core/backupstore.h"
 #include "core/issue.h"
 #include "core/json.h"
+#include "core/migrate.h"
 #include "core/module.h"
 #include "core/optionvalues.h"
+#include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
 #include "core/targetedit.h"
@@ -68,6 +70,28 @@ struct StoreResult
                                           // "restart"`, as indexes in Catalog::options, sorted
 };
 
+// A migration that applies to the files of the target now (ui-bridge §11).
+struct PendingMigration
+{
+    std::size_t schema = 0;    // index in the schemas
+    std::size_t migration = 0; // index in SchemaFile::migrations
+    // The files it changes, with the one that a Rename leads to.
+    std::vector<std::filesystem::path> files;
+    // The option that its new key belongs to, as an index in Catalog::options of the target's own
+    // schema. None for a Remove, or when that schema has no such option.
+    std::optional<std::size_t> option;
+    bool conflict = false;       // a Rename that finds values at both keys: the user chooses
+    bool deletesCommand = false; // see core::deletesCommand()
+
+    friend bool operator==(const PendingMigration &, const PendingMigration &) = default;
+};
+
+struct MigrationAnswer
+{
+    std::string id; // Migration::id
+    MigrationChoice choice = MigrationChoice::Apply;
+};
+
 // What another program changed since the app read the files of the target.
 struct OutsideChanges
 {
@@ -123,8 +147,21 @@ class TargetStore
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
 
-    // Lets the next save replace a file of HyprConfig that something else changed. It holds until
-    // a save or an undo has written.
+    // The migrations that apply to what the files hold, as values() has it, in the order they run
+    // in. None without a load() that worked. `schemas` are all the files of the target, from
+    // loadSchemas(), with the one of this object among them.
+    [[nodiscard]] std::vector<PendingMigration>
+    migrations(std::span<const schema::SchemaFile> schemas) const;
+
+    // Runs the chosen migrations, and leaves the others alone (applyMigrations()). The files are
+    // checked, backed up and written as in a save(), from its step 2 on.
+    //
+    // NoSuchMigration, BadChoice and TargetNotReady come before anything is written.
+    [[nodiscard]] StoreResult migrate(std::span<const schema::SchemaFile> schemas,
+                                      std::span<const MigrationAnswer> answers);
+
+    // Lets the next save or migration replace a file of HyprConfig that something else changed. It
+    // holds until a save or an undo has written.
     void acceptChangedOwnFile() { m_accepted = true; }
 
     // The backups, newest first. The app's own state is not among their files.
@@ -178,6 +215,13 @@ class TargetStore
 
     // The file that a change goes to. Nothing for an option that can't be set in that scope.
     [[nodiscard]] std::optional<FileId> fileOf(const ValueChange &change) const;
+
+    // What the files hold, for the migrations.
+    [[nodiscard]] std::vector<FileTree> trees() const;
+    // The file that a migration means, which may not be there.
+    [[nodiscard]] FileId fileOf(std::string_view pathRoot, std::string monitor) const;
+    // The option of the target's schema that the key at `place` belongs to.
+    [[nodiscard]] std::optional<std::size_t> optionOf(const schema::Place &place) const;
 
     // The files of a group: the one it has, or that of each monitor that has one.
     [[nodiscard]] std::variant<std::vector<FileId>, FileProblem>

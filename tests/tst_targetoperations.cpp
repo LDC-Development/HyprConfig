@@ -9,15 +9,18 @@
 #include "core/bridge/conflictbridge.h"
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
+#include "core/bridge/migrationbridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/confirmedversions.h"
 #include "core/filewatch.h"
 #include "core/issue.h"
+#include "core/migrate.h"
 #include "core/module.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
+#include "core/schemamigrations.h"
 #include "core/schemasyntax.h"
 #include "core/targetstore.h"
 #include "core/versiondetect.h"
@@ -48,6 +51,9 @@
 #include <QtEnvironmentVariables>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
 #include <span>
 #include <string>
 #include <string_view>
@@ -95,6 +101,47 @@ constexpr std::string_view kSchema = R"j({
       "old": { "global": { "location": "main", "path": ["old"] } },
       "gap": { "global": { "location": "own", "path": ["gap"] } },
       "tint": { "global": { "location": "own", "path": ["tint"] }, "colorEncoding": "hypr_rgba" }
+    },
+    "migrations": [
+      { "id": "launcher", "in": "1.3.0", "op": "remove", "note": "Copy it by hand.",
+        "at": { "location": "main", "path": ["launcher"] } },
+      { "id": "height", "in": "1.2.0", "op": "rename",
+        "from": { "location": "main", "path": ["panel", "height"] },
+        "to": { "location": "main", "path": ["panel", "size"] } },
+      { "id": "monitor_height", "in": "1.2.0", "op": "rename",
+        "from": { "location": "main_monitor", "path": ["panel", "height"] },
+        "to": { "location": "main_monitor", "path": ["panel", "size"] } },
+      { "id": "lazy", "in": "1.2.0", "op": "rename",
+        "from": { "location": "main", "path": ["lazy"] },
+        "to": { "location": "main", "path": ["slow"] } },
+      { "id": "space", "in": "1.2.0", "op": "rename",
+        "from": { "location": "own", "path": ["space"] },
+        "to": { "location": "own", "path": ["gap"] } },
+      { "id": "aged", "in": "1.2.0", "op": "retype", "convert": { "name": "int_to_bool" },
+        "at": { "location": "main", "path": ["old"] } },
+      { "id": "slower", "in": "1.2.0", "op": "remove",
+        "at": { "location": "main", "path": ["slower"] } },
+      { "id": "later", "in": "1.9.0", "op": "remove",
+        "at": { "location": "main", "path": ["later"] } }
+    ]
+  }
+})j";
+
+// The one before it, with a command that is gone.
+constexpr std::string_view kOlderSchema = R"j({
+  "hyprconfigSchema": 1,
+  "target": "test_shell",
+  "title": "Test",
+  "versions": { "min": "0.5.0", "max": "1.0.0" },
+  "groups": [ { "id": "all", "title": "All", "sections": [ { "id": "main", "options": [
+    "command"
+  ] } ] } ],
+  "options": {
+    "command": { "type": "string", "default": "", "title": "Command", "x-executes": true }
+  },
+  "storage": {
+    "bindings": {
+      "command": { "global": { "location": "main", "path": ["launcher", "command"] } }
     }
   }
 })j";
@@ -119,13 +166,15 @@ const core::schema::Locations &testLocations()
 
 std::vector<core::schema::SchemaFile> testSchemas()
 {
-    auto read = core::schema::parseSchemaFile(kSchema, "test_shell", testLocations());
-    auto *file = std::get_if<core::schema::SchemaFile>(&read);
-    if (file == nullptr) {
-        qFatal("the test's schema is not valid");
-    }
     std::vector<core::schema::SchemaFile> files;
-    files.push_back(std::move(*file));
+    for (const std::string_view text : {kSchema, kOlderSchema}) {
+        auto read = core::schema::parseSchemaFile(text, "test_shell", testLocations());
+        auto *file = std::get_if<core::schema::SchemaFile>(&read);
+        if (file == nullptr) {
+            qFatal("a schema of the test is not valid");
+        }
+        files.push_back(std::move(*file));
+    }
     return files;
 }
 
@@ -290,6 +339,40 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_target->conflicts().size(), 1);
     }
 
+    // "height lazy!": the ids of the list, with `!` for a conflict.
+    [[nodiscard]] QString migrations() const
+    {
+        QStringList ids;
+        for (const MigrationBridge *migration : m_target->migrations()) {
+            ids.append(migration->id() + (migration->conflict() ? u"!" : u""));
+        }
+        return ids.join(u' ');
+    }
+
+    [[nodiscard]] MigrationBridge *migration(const char *id) const
+    {
+        for (MigrationBridge *migration : m_target->migrations()) {
+            if (migration->id() == QLatin1StringView(id)) {
+                return migration;
+            }
+        }
+        qFatal("there is no migration %s", id);
+    }
+
+    static QVariantMap choose(const QVariant &id,
+                              const QVariant &choice = static_cast<int>(MigrationBridge::Apply))
+    {
+        return {{QStringLiteral("id"), id}, {QStringLiteral("choice"), choice}};
+    }
+
+    // Applies them, up to the report for the module.
+    void migrate(const QVariantList &choices)
+    {
+        QVERIFY(m_target->applyMigrations(choices).ok());
+        QVERIFY(m_target->busy());
+        QCoreApplication::processEvents();
+    }
+
   private slots:
     void init()
     {
@@ -330,6 +413,14 @@ class TestTargetOperations : public QObject
         QVERIFY(same(Operations::ReloadNotNeeded, ReloadResult::NotNeeded));
         QVERIFY(same(Operations::ReloadDone, ReloadResult::Done));
         QVERIFY(same(Operations::ReloadFailed, ReloadResult::Failed));
+        using Op = core::schema::Migration::Op;
+        QVERIFY(same(MigrationBridge::Rename, Op::Rename));
+        QVERIFY(same(MigrationBridge::Remove, Op::Remove));
+        QVERIFY(same(MigrationBridge::Retype, Op::Retype));
+        QVERIFY(same(MigrationBridge::RenameValue, Op::RenameValue));
+        QVERIFY(same(MigrationBridge::Apply, core::MigrationChoice::Apply));
+        QVERIFY(same(MigrationBridge::KeepNew, core::MigrationChoice::KeepNew));
+        QVERIFY(same(MigrationBridge::UseOld, core::MigrationChoice::UseOld));
     }
 
     // ---- saving --------------------------------------------------------------------------------
@@ -1208,6 +1299,287 @@ class TestTargetOperations : public QObject
     }
 
     // ---- from QML ------------------------------------------------------------------------------
+
+    // ---- migrations ----------------------------------------------------------------------------
+
+    void theMigrationsOfTheFiles()
+    {
+        put(m_main, R"({"panel": {"height": 4}, "launcher": {"command": "ls"}, "later": 1})");
+        put(m_monitor, R"({"panel": {"height": 5}})");
+        open();
+        QCOMPARE(migrations(), QStringLiteral("height monitor_height launcher"));
+
+        const MigrationBridge *height = migration("height");
+        QCOMPARE(height->op(), MigrationBridge::Rename);
+        QCOMPARE(height->inVersion(), QStringLiteral("1.2.0"));
+        QCOMPARE(height->summary(),
+                 QStringLiteral("Rename panel.height to panel.size in shell.json"));
+        QCOMPARE(height->note(), QString());
+        QCOMPARE(height->option(), option("size"));
+        QCOMPARE(height->files(), QStringList{QStringLiteral("~/config/app/shell.json")});
+        QVERIFY(!height->conflict() && !height->deletesCommand() && !height->movesCommand());
+        QCOMPARE(migration("monitor_height")->files(),
+                 QStringList{QStringLiteral("~/config/app/monitors/DP-1/shell.json")});
+
+        const MigrationBridge *launcher = migration("launcher");
+        QCOMPARE(launcher->op(), MigrationBridge::Remove);
+        QCOMPARE(launcher->summary(), QStringLiteral("Remove launcher from shell.json"));
+        QCOMPARE(launcher->note(), QStringLiteral("Copy it by hand."));
+        QCOMPARE(launcher->option(), nullptr);
+        QVERIFY(launcher->deletesCommand());
+
+        // The rename is not done, so the option has no value yet.
+        QVERIFY(!option("size")->isSetIn({}));
+
+        // A removed key has no option, also when one is stored there.
+        put(m_main, R"({"slower": "text"})");
+        open();
+        QCOMPARE(migration("slower")->option(), nullptr);
+    }
+
+    void aMigration()
+    {
+        put(m_main, R"({"other": [1], "panel": {"height": 4}, "launcher": {"command": "ls"}})");
+        open();
+        const QSignalSpy changed(m_target, &TargetBridge::migrationsChanged);
+        const QPointer<MigrationBridge> before = migration("height");
+        migrate({choose(QStringLiteral("height"))});
+        QCOMPARE(option("size")->valueIn({}), QVariant(4));
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(m_results.empty()); // the module has not answered
+        QCOMPARE(m_module->reports.back().files.size(), 1);
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(m_results.size(), 1);
+        QCOMPARE(m_results.back().operation, Operations::Migrate);
+        QCOMPARE(m_results.back().outcome, Operations::Done);
+        QVERIFY(!m_results.back().restartNeeded);
+
+        // Nothing else in the file changed, and the one that was not chosen is still there.
+        const QJsonObject file = QJsonDocument::fromJson(contentOf(m_main).toUtf8()).object();
+        QCOMPARE(file, QJsonDocument::fromJson(
+                           R"({"other": [1], "panel": {"size": 4}, "launcher": {"command": "ls"}})")
+                           .object());
+        QCOMPARE(migrations(), QStringLiteral("launcher"));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(before.isNull());
+
+        // One backup, and an undo gives the old key back.
+        QCOMPARE(m_target->backups().size(), 1);
+        QCOMPARE(m_target->backups().constFirst()->reason(), BackupBridge::Migrate);
+        QCOMPARE(m_target->backups().constFirst()->id(), m_results.back().backupId);
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(migrations(), QStringLiteral("height launcher"));
+    }
+
+    // The deletion that the user confirmed, and an option that needs a restart.
+    void severalAtOnce()
+    {
+        put(m_main, R"({"lazy": true, "old": 1, "launcher": {"command": "ls"}})");
+        open();
+        QCOMPARE(migrations(), QStringLiteral("lazy aged launcher"));
+        QCOMPARE(migration("aged")->summary(),
+                 QStringLiteral("Convert old to its new form in shell.json"));
+        migrate({
+            choose(QStringLiteral("launcher")),
+            choose(QStringLiteral("aged")),
+            choose(QStringLiteral("lazy")),
+        });
+        QVERIFY(m_module->reports.back().needsReload);
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(QJsonDocument::fromJson(contentOf(m_main).toUtf8()).object(),
+                 QJsonDocument::fromJson(R"({"old": true, "slow": true})").object());
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("slow")});
+        QCOMPARE(m_target->backups().size(), 1);
+        QCOMPARE(migrations(), QString());
+    }
+
+    void aMigrationWithAConflict()
+    {
+        const auto apply = [this](MigrationBridge::Choice choice) {
+            put(m_main, R"({"panel": {"height": 4, "size": 2}})");
+            open();
+            QCOMPARE(migrations(), QStringLiteral("height!"));
+            migrate({choose(QStringLiteral("height"), static_cast<int>(choice))});
+            m_module->answerLast(ReloadResult::NotNeeded);
+            QCOMPARE(migrations(), QString());
+        };
+        apply(MigrationBridge::KeepNew);
+        QCOMPARE(option("size")->valueIn({}), QVariant(2));
+        apply(MigrationBridge::UseOld);
+        QCOMPARE(option("size")->valueIn({}), QVariant(4));
+    }
+
+    void whatMigrationsAreRefusedFor()
+    {
+        const auto codes = [this](const QVariantList &choices) {
+            return codesOf(m_target->applyMigrations(choices).issues);
+        };
+        const QString height = QStringLiteral("height");
+        put(m_main, R"({"panel": {"height": 4}, "lazy": true, "slow": false, "later": 1})");
+        open();
+        QCOMPARE(migrations(), QStringLiteral("height lazy!"));
+        const QString before = contentOf(m_main);
+
+        const Codes unknown{IssueCode::NoSuchMigration};
+        QCOMPARE(codes({choose(QStringLiteral("later"))}), unknown);
+        QCOMPARE(codes({choose(height), choose(QStringLiteral("x"))}), unknown);
+        QCOMPARE(codes({choose(1)}), unknown);
+        QCOMPARE(codes({height}), unknown);
+        QCOMPARE(codes({QVariant()}), unknown);
+
+        const Codes bad{IssueCode::BadChoice};
+        const QString lazy = QStringLiteral("lazy");
+        QCOMPARE(codes({choose(height, static_cast<int>(MigrationBridge::KeepNew))}), bad);
+        QCOMPARE(codes({choose(lazy)}), bad);
+        QCOMPARE(codes({choose(lazy, 3)}), bad);
+        QCOMPARE(codes({choose(lazy, -1)}), bad);
+        QCOMPARE(codes({choose(lazy, 1.5)}), bad);
+        QCOMPARE(codes({choose(lazy, QStringLiteral("UseOld"))}), bad);
+        QCOMPARE(codes({choose(height, QVariant())}), bad);
+        QCOMPARE(codes({choose(height), choose(height)}), bad);
+
+        QVERIFY(option("old")->set(true).ok());
+        QCOMPARE(codes({choose(height)}), Codes{IssueCode::UnsavedChanges});
+        QVERIFY(m_target->discardChanges().ok());
+        QCOMPARE(contentOf(m_main), before);
+        QVERIFY(!m_target->busy());
+
+        QVERIFY(m_target->applyMigrations({choose(height)}).ok());
+        QCOMPARE(codes({choose(height)}), Codes{IssueCode::Busy});
+        QCOMPARE(codesOf(option("old")->set(true).issues), Codes{IssueCode::Busy});
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(m_results.size(), 1);
+
+        // None at all is an operation with nothing to do.
+        QVERIFY(m_target->applyMigrations({}).ok());
+        QCoreApplication::processEvents();
+        QCOMPARE(m_results.back().outcome, Operations::Done);
+        QCOMPARE(m_results.back().backupId, QString());
+
+        open({.major = 2, .minor = 1});
+        QCOMPARE(codes({choose(lazy, 1)}), Codes{IssueCode::UntestedVersion});
+        QVERIFY(m_target->confirmUntestedVersion().ok());
+        QVERIFY(m_target->applyMigrations({choose(lazy, 1)}).ok());
+
+        TargetBridge other(std::move(testSchemas().front()), {.major = 1});
+        QCOMPARE(other.migrations().size(), 0);
+        QCOMPARE(codesOf(other.applyMigrations({}).issues), Codes{IssueCode::TargetNotReady});
+    }
+
+    // The files are checked first, and then nothing is written.
+    void aFileThatChangedBeforeTheMigration()
+    {
+        put(m_main, R"({"panel": {"height": 4}})");
+        open();
+        QVERIFY(m_target->applyMigrations({choose(QStringLiteral("height"))}).ok());
+        put(m_main, R"({"panel": {"height": 5}, "lazy": true})");
+        QCoreApplication::processEvents();
+        QCOMPARE(m_results.back().outcome, Operations::ChangedOnDisk);
+        QCOMPARE(m_results.back().operation, Operations::Migrate);
+        QCOMPARE(contentOf(m_main), QStringLiteral(R"({"panel": {"height": 5}, "lazy": true})"));
+        QCOMPARE(m_target->backups().size(), 0);
+        QCOMPARE(migrations(), QStringLiteral("height lazy"));
+
+        migrate({choose(QStringLiteral("height"))});
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(option("size")->valueIn({}), QVariant(5));
+    }
+
+    // The list follows the files, also when they can't be read.
+    void theMigrationsFollowTheFiles()
+    {
+        put(m_main, R"({"panel": {"height": 4}})");
+        open();
+        const QSignalSpy changed(m_target, &TargetBridge::migrationsChanged);
+        put(m_main, R"({"panel": {"height": 5}})");
+        QTRY_COMPARE(m_reloaded.size(), 1);
+        QCOMPARE(changed.size(), 0); // the same migration
+        put(m_main, R"({"panel": {"size": 5}, "lazy": true})");
+        QTRY_COMPARE(migrations(), QStringLiteral("lazy"));
+        put(m_main, "{");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        QCOMPARE(migrations(), QString());
+        QCOMPARE(codesOf(m_target->applyMigrations({}).issues), Codes{IssueCode::TargetNotReady});
+        QCOMPARE(changed.size(), 2);
+    }
+
+    // The values of a file that HyprConfig writes are in the app's own state.
+    void aMigrationOfAFileOfHyprConfig()
+    {
+        open();
+        QVERIFY(option("gap")->set(3).ok());
+        save();
+        // As an older version of the target had it.
+        const fs::path state = m_state / "values" / "test_shell" / "own.json";
+        QString text = contentOf(state);
+        QVERIFY(text.contains(QStringLiteral("\"gap\"")));
+        put(state, text.replace(QStringLiteral("\"gap\""), QStringLiteral("\"space\""))
+                       .toUtf8()
+                       .constData());
+        open();
+        QCOMPARE(migrations(), QStringLiteral("space"));
+        QCOMPARE(migration("space")->summary(),
+                 QStringLiteral("Rename space to gap in hyprconfig.lua"));
+        QVERIFY(!option("gap")->isSetIn({}));
+
+        // Changed by hand: the user has to agree first.
+        const QString ours = contentOf(m_own);
+        put(m_own, "-- mine\n");
+        migrate({choose(QStringLiteral("space"))});
+        QCOMPARE(m_results.back().outcome, Operations::NeedsConfirmation);
+        QCOMPARE(codesOf(m_results.back().issues), Codes{IssueCode::OwnFileChanged});
+        QCOMPARE(contentOf(m_own), QStringLiteral("-- mine\n"));
+        QVERIFY(m_target->acceptChangedOwnFile().ok());
+        migrate({choose(QStringLiteral("space"))});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_results.back().outcome, Operations::Done);
+        QCOMPARE(option("gap")->valueIn({}), QVariant(3));
+        QCOMPARE(contentOf(m_own), ours);
+        QCOMPARE(migrations(), QString());
+    }
+
+    void migrationsFromQml()
+    {
+        put(m_main, R"({"panel": {"height": 4, "size": 2}, "launcher": {"command": "ls"}})");
+        open();
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQml
+            import HyprConfig.Core
+            QtObject {
+                readonly property Target target: Core.targets[0]
+                readonly property int count: target.migrations.length
+                function apply(): string {
+                    const choices = target.migrations.map(m => ({
+                        id: m.id, choice: m.conflict ? Migration.UseOld : Migration.Apply }))
+                    const wrong = target.applyMigrations([{ id: "height" }])
+                    return JSON.stringify([target.migrations.map(m => [m.summary, m.deletesCommand,
+                        m.op === Migration.Remove, m.option?.id ?? null]), wrong.issues[0].message,
+                        wrong.issues[0].code === Issue.BadChoice,
+                        target.applyMigrations(choices).ok])
+                }
+            })",
+                          QUrl(QStringLiteral("test.qml")));
+        const std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QCOMPARE(object->property("count").toInt(), 2);
+        QString text;
+        QVERIFY(QMetaObject::invokeMethod(object.get(), "apply", Q_RETURN_ARG(QString, text)));
+        QCOMPARE(text,
+                 QStringLiteral(R"([[["Rename panel.height to panel.size in shell.json",false,)"
+                                R"(false,"size"],["Remove launcher from shell.json",true,true,)"
+                                R"(null]],"This is not one of the choices for this update of )"
+                                R"(your files.",true,true])"));
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(object->property("count").toInt(), 0);
+        QCOMPARE(option("size")->valueIn({}), QVariant(4));
+    }
 
     void theSameFromQml()
     {
