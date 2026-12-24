@@ -193,6 +193,11 @@ running Hyprland. Code that needs `hyprctl` gets a fake one in tests:
 
 The same applies to any other external program the app may start.
 
+The app itself is safe to run from the build tree. `main()` gets the path of `hyprctl` from
+`src/core/appplaces.h`: only the installed app gets `/usr/bin/hyprctl`. Any other build asks
+`fake-hyprctl`, which CMake puts next to it, and keeps its own state in `build/state`. To see the app
+with another version of Hyprland, change the version in `build/fake-hyprctl`.
+
 ## Optional tools
 
 A test may need a tool that is not always installed. The Lua round-trip test needs a Lua
@@ -222,8 +227,7 @@ A control receives the `Option` it edits as a required property (`docs/contracts
 
 - **The real bridge in tests.** `tst_qmlwindow.cpp` makes the one `Core` before any QML is loaded,
   with a target on `tests/data/schemas/example_shell/1.0.json` and one on a small schema written
-  there. The second can be put in any state from a test (`become(Target.Failed, …)`), because the
-  bridge itself only makes targets that are ready until #85.
+  there. The second can be put in any state from a test (`become(Target.Failed, …)`).
 - **The fake bridge.** The real one can't edit yet (#90), so the tests of the controls use a
   stand-in in `tests/fakes/bridge/`, in the same QML module, and a second copy of the controls
   compiled against it. It builds each option from a schema node with the real core readers

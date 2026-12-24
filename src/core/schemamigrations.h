@@ -63,7 +63,9 @@ struct Migration
     // not overlap, so after a run nothing is left at `from`.
     std::optional<Place> to;
 
-    std::optional<Conversion> conversion; // always set for a Retype, never for Remove, RenameValue
+    // Always set for a Retype, and never for a Remove or a RenameValue. An option of the same file
+    // is stored where the converted value goes.
+    std::optional<Conversion> conversion;
 
     // For a RenameValue. An option of the same file is stored at `from`, and each `to` is in its
     // `enum`. No value is both an old and a new one, so running it twice changes nothing.

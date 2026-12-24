@@ -1,0 +1,159 @@
+// Tests for finding what the app needs (core/schemafolder.h and core/appplaces.h), in the build
+// tree and after an install. The install goes to a temporary folder, as a package build does.
+
+#include "core/appplaces.h"
+#include "core/schemafolder.h"
+#include "core/versiondetect.h"
+
+#include <filesystem>
+#include <fstream>
+#include <QByteArray>
+#include <QFile>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QString>
+#include <QStringList>
+#include <QTemporaryDir>
+#include <QtEnvironmentVariables>
+#include <QTest>
+#include <set>
+#include <utility>
+
+using hyprconfig::core::AppPlaces;
+using hyprconfig::core::findAppPlaces;
+using hyprconfig::core::schema::findSchemaFolder;
+namespace fs = std::filesystem;
+
+namespace {
+
+// Set by tests/CMakeLists.txt.
+fs::path fromCMake(const char *name)
+{
+    return {QFile::encodeName(qEnvironmentVariable(name)).toStdString()};
+}
+
+std::set<fs::path> filesIn(const fs::path &folder)
+{
+    std::set<fs::path> files;
+    for (const auto &entry : fs::recursive_directory_iterator(folder)) {
+        if (entry.is_regular_file()) {
+            files.insert(entry.path().lexically_relative(folder));
+        }
+    }
+    return files;
+}
+
+class TestSchemaFolder : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir m_dir;
+
+    [[nodiscard]] fs::path dir() const { return {m_dir.path().toStdString()}; }
+
+  private slots:
+    void initTestCase() { QVERIFY(m_dir.isValid()); }
+
+    void fromTheBuildTree()
+    {
+        const fs::path found =
+            findSchemaFolder(fromCMake("HYPRCONFIG_TEST_APP")).value_or(fs::path());
+        QVERIFY(fs::is_directory(found));
+        QVERIFY(fs::equivalent(found, fromCMake("HYPRCONFIG_TEST_SCHEMAS")));
+    }
+
+    // An app in the build tree never asks the Hyprland that is running.
+    void placesInTheBuildTree()
+    {
+        const fs::path app = fromCMake("HYPRCONFIG_TEST_APP");
+        const AppPlaces places = findAppPlaces(app);
+        QCOMPARE(places.schemas, app.parent_path() / "schemas");
+        QCOMPARE(places.hyprctl, app.parent_path() / "fake-hyprctl");
+        QCOMPARE(places.state, app.parent_path() / "state");
+
+        // The stand-in answers what the app asks, and nothing else.
+        for (const auto &[arguments, code] : {
+                 std::pair{QStringList{QStringLiteral("-j"), QStringLiteral("version")}, 0},
+                 std::pair{QStringList{QStringLiteral("reload")}, 64},
+             }) {
+            QProcess standIn;
+            standIn.start(QString::fromStdString(places.hyprctl.string()), arguments);
+            QVERIFY(standIn.waitForFinished());
+            QCOMPARE(standIn.exitCode(), code);
+            const QByteArray answer = standIn.readAllStandardOutput();
+            QCOMPARE(hyprconfig::core::version::parseHyprctlVersion(answer.toStdString())
+                         .version.has_value(),
+                     code == 0);
+        }
+    }
+
+    void afterAnInstall()
+    {
+        const fs::path root = dir() / "package";
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("DESTDIR"), QString::fromStdString(root.string()));
+        QProcess install;
+        install.setProcessEnvironment(environment);
+        install.start(qEnvironmentVariable("HYPRCONFIG_TEST_CMAKE"),
+                      {QStringLiteral("--install"), qEnvironmentVariable("HYPRCONFIG_TEST_BUILD")});
+        QVERIFY(install.waitForFinished());
+        QCOMPARE(install.exitCode(), 0);
+
+        const fs::path bin = fromCMake("HYPRCONFIG_TEST_BIN").relative_path();
+        const fs::path app = root / bin / "hyprconfig";
+        QVERIFY(fs::is_regular_file(app));
+        const fs::path found = findSchemaFolder(app).value_or(fs::path());
+        QVERIFY(found.string().starts_with(root.string()));
+
+        // Every schema and translation, and nothing else of the folder.
+        std::set<fs::path> expected = filesIn(fromCMake("HYPRCONFIG_TEST_SCHEMAS"));
+        std::erase_if(expected, [](const fs::path &file) { return file.extension() != ".json"; });
+        QVERIFY(!expected.empty());
+        QCOMPARE(filesIn(found), expected);
+
+        const AppPlaces places = findAppPlaces(app);
+        QCOMPARE(places.schemas, found);
+        QCOMPARE(places.hyprctl, fs::path("/usr/bin/hyprctl"));
+        QCOMPARE(places.state, fromCMake("XDG_STATE_HOME") / "hyprconfig");
+
+        // One sign of a build next to the program is enough to keep it away from the real ones,
+        // also when the installed schemas are there.
+        const fs::path standIn = root / bin / "fake-hyprctl";
+        const auto isBuild = [&] {
+            const AppPlaces now = findAppPlaces(app);
+            return now.hyprctl == standIn && now.state == root / bin / "state";
+        };
+        std::ofstream(standIn) << "text";
+        QVERIFY(isBuild());
+        fs::remove(standIn);
+        QVERIFY(!isBuild());
+        fs::create_directory(root / bin / "schemas");
+        QVERIFY(isBuild());
+    }
+
+    void nowhereElse()
+    {
+        const fs::path bin = dir() / "alone/bin";
+        fs::create_directories(bin);
+        QVERIFY(!findSchemaFolder(bin / "hyprconfig"));
+        // Not from the current folder, and not from a file with that name.
+        QVERIFY(!findSchemaFolder("hyprconfig"));
+        QVERIFY(!findSchemaFolder(fs::path()));
+        std::ofstream(bin / "schemas") << "text";
+        QVERIFY(!findSchemaFolder(bin / "hyprconfig"));
+        // A copy of the program somewhere else asks no real hyprctl either.
+        QCOMPARE(findAppPlaces(bin / "hyprconfig").schemas, fs::path());
+        QCOMPARE(findAppPlaces(bin / "hyprconfig").hyprctl, bin / "fake-hyprctl");
+    }
+
+    void ofTheRunningProgram()
+    {
+        // The tests are in a folder of their own, without schemas.
+        QVERIFY(!findSchemaFolder());
+    }
+};
+
+} // namespace
+
+QTEST_GUILESS_MAIN(TestSchemaFolder)
+
+#include "tst_schemafolder.moc"

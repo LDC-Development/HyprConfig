@@ -1290,6 +1290,10 @@ class DocumentChecker:
                 yield from self._rename(migration, step(where, "to"))
             for name in changed_commands(migration, commands, self.locations):
                 yield Problem(where, f"only a remove may touch {name}, which holds a command")
+            if "convert" in migration:
+                key = "to" if "to" in migration else "at"
+                if not self.stored_at(migration[key], places):
+                    yield Problem(step(where, key), "no option of this file is stored there")
             if migration["op"] == "rename_value":
                 yield from self._renamed_values(migration, places, where)
 
@@ -1303,6 +1307,11 @@ class DocumentChecker:
             if scope != "colorEncoding"
             and (location := self.locations.get(place["location"])) is not None
         ]
+
+    def stored_at(self, place: dict[str, Any], places: list[BoundPlace]) -> list[str]:
+        """The options stored at the place of a migration."""
+        root = self.locations.get(place["location"], {}).get("pathRoot")
+        return [p.option for p in places if (p.root, p.path) == (root, place["path"])]
 
     def _rename(self, migration: dict[str, Any], where: str) -> Iterator[Problem]:
         old, new = migration["from"], migration["to"]
@@ -1323,9 +1332,7 @@ class DocumentChecker:
                 yield Problem(step(place, name), "is not a valid string value")
         if values.keys() & set(values.values()):
             yield Problem(place, "uses a value both as an old and as a new one")
-        at = migration["at"]
-        root = self.locations.get(at["location"], {}).get("pathRoot")
-        stored = [p.option for p in places if (p.root, p.path) == (root, at["path"])]
+        stored = self.stored_at(migration["at"], places)
         if not stored:
             yield Problem(step(where, "at"), "no option of this file is stored there")
         for name in stored:
