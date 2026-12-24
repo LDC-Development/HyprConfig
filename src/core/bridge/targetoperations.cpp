@@ -7,6 +7,7 @@
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetfiles.h"
 #include "core/filewatch.h"
+#include "core/outsidevalues.h"
 #include "core/targetedit.h"
 #include "core/targetstore.h"
 
@@ -33,21 +34,58 @@ bool mustReadAgain(const core::StoreResult &result)
            std::ranges::any_of(result.issues, unreadable);
 }
 
+bool isNotLoaded(const IssueValue &notice)
+{
+    return notice.code == IssueCodes::OwnFileNotLoaded;
+}
+
 } // namespace
 
 void TargetBridge::openFiles(core::Module &module, const std::filesystem::path &state,
                              core::BackupStore::Clock clock)
 {
     Q_ASSERT(m_state.status == Loading && m_files == nullptr);
+    Q_ASSERT(module.info().hasOutsideConfig == m_hasOutsideConfig);
     m_files = std::make_unique<TargetFiles>(module, m_loaded->schema, m_loaded->version, state,
                                             std::move(clock));
     connect(&m_files->call, &core::ModuleCall::finished, this, &TargetBridge::finishApplied);
+    connect(&m_files->outside, &core::OutsideCall::finished, this, &TargetBridge::finishOutside);
     connect(&m_files->watch, &core::FileWatch::changed, this, &TargetBridge::readChangedFiles);
     m_files->watch.watch(m_files->store.placesToWatch());
     m_files->store.load();
     State next = m_state;
     showValues(next);
     showBackups(next);
+    become(std::move(next));
+    askOutside();
+}
+
+void TargetBridge::askOutside()
+{
+    if (!m_hasOutsideConfig || m_state.status != Ready) {
+        return;
+    }
+    if (m_files->notReloaded) {
+        finishOutside({});
+        return;
+    }
+    core::OutsideOptions options =
+        core::outsideOptions(m_loaded->schema, m_loaded->values, m_loaded->version);
+    m_files->asked = std::move(options.asked);
+    m_files->outside.ask(std::move(options.question));
+}
+
+void TargetBridge::finishOutside(const core::OutsideAnswer &answer)
+{
+    core::OutsideReading reading =
+        core::readOutside(m_loaded->schema, m_loaded->values, m_files->asked, answer);
+    m_loaded->values.setOutside(std::move(reading.values));
+    State next = m_state;
+    next.outsideConfigKnown = answer.known;
+    next.notices.removeIf(isNotLoaded);
+    if (reading.ownFileNotLoaded) {
+        next.notices.append(IssueValue::aboutNotLoaded(answer.userConfig));
+    }
     become(std::move(next));
 }
 
@@ -56,6 +94,7 @@ void TargetBridge::readChangedFiles()
     if (m_state.busy) {
         return; // finish() looks again
     }
+    const bool wasReady = m_state.status == Ready;
     m_files->watch.watch(m_files->store.placesToWatch());
     const core::OutsideChanges found = m_files->store.readChanged(unsavedChanges());
     State next = m_state;
@@ -71,6 +110,9 @@ void TargetBridge::readChangedFiles()
             emit reloadedFromDisk(names);
         }
     });
+    if (!wasReady) {
+        askOutside();
+    }
 }
 
 void TargetBridge::lookAgain()
@@ -147,6 +189,7 @@ void TargetBridge::start(Operations::Kind kind, const QString &backup)
 {
     m_files->result = {};
     m_files->result.operation = kind;
+    m_files->outside.cancel(); // finish() asks again
     // From the event loop, so that nothing of it is told before the call that started it returns.
     QMetaObject::invokeMethod(this, [this, id = toText(backup)] { run(id); }, Qt::QueuedConnection);
     State next = m_state;
@@ -201,11 +244,14 @@ void TargetBridge::finishApplied(const core::ApplyResult &answer)
 {
     OperationResultValue &result = m_files->result;
     result.reload = static_cast<Operations::Reload>(answer.reload);
+    m_files->notReloaded = answer.reload == core::ReloadResult::Failed;
     State next = m_state;
-    next.notices.clear();
+    // The one from finishOutside() stays until the next answer there.
+    next.notices.removeIf(
+        [this](const IssueValue &notice) { return !m_hasOutsideConfig || !isNotLoaded(notice); });
     if (answer.reload == core::ReloadResult::Failed) {
         next.notices.append(IssueValue::about(core::IssueCode::ReloadFailed));
-        result.issues += next.notices;
+        result.issues.append(next.notices.constLast());
     }
     for (const core::IssueCode notice : answer.notices) {
         next.notices.append(IssueValue::about(notice));
@@ -219,6 +265,9 @@ void TargetBridge::finish(State next)
     become(std::move(next), [this, result = m_files->result] { emit operationFinished(result); });
     // What changed meanwhile, and new folders to watch.
     m_files->watch.checkSoon();
+    if (!m_state.busy) { // or a handler has started another operation
+        askOutside();
+    }
 }
 
 void TargetBridge::showValues(State &next)

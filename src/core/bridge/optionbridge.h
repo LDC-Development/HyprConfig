@@ -53,10 +53,21 @@ class OptionBridge : public QObject
     {
         FromScope,
         FromGlobal,
+        FromOutside,
         FromDefault,
         FromTarget,
+        NotSetHere,
     };
     Q_ENUM(Source)
+
+    // What sets the option outside HyprConfig (§6.8).
+    enum Outside : std::uint8_t
+    {
+        NotSetOutside,
+        SetOutside,
+        OutsideUnknown,
+    };
+    Q_ENUM(Outside)
 
     enum LockReason : std::uint8_t
     {
@@ -98,6 +109,8 @@ class OptionBridge : public QObject
     Q_PROPERTY(QVariant value READ value NOTIFY valueChanged)
     Q_PROPERTY(QVariant effectiveValue READ effectiveValue NOTIFY effectiveValueChanged)
     Q_PROPERTY(Source effectiveSource READ effectiveSource NOTIFY effectiveSourceChanged)
+    Q_PROPERTY(Outside outside READ outside NOTIFY outsideChanged)
+    Q_PROPERTY(QVariant outsideValue READ outsideValue NOTIFY outsideValueChanged)
     Q_PROPERTY(QStringList overriddenOn READ overriddenOn NOTIFY overriddenOnChanged)
     Q_PROPERTY(QVariant savedValue READ savedValue NOTIFY savedValueChanged)
     Q_PROPERTY(bool isModified READ isModified NOTIFY isModifiedChanged)
@@ -123,6 +136,7 @@ class OptionBridge : public QObject
         core::schema::SharedValue value;
         core::schema::SharedValue saved;
         core::schema::EffectiveValue effective;
+        core::schema::OutsideValue outside;
         QStringList overriddenOn;
         QStringList modifiedScopes;
         std::vector<core::Issue> problems;
@@ -180,6 +194,8 @@ class OptionBridge : public QObject
     [[nodiscard]] QVariant value() const { return forQml(m_state.value); }
     [[nodiscard]] QVariant effectiveValue() const { return forQml(m_state.effective.value); }
     [[nodiscard]] Source effectiveSource() const;
+    [[nodiscard]] Outside outside() const;
+    [[nodiscard]] QVariant outsideValue() const { return forQml(m_state.outside.value); }
     [[nodiscard]] QStringList overriddenOn() const { return m_state.overriddenOn; }
     [[nodiscard]] QVariant savedValue() const { return forQml(m_state.saved); }
     [[nodiscard]] bool isModified() const { return m_state.isModified; }
@@ -237,6 +253,8 @@ class OptionBridge : public QObject
     void valueChanged();
     void effectiveValueChanged();
     void effectiveSourceChanged();
+    void outsideChanged();
+    void outsideValueChanged();
     void overriddenOnChanged();
     void savedValueChanged();
     void isModifiedChanged();

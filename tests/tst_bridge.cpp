@@ -1105,7 +1105,8 @@ void TestBridge::signalsTellEveryChange()
         const QString wrong = watch.check();
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     }
-    // All that can change without a save is among them. `hidden` waits for the files.
+    // All that can change without a save is among them. `hidden` waits for the files, and what is
+    // set outside for the running program.
     QSet<QByteArray> expected{
         "hasUnsavedChangesChanged",
         "modifiedOptionsChanged",
@@ -1118,6 +1119,8 @@ void TestBridge::signalsTellEveryChange()
         }
     }
     expected.remove("hiddenChanged");
+    expected.remove("outsideChanged");
+    expected.remove("outsideValueChanged");
     QCOMPARE(watch.seen(), expected);
 }
 

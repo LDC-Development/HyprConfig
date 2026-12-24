@@ -88,6 +88,13 @@ TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
 
 TargetBridge::~TargetBridge() = default;
 
+void TargetBridge::setHasOutsideConfig(bool has)
+{
+    Q_ASSERT(m_state.status == Detecting);
+    m_hasOutsideConfig = has;
+    m_state.outsideConfigKnown = !has;
+}
+
 void TargetBridge::setDetected(
     const version::Result &detected,
     std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files,
@@ -182,6 +189,10 @@ void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
                 m_loaded->dependents[other].push_back(m_loaded->options.back().get());
             }
         }
+    }
+    if (m_hasOutsideConfig) {
+        // Unknown, until the target answers.
+        m_loaded->values.setOutside(std::vector<schema::OutsideValue>(catalog.options.size()));
     }
     for (const schema::Page &page : catalog.pages) {
         m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
@@ -351,6 +362,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::outsideConfigKnown, &TargetBridge::outsideConfigKnownChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);

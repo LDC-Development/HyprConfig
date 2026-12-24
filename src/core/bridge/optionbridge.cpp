@@ -59,6 +59,7 @@ OptionBridge::State OptionBridge::update()
         .value = values.value(m_index, scope),
         .saved = values.saved(m_index, scope),
         .effective = values.effective(m_index, scope),
+        .outside = values.outside(m_index),
         .overriddenOn = toQStringList(values.monitorsWithValue(m_index)),
         .modifiedScopes = toQStringList(values.modifiedScopes(m_index)),
         .problems = {},
@@ -91,6 +92,9 @@ void OptionBridge::tellChanges(const State &before, const State &now)
     tell(!schema::sameValue(before.effective.value, now.effective.value),
          &OptionBridge::effectiveValueChanged);
     tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
+    tell(before.outside.state != now.outside.state, &OptionBridge::outsideChanged);
+    tell(!schema::sameValue(before.outside.value, now.outside.value),
+         &OptionBridge::outsideValueChanged);
     tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
     tell(!schema::sameValue(before.saved, now.saved), &OptionBridge::savedValueChanged);
     tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
@@ -163,12 +167,29 @@ OptionBridge::Source OptionBridge::effectiveSource() const
         return FromScope;
     case schema::ValueSource::Global:
         return FromGlobal;
+    case schema::ValueSource::Outside:
+        return FromOutside;
     case schema::ValueSource::Default:
         return FromDefault;
     case schema::ValueSource::Target:
+        return FromTarget;
+    case schema::ValueSource::Unknown:
         break;
     }
-    return FromTarget;
+    return NotSetHere;
+}
+
+OptionBridge::Outside OptionBridge::outside() const
+{
+    switch (m_state.outside.state) {
+    case schema::OutsideValue::State::NotSet:
+        return NotSetOutside;
+    case schema::OutsideValue::State::Set:
+        return SetOutside;
+    case schema::OutsideValue::State::Unknown:
+        break;
+    }
+    return OutsideUnknown;
 }
 
 QVariant OptionBridge::valueIn(const QString &monitor) const
