@@ -117,6 +117,9 @@ constexpr std::string_view kSchema = R"j({
       { "id": "space", "in": "1.2.0", "op": "rename",
         "from": { "location": "own", "path": ["space"] },
         "to": { "location": "own", "path": ["gap"] } },
+      { "id": "apart", "in": "1.2.0", "op": "rename",
+        "from": { "location": "main", "path": ["apart"] },
+        "to": { "location": "own", "path": ["gap"] } },
       { "id": "aged", "in": "1.2.0", "op": "retype", "convert": { "name": "int_to_bool" },
         "at": { "location": "main", "path": ["old"] } },
       { "id": "slower", "in": "1.2.0", "op": "remove",
@@ -1505,6 +1508,38 @@ class TestTargetOperations : public QObject
         QCOMPARE(migrations(), QString());
         QCOMPARE(codesOf(m_target->applyMigrations({}).issues), Codes{IssueCode::TargetNotReady});
         QCOMPARE(changed.size(), 2);
+    }
+
+    // The value may be one that nobody else may read, and it stays so in the new file.
+    void aMigrationIntoANewFile()
+    {
+        constexpr fs::perms kPrivate = fs::perms::owner_read | fs::perms::owner_write;
+        constexpr fs::perms kGroup = kPrivate | fs::perms::group_read;
+        constexpr fs::perms kUsual = kGroup | fs::perms::others_read;
+        for (const auto &[before, after] : {
+                 std::pair{kPrivate, kPrivate},
+                 {kGroup, kGroup},
+                 {kUsual, kUsual},
+                 {fs::perms::all, kUsual},
+             }) {
+            fs::remove(m_own);
+            fs::remove_all(m_state / "values"); // what the app knows of it
+            put(m_main, R"({"apart": 3})");
+            fs::permissions(m_main, before);
+            open();
+            migrate({choose(QStringLiteral("apart"))});
+            QCOMPARE(m_target->backups().constFirst()->reason(), BackupBridge::Migrate);
+            QVERIFY(fs::status(m_own).permissions() == after);
+            QVERIFY(fs::status(m_main).permissions() == before);
+        }
+
+        // One that is there keeps its own.
+        fs::permissions(m_own, kGroup);
+        put(m_main, R"({"apart": 4})");
+        fs::permissions(m_main, kPrivate);
+        open();
+        migrate({choose(QStringLiteral("apart"), MigrationBridge::UseOld)});
+        QVERIFY(fs::status(m_own).permissions() == kGroup);
     }
 
     // The values of a file that HyprConfig writes are in the app's own state.

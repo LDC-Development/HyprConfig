@@ -153,7 +153,9 @@ class TargetStore
     [[nodiscard]] std::vector<PendingMigration>
     migrations(std::span<const schema::SchemaFile> schemas) const;
 
-    // Runs the chosen migrations, and leaves the others alone (applyMigrations()). The files are
+    // Runs the chosen migrations, and leaves the others alone (applyMigrations()). A file that this
+    // creates can be read by nobody who could not read all the files that the migrations change,
+    // because a value may come from any of them. The files are
     // checked, backed up and written as in a save(), from its step 2 on.
     //
     // NoSuchMigration, BadChoice and TargetNotReady come before anything is written.
@@ -203,6 +205,7 @@ class TargetStore
     {
         FileId id;
         json::Value values;
+        std::optional<std::filesystem::perms> permissions; // for a file that is not there yet
     };
     struct Plan;
 

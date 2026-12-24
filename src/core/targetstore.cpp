@@ -22,6 +22,9 @@ namespace {
 // Only the user may read the state: it can hold a sensitive value.
 constexpr fs::perms kPrivateFile = fs::perms::owner_read | fs::perms::owner_write;
 
+// What a new file gets at most.
+constexpr fs::perms kUsualFile = kPrivateFile | fs::perms::group_read | fs::perms::others_read;
+
 // The state of a file that each monitor has one of.
 constexpr const char *kStateFileName = "values.json";
 
@@ -455,7 +458,7 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         if (m_groups[id.group].state.has_value()) {
             addWrongParts(issues, m_schema.catalog, own);
         }
-        files.push_back({.id = id, .values = std::move(after)});
+        files.push_back({.id = id, .values = std::move(after), .permissions = {}});
         for (const ValueChange &change : own) {
             changed.insert(change.option);
         }
@@ -563,7 +566,11 @@ std::optional<StoreResult> TargetStore::plan(std::vector<NewFile> files, Plan &p
         } else {
             known.bytes = *text;
         }
-        plan.outputs.push_back({.path = path, .bytes = std::move(*text), .permissions = {}});
+        plan.outputs.push_back({
+            .path = path,
+            .bytes = std::move(*text),
+            .permissions = isThere(path) ? std::nullopt : file.permissions,
+        });
         plan.files.push_back({
             .path = pathForModule(file.id),
             .location = m_groups[file.id.group].location,
@@ -754,11 +761,21 @@ StoreResult TargetStore::migrate(std::span<const schema::SchemaFile> schemas,
     }
 
     std::vector<NewFile> files;
+    fs::perms shared = kUsualFile;
     for (FileTree &file : std::get<std::vector<FileTree>>(changed)) {
         files.push_back({
             .id = fileOf(file.pathRoot, std::move(file.monitor)),
             .values = std::move(file.tree),
+            .permissions = {},
         });
+        std::error_code error;
+        const fs::file_status status = fs::status(pathOfFile(files.back().id), error);
+        if (fs::exists(status)) {
+            shared &= status.permissions();
+        }
+    }
+    for (NewFile &file : files) {
+        file.permissions = shared | kPrivateFile;
     }
     const TargetValues old = values();
     StoreResult result = write(std::move(files), BackupReason::Migrate);
