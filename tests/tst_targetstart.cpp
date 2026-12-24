@@ -12,6 +12,7 @@
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/hyprlandmodule.h"
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <QByteArray>
@@ -335,7 +336,8 @@ void TestTargetStart::whatTheUsersFilesSet()
     QVERIFY(!m_target->outsideConfigKnown()); // Ready does not wait for it
     const OptionBridge *gaps = m_target->option(QStringLiteral("general.gaps_in"));
     QCOMPARE(gaps->effectiveSource(), OptionBridge::NotSetHere);
-    QTRY_VERIFY_WITH_TIMEOUT(m_target->outsideConfigKnown(), hyprconfig::core::kOutsideTimeLimit);
+    constexpr std::chrono::milliseconds limit = hyprconfig::core::kOutsideTimeLimit;
+    QTRY_VERIFY_WITH_TIMEOUT(m_target->outsideConfigKnown(), static_cast<int>(limit.count()));
     QCOMPARE(gaps->effectiveSource(), OptionBridge::FromOutside);
     const QVariantMap expected{
         {QStringLiteral("top"), 1},

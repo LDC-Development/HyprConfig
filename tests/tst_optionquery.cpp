@@ -407,9 +407,25 @@ class TestOptionQuery : public QObject
         QVERIFY(!answered.wait(1000));
         QVERIFY(calls().count('\n') < 3);
 
-        // It counts from the last question.
         module.setOutsideTimeLimit(core::kOutsideTimeLimit);
         QVERIFY(ask(module, question).known);
+    }
+
+    // Also when the question before still runs.
+    void theLimitCountsFromTheLastQuestion()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("general.border_size", ""); // hangs, until kQueryTimeout ends it
+        core::OutsideQuestion question = questionAbout({"general.border_size"});
+        QSignalSpy answered(&module, &core::Module::outsideAnswered);
+        module.setOutsideTimeLimit(3200ms);
+        module.askOutside(question);
+        QTest::qWait(1600);
+        question.number = 6;
+        module.askOutside(question);
+        // More than 3200 ms after the first question, and less than that after this one.
+        QVERIFY(answered.wait(15000));
+        QCOMPARE(answered.front().front().value<OutsideAnswer>().number, std::uint64_t{6});
     }
 
     void whichFileLoadsIt()
