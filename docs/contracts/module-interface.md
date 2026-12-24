@@ -235,8 +235,10 @@ with `askOutside(question)`. The module asks the running program and answers wit
 - The core never asks while an operation runs, and a save does not wait for an answer. A new
   question or a call of `apply()` ends the one before: the module stops its programs and never
   answers it. The core also ignores an answer whose `number` is not that of its last question.
-- The answer comes later, never from inside `askOutside()`. After 10 seconds without one, the core
-  goes on as if `known` were `false`.
+- The answer comes later, never from inside `askOutside()`. After 2 minutes without one, the core
+  goes on as if `known` were `false`, and the module stops its programs. The limit is this long
+  because one call for each option takes a while on a slow computer, and nothing waits for the
+  answer.
 - Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
 
 ---
