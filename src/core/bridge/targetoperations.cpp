@@ -12,6 +12,7 @@
 #include "core/targetstore.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -21,6 +22,7 @@
 #include <QVariantMap>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,6 +54,9 @@ void TargetBridge::openFiles(core::Module &module, const std::filesystem::path &
     connect(&m_files->watch, &core::FileWatch::changed, this, &TargetBridge::readChangedFiles);
     m_files->watch.watch(m_files->store.placesToWatch());
     m_files->store.load();
+    m_loaded->values.setReadOnly([this](std::size_t option, std::string_view monitor) {
+        return m_files->store.isReadOnly(option, monitor);
+    });
     State next = m_state;
     showValues(next);
     showBackups(next);
@@ -275,6 +280,10 @@ void TargetBridge::showValues(State &next)
     } else {
         next.status = Ready;
         m_loaded->values.updateSaved(store.values().values);
+        next.readOnlyFiles.clear();
+        for (const std::filesystem::path &file : store.readOnlyFiles()) {
+            next.readOnlyFiles.append(displayName(file));
+        }
     }
     showMigrations(next);
 }

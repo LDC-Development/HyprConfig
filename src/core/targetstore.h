@@ -122,6 +122,12 @@ class TargetStore
     // What the files set, as the last load(), readChanged(), save() or restore() left them.
     [[nodiscard]] TargetValues values() const;
 
+    // Whether the file that has the option in this scope can't be written, so no change of it can
+    // be saved (ui-bridge §6.4). False for a scope that the option does not have.
+    [[nodiscard]] bool isReadOnly(std::size_t option, std::string_view monitor) const;
+    // Those files, sorted. The folder stands for the files that monitors do not have yet.
+    [[nodiscard]] std::vector<std::filesystem::path> readOnlyFiles() const;
+
     // Looks at the files that the target owns, and reads those that another program changed, but
     // for the ones that `unsaved` has changes for (ui-bridge §10.1 and §10.2). A file that can't be
     // read any more is in problem(), as after a load(), and the next call of this reads every file
@@ -137,7 +143,7 @@ class TargetStore
     //    that includes a part of the value that was already wrong;
     // 2. checks that no other program changed the files to write since they were read. For one that
     //    the target owns, ChangedOnDisk. For one that HyprConfig owns, NeedsConfirmation with
-    //    OwnFileChanged;
+    //    OwnFileChanged. And that each one can be written, or else FileReadOnly;
     // 3. makes one backup of all of them (BackupFailed).
     // When one of the writes fails, the files already written are put back from the backup
     // (WriteFailed), and then the backup goes away.
@@ -213,8 +219,10 @@ class TargetStore
     // The file at `path`, one of the target's or the state of one.
     [[nodiscard]] std::optional<FileId> fileAt(const std::filesystem::path &path) const;
 
-    // The file that a change goes to. Nothing for an option that can't be set in that scope.
-    [[nodiscard]] std::optional<FileId> fileOf(const ValueChange &change) const;
+    // The file that has the option in a scope. Nothing when it can't be set in that scope.
+    [[nodiscard]] std::optional<FileId> fileOf(std::size_t option, std::string_view monitor) const;
+    // Finds out again which files can't be written.
+    void findReadOnly();
 
     // What the files hold, for the migrations.
     [[nodiscard]] std::vector<FileTree> trees() const;
@@ -244,6 +252,8 @@ class TargetStore
     // back.
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);
     [[nodiscard]] std::optional<StoreResult> plan(std::vector<NewFile> files, Plan &plan) const;
+    // Why the file may not be written at all, or nothing.
+    [[nodiscard]] std::optional<StoreResult> refuseWrite(const FileId &id) const;
     // Whether the file is still as the app knows it. Sets how it is about to change.
     [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change) const;
     [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan) const;
@@ -259,6 +269,7 @@ class TargetStore
 
     std::map<FileId, Known> m_files; // as last read, also while a problem() keeps them from it
     std::vector<std::string> m_unsupported; // the folders that name no monitor
+    std::set<FileId> m_readOnly;            // those of m_files that can't be written
     std::optional<FileProblem> m_problem;
     bool m_loaded = false;
     bool m_accepted = false;

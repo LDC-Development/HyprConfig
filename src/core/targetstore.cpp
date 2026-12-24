@@ -195,16 +195,53 @@ std::optional<TargetStore::FileId> TargetStore::fileAt(const fs::path &path) con
     return std::nullopt;
 }
 
-std::optional<TargetStore::FileId> TargetStore::fileOf(const ValueChange &change) const
+std::optional<TargetStore::FileId> TargetStore::fileOf(std::size_t option,
+                                                       std::string_view monitor) const
 {
-    const schema::Binding &binding = m_schema.bindings[change.option];
-    const auto &place = change.monitor.empty() ? binding.global : binding.monitor;
+    const schema::Binding &binding = m_schema.bindings[option];
+    const auto &place = monitor.empty() ? binding.global : binding.monitor;
     if (!place.has_value()) {
         return std::nullopt;
     }
     const std::size_t group = m_groupOf[place->location];
     const bool perMonitor = !m_groups[group].file.fileName.empty();
-    return FileId{.group = group, .monitor = perMonitor ? change.monitor : std::string()};
+    return FileId{.group = group, .monitor = std::string(perMonitor ? monitor : "")};
+}
+
+void TargetStore::findReadOnly()
+{
+    m_readOnly.clear();
+    for (const auto &[id, known] : m_files) {
+        if (!canReplaceFile(pathOfFile(id))) {
+            m_readOnly.insert(id);
+        }
+    }
+}
+
+bool TargetStore::isReadOnly(std::size_t option, std::string_view monitor) const
+{
+    const std::optional<FileId> id = fileOf(option, monitor);
+    if (!id.has_value()) {
+        return false;
+    }
+    // A monitor without a file: where it would be.
+    return m_files.contains(*id) ? m_readOnly.contains(*id) : !canReplaceFile(pathOfFile(*id));
+}
+
+std::vector<fs::path> TargetStore::readOnlyFiles() const
+{
+    std::set<fs::path> files;
+    for (const FileId &id : m_readOnly) {
+        files.insert(pathOfFile(id));
+    }
+    for (const Group &group : m_groups) {
+        // As for any file in it.
+        if (!group.file.fileName.empty() &&
+            !canReplaceFile(group.file.path / group.file.fileName)) {
+            files.insert(group.file.path);
+        }
+    }
+    return {files.begin(), files.end()};
 }
 
 // ---- reading -----------------------------------------------------------------------------------
@@ -233,6 +270,7 @@ std::optional<FileProblem> TargetStore::load()
     if (m_loaded) {
         m_files = std::move(files);
         m_unsupported = std::move(unsupported);
+        findReadOnly();
     }
     return m_problem;
 }
@@ -315,7 +353,7 @@ OutsideChanges TargetStore::readChanged(std::span<const ValueChange> unsaved)
 
     std::set<FileId> edited;
     for (const ValueChange &change : unsaved) {
-        if (auto id = fileOf(change)) {
+        if (auto id = fileOf(change.option, change.monitor)) {
             edited.insert(*std::move(id));
         }
     }
@@ -332,6 +370,7 @@ OutsideChanges TargetStore::readChanged(std::span<const ValueChange> unsaved)
     changed.merge(m_files); // which keeps the new ones
     m_files = std::move(changed);
     m_unsupported = std::move(unsupported);
+    findReadOnly();
     return found;
 }
 
@@ -425,7 +464,7 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
     std::map<FileId, std::vector<ValueChange>> byFile;
     std::vector<Issue> issues;
     for (const ValueChange &change : changes) {
-        if (auto id = fileOf(change)) {
+        if (auto id = fileOf(change.option, change.monitor)) {
             byFile[*std::move(id)].push_back(change);
         } else {
             issues.push_back({
@@ -484,6 +523,17 @@ std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Val
                                           group.pathRoot, values, id.monitor));
 }
 
+std::optional<StoreResult> TargetStore::refuseWrite(const FileId &id) const
+{
+    if (isLink(pathOfState(id))) {
+        return failed(IssueCode::WriteFailed, pathOfState(id));
+    }
+    if (!canReplaceFile(pathOfFile(id))) {
+        return failed(IssueCode::FileReadOnly, pathOfFile(id));
+    }
+    return std::nullopt;
+}
+
 std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change) const
 {
     const fs::path path = pathOfFile(id);
@@ -491,8 +541,8 @@ std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &chan
     const Known none{.bytes = {}, .textHash = {}, .values = {}};
     const Known &known = found != m_files.end() ? found->second : none;
 
-    if (isLink(pathOfState(id))) {
-        return failed(IssueCode::WriteFailed, pathOfState(id));
+    if (auto refused = refuseWrite(id)) {
+        return refused;
     }
     if (!m_groups[id.group].state.has_value()) {
         const auto now = readTargetFile(path);
@@ -634,6 +684,7 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         for (auto &[id, known] : plan.after) {
             m_files.insert_or_assign(std::move(id), std::move(known));
         }
+        findReadOnly();
         m_accepted = false;
         result.backupId = std::move(backup.id);
         result.report.files = std::move(plan.files);
@@ -803,8 +854,8 @@ StoreResult TargetStore::restore(std::string_view id)
         if (!found.has_value()) {
             continue;
         }
-        if (isLink(pathOfState(*found))) {
-            return failed(IssueCode::WriteFailed, pathOfState(*found));
+        if (auto refused = refuseWrite(*found)) {
+            return std::move(*refused);
         }
         ours.push_back(file.path);
         if (pathOfState(*found) == file.path) {

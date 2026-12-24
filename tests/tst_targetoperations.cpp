@@ -57,6 +57,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -924,6 +925,46 @@ class TestTargetOperations : public QObject
                  QJsonDocument::fromJson(R"({"panel": {"size": 5}, "old": true})"));
         wait();
         QVERIFY(m_reloaded.isEmpty()); // the save's own writing is no change
+    }
+
+    void aFileThatCannotBeWritten()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("size")->set(4).ok());
+
+        fs::permissions(m_main, fs::perms::owner_read);
+        Watch watch(*m_core);
+        QVERIFY(m_target->save().ok());
+        QCOMPARE(watch.check(), QString());
+        QTRY_COMPARE(m_results.size(), 1);
+        QCOMPARE(m_results.back().outcome, Operations::Failed);
+        QCOMPARE(codesOf(m_results.back().issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(m_results.back().issues.constFirst().message,
+                 QStringLiteral("~/config/app/shell.json is read-only, so nothing was changed."));
+        QTRY_VERIFY(!m_target->readOnlyFiles().isEmpty());
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(m_target->readOnlyFiles(), QStringList{QStringLiteral("~/config/app/shell.json")});
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+
+        // Its options are locked, with their values. Those of other files are not.
+        const OptionBridge *size = option("size");
+        QCOMPARE(size->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(!size->editable() && !size->resettable());
+        QCOMPARE(size->value(), QVariant(4));
+        QCOMPARE(codesOf(option("size")->set(5).issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(codesOf(option("size")->reset().issues), std::vector{IssueCode::FileReadOnly});
+        QVERIFY(option("size")->revert().ok());
+        QCOMPARE(size->value(), QVariant(3));
+        QVERIFY(option("gap")->editable() && option("gap")->set(2).ok());
+
+        fs::permissions(m_main, fs::perms::owner_all);
+        QTRY_VERIFY(option("size")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
     }
 
     void aFileThatWaitsIsReadOnceNothingIsUnsaved_data()

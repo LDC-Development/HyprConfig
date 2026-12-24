@@ -126,6 +126,7 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> restartOptions READ restartOptions NOTIFY
                    restartOptionsChanged)
+    Q_PROPERTY(QStringList readOnlyFiles READ readOnlyFiles NOTIFY readOnlyFilesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::MigrationBridge *> migrations READ migrations NOTIFY
                    migrationsChanged)
@@ -192,6 +193,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<ConflictBridge *> conflicts() const { return m_conflicts; }
     [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
+    // Names for display. A folder stands for the files that monitors do not have yet.
+    [[nodiscard]] QStringList readOnlyFiles() const { return m_state.readOnlyFiles; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] QList<MigrationBridge *> migrations() const { return m_state.migrations; }
     [[nodiscard]] bool canUndo() const;
@@ -250,6 +253,7 @@ class TargetBridge : public QObject
     void conflictsChanged();
     void restartNeededChanged();
     void restartOptionsChanged();
+    void readOnlyFilesChanged();
     void backupsChanged();
     void migrationsChanged();
     void canUndoChanged();
@@ -277,8 +281,9 @@ class TargetBridge : public QObject
         bool changedOnDisk = false;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
-        QList<BackupBridge *> backups;        // children of this object, newest first
-        QList<MigrationBridge *> migrations;  // children of this object, in the order they run in
+        QStringList readOnlyFiles;
+        QList<BackupBridge *> backups;       // children of this object, newest first
+        QList<MigrationBridge *> migrations; // children of this object, in the order they run in
     };
 
     // The schema that was chosen, and all that is made from it.

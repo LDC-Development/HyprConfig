@@ -142,6 +142,9 @@ std::optional<IssueCode> OptionValues::lockOf(std::size_t option, std::string_vi
     if (!monitor.empty() && !isMonitorName(monitor)) {
         return IssueCode::UnsupportedMonitor;
     }
+    if (m_isReadOnly && m_isReadOnly(option, monitor)) {
+        return IssueCode::FileReadOnly;
+    }
     return std::nullopt;
 }
 
