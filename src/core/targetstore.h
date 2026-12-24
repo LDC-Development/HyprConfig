@@ -205,7 +205,7 @@ class TargetStore
     {
         FileId id;
         json::Value values;
-        std::optional<std::filesystem::perms> permissions; // for a file that is not there yet
+        std::optional<std::filesystem::perms> limit; // of the permissions, when it is a new file
     };
     struct Plan;
 

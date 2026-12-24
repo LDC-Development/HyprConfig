@@ -33,7 +33,8 @@ QFileDevice::Permissions toQt(std::filesystem::perms mode)
 } // namespace
 
 bool writeFileAtomically(const std::filesystem::path &path, std::string_view bytes,
-                         std::optional<std::filesystem::perms> permissions)
+                         std::optional<std::filesystem::perms> permissions,
+                         std::optional<std::filesystem::perms> limit)
 {
     QSaveFile file(QFile::decodeName(path.c_str()));
     if (!file.open(QIODevice::WriteOnly)) {
@@ -42,6 +43,11 @@ bool writeFileAtomically(const std::filesystem::path &path, std::string_view byt
     // Set on the temporary file, before any byte is written and before it gets its final name,
     // so the content is never readable with wider permissions than asked for.
     if (permissions && !file.setPermissions(toQt(*permissions))) {
+        file.cancelWriting();
+        return false;
+    }
+    // QSaveFile has already given it the permissions of the old file, or the usual ones.
+    if (limit && !file.setPermissions(file.permissions() & toQt(*limit))) {
         file.cancelWriting();
         return false;
     }

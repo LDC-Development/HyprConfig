@@ -57,6 +57,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1516,18 +1517,29 @@ class TestTargetOperations : public QObject
         constexpr fs::perms kPrivate = fs::perms::owner_read | fs::perms::owner_write;
         constexpr fs::perms kGroup = kPrivate | fs::perms::group_read;
         constexpr fs::perms kUsual = kGroup | fs::perms::others_read;
-        for (const auto &[before, after] : {
-                 std::pair{kPrivate, kPrivate},
-                 {kGroup, kGroup},
-                 {kUsual, kUsual},
-                 {fs::perms::all, kUsual},
+        struct Case
+        {
+            mode_t mask;
+            fs::perms before;
+            fs::perms after;
+        };
+        for (const auto &[mask, before, after] : {
+                 Case{.mask = 0022, .before = kPrivate, .after = kPrivate},
+                 Case{.mask = 0022, .before = kGroup, .after = kGroup},
+                 Case{.mask = 0022, .before = kUsual, .after = kUsual},
+                 Case{.mask = 0022, .before = fs::perms::all, .after = kUsual},
+                 // Nor more than any other new file of the user.
+                 Case{.mask = 0027, .before = kUsual, .after = kGroup},
+                 Case{.mask = 0077, .before = kUsual, .after = kPrivate},
              }) {
             fs::remove(m_own);
             fs::remove_all(m_state / "values"); // what the app knows of it
             put(m_main, R"({"apart": 3})");
             fs::permissions(m_main, before);
             open();
+            const mode_t old = ::umask(mask);
             migrate({choose(QStringLiteral("apart"))});
+            ::umask(old);
             QCOMPARE(m_target->backups().constFirst()->reason(), BackupBridge::Migrate);
             QVERIFY(fs::status(m_own).permissions() == after);
             QVERIFY(fs::status(m_main).permissions() == before);
