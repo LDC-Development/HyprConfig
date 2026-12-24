@@ -3,9 +3,7 @@
 #include "core/schemafolder.h"
 
 #include <optional>
-#include <QDir>
-#include <QFile>
-#include <QString>
+#include <QByteArray>
 #include <QtEnvironmentVariables>
 #include <system_error>
 
@@ -38,20 +36,19 @@ fs::path withoutSteps(const fs::path &folder)
 }
 
 // The folder that `variable` of the XDG spec names, or `standard` in the home folder. A relative
-// one is ignored, as the spec says. QStandardPaths would do the same, but it cleans $HOME first, so
-// a
-// `..` after a link there would lead to another folder than the one Hyprland reads.
+// `variable` is ignored, as the spec says. Empty when that leaves only a $HOME that is missing or
+// relative: it would depend on the folder the app was started in.
+//
+// QStandardPaths would find almost the same, but it cleans $HOME first. A `..` after a link there
+// would then lead to another folder than the one Hyprland reads.
 fs::path xdgFolder(const char *variable, const fs::path &standard)
 {
     const fs::path folder = qgetenv(variable).toStdString();
     if (folder.is_absolute()) {
         return withoutSteps(folder);
     }
-    fs::path home = qgetenv("HOME").toStdString();
-    if (!home.is_absolute()) {
-        home = QFile::encodeName(QDir::homePath()).toStdString();
-    }
-    return withoutSteps(home / standard);
+    const fs::path home = qgetenv("HOME").toStdString();
+    return home.is_absolute() ? withoutSteps(home / standard) : fs::path();
 }
 
 } // namespace
@@ -73,11 +70,12 @@ AppPlaces findAppPlaces(const fs::path &executable)
             .config = folder / "config",
         };
     }
+    const fs::path state = xdgFolder("XDG_STATE_HOME", ".local/state");
     return {
         .schemas = *schemas,
         .hyprctl = "/usr/bin/hyprctl",
-        .state = xdgFolder("XDG_STATE_HOME", ".local/state") / "hyprconfig",
-        .config = xdgFolder("XDG_CONFIG_HOME", ".config"),
+        .state = state.empty() ? fs::path() : state / "hyprconfig",
+        .config = state.empty() ? fs::path() : xdgFolder("XDG_CONFIG_HOME", ".config"),
     };
 }
 

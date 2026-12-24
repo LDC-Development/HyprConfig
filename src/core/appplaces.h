@@ -17,10 +17,12 @@ struct AppPlaces
     // The program that tells Hyprland's version and asks it to reload its config. Not installed: a
     // stand-in, which the build makes from tools/fake-hyprctl.
     std::filesystem::path hyprctl;
-    // The app's own state, such as the backups (docs/backups.md). It may not exist yet.
+    // The app's own state, such as the backups (docs/backups.md). It may not exist yet. Empty when
+    // nothing says where it goes, because $HOME is missing or relative.
     std::filesystem::path state;
     // The user's config folder, where each module has its files. It only has a `.` or `..` in it
-    // when no program can open it, and then checkModules() refuses the modules.
+    // when no program can open it. Empty when `state` is: without backups, nothing may be saved. In
+    // both cases checkModules() refuses the modules.
     std::filesystem::path config;
 };
 
