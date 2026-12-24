@@ -3,8 +3,12 @@
 #include "core/bridge/qmlvalue.h"
 #include "core/bridge/targetbridge.h"
 #include "core/json.h"
+#include "core/modulecheck.h"
 #include "core/schemaloader.h"
 
+#include <cstddef>
+#include <filesystem>
+#include <optional>
 #include <QObject>
 #include <string>
 #include <utility>
@@ -31,10 +35,9 @@ std::string placeOf(const schema::FileError &error)
     return "as it can't be read";
 }
 
-} // namespace
-
-void startTarget(TargetBridge &target, std::unique_ptr<version::Detector> detector,
-                 std::filesystem::path schemas, core::Module &module, std::filesystem::path state)
+// Starts one target, whose module breaks no rule.
+void start(TargetBridge &target, std::unique_ptr<version::Detector> detector,
+           std::filesystem::path schemas, core::Module &module, std::filesystem::path state)
 {
     version::Detector *running = detector.release();
     running->setParent(&target);
@@ -58,6 +61,31 @@ void startTarget(TargetBridge &target, std::unique_ptr<version::Detector> detect
     };
     QObject::connect(running, &version::Detector::finished, &target, load);
     running->start();
+}
+
+} // namespace
+
+void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places)
+{
+    std::vector<const core::ModuleInfo *> modules;
+    modules.reserve(targets.size());
+    for (const StartingTarget &starting : targets) {
+        modules.push_back(&starting.module->info());
+    }
+    const std::vector<std::optional<core::ModuleMistake>> mistakes =
+        core::checkModules(modules, places.config);
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        StartingTarget &starting = targets[i];
+        if (const auto &mistake = mistakes[i]) {
+            qWarning("HyprConfig: the module of %s breaks rule %d of core/modulecheck.h, so it is "
+                     "not used.",
+                     qUtf8Printable(starting.target->id()), static_cast<int>(*mistake));
+            starting.target->setModuleInvalid();
+            continue;
+        }
+        start(*starting.target, std::move(starting.detector), places.schemas, *starting.module,
+              places.state);
+    }
 }
 
 } // namespace hyprconfig::bridge

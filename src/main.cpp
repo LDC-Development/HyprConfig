@@ -65,11 +65,14 @@ int main(int argc, char *argv[])
         QString::fromStdString(hyprlandModule.info().id),
         QString::fromStdString(hyprlandModule.info().name), &confirmed));
     const bridge::CoreBridge bridgeCore(std::move(targets));
-    bridge::startTarget(
-        *bridgeCore.targets().constFirst(),
-        std::make_unique<core::version::Detector>(core::version::Kind::Hyprland,
-                                                  QString::fromStdString(places.hyprctl.string())),
-        places.schemas, hyprlandModule, places.state);
+    std::vector<bridge::StartingTarget> starting;
+    starting.push_back({
+        .target = bridgeCore.targets().constFirst(),
+        .module = &hyprlandModule,
+        .detector = std::make_unique<core::version::Detector>(
+            core::version::Kind::Hyprland, QString::fromStdString(places.hyprctl.string())),
+    });
+    bridge::startTargets(std::move(starting), places);
 
     QQmlApplicationEngine engine;
     QObject::connect(

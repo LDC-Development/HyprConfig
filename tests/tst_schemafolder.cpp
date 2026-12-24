@@ -118,6 +118,22 @@ class TestSchemaFolder : public QObject
         QCOMPARE(places.state, fromCMake("XDG_STATE_HOME") / "hyprconfig");
         QCOMPARE(places.config, fromCMake("XDG_CONFIG_HOME"));
 
+        // `..` after a link leads to the folder above the one that the link names, for the app as
+        // for Hyprland. Without it, the path stays as the user wrote it.
+        const fs::path real = fs::canonical(root) / "real";
+        fs::create_directories(real / "inside");
+        fs::create_directory_symlink(real / "inside", root / "link");
+        const QByteArray before = qgetenv("XDG_CONFIG_HOME");
+        const auto configFrom = [&app](const fs::path &folder) {
+            qputenv("XDG_CONFIG_HOME", QByteArray::fromStdString(folder.string()));
+            return findAppPlaces(app).config;
+        };
+        const fs::path withSteps = configFrom(root / "link" / ".." / "config");
+        const fs::path withLink = configFrom(root / "link");
+        qputenv("XDG_CONFIG_HOME", before);
+        QCOMPARE(withSteps, real / "config");
+        QCOMPARE(withLink, root / "link");
+
         // One sign of a build next to the program is enough to keep it away from the real ones,
         // also when the installed schemas are there.
         const fs::path standIn = root / bin / "fake-hyprctl";

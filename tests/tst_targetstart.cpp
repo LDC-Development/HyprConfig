@@ -2,11 +2,13 @@
 // app ships and the module of Hyprland. ctest passes the paths of two fake hyprctl, for the version
 // and for the reload: never the real one.
 
+#include "core/appplaces.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetstart.h"
 #include "core/versiondetect.h"
+#include "fakemodule.h"
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/hyprlandmodule.h"
 
@@ -22,8 +24,12 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
+#include <utility>
+#include <vector>
 
 using namespace hyprconfig::bridge;
+using hyprconfig::core::AppPlaces;
+using hyprconfig::core::Module;
 using hyprconfig::core::version::Detector;
 using hyprconfig::core::version::Kind;
 namespace fs = std::filesystem;
@@ -49,12 +55,20 @@ class TestTargetStart : public QObject
     void badSchema();
     void noSchemas();
     void targetThatIsGone();
+    void aModuleThatBreaksARule();
     void aSave();
 
   private:
     void write(const QString &name, const QByteArray &content);
     // Starts `target` with the fake, which answers as Hyprland `version`.
     void start(TargetBridge &target, const QByteArray &version, const fs::path &schemas);
+
+    // Asks the fake for the version.
+    [[nodiscard]] static StartingTarget starting(TargetBridge &target, Module &module);
+    [[nodiscard]] AppPlaces placesWith(const fs::path &schemas) const
+    {
+        return {.schemas = schemas, .hyprctl = {}, .state = at("state"), .config = at("config")};
+    }
 
     // A path in the test's folder.
     [[nodiscard]] fs::path at(const char *name) const
@@ -99,12 +113,22 @@ void TestTargetStart::write(const QString &name, const QByteArray &content)
 void TestTargetStart::start(TargetBridge &target, const QByteArray &version,
                             const fs::path &schemas)
 {
-    const QString fake = qEnvironmentVariable("HYPRCONFIG_TEST_HYPRCTL");
-    QVERIFY2(!fake.isEmpty(), "run this test through ctest");
+    QVERIFY2(qEnvironmentVariableIsSet("HYPRCONFIG_TEST_HYPRCTL"), "run this test through ctest");
     write(QStringLiteral("fake_hyprctl.reply"), R"({"version": ")" + version + R"("})");
-    startTarget(target, std::make_unique<Detector>(Kind::Hyprland, fake), schemas, *m_module,
-                at("state"));
+    std::vector<StartingTarget> targets;
+    targets.push_back(starting(target, *m_module));
+    startTargets(std::move(targets), placesWith(schemas));
     QCOMPARE(target.status(), TargetBridge::Detecting); // it does not wait
+}
+
+StartingTarget TestTargetStart::starting(TargetBridge &target, Module &module)
+{
+    return {
+        .target = &target,
+        .module = &module,
+        .detector = std::make_unique<Detector>(Kind::Hyprland,
+                                               qEnvironmentVariable("HYPRCONFIG_TEST_HYPRCTL")),
+    };
 }
 
 void TestTargetStart::versions_data()
@@ -147,10 +171,14 @@ void TestTargetStart::versions()
 
 void TestTargetStart::hyprlandIsNotThere()
 {
-    startTarget(*m_target,
-                std::make_unique<Detector>(Kind::Hyprland,
-                                           m_home->filePath(QStringLiteral("no-such-program"))),
-                shippedSchemas(), *m_module, at("state"));
+    std::vector<StartingTarget> targets;
+    targets.push_back({
+        .target = m_target.get(),
+        .module = m_module.get(),
+        .detector = std::make_unique<Detector>(Kind::Hyprland,
+                                               m_home->filePath(QStringLiteral("no-such-program"))),
+    });
+    startTargets(std::move(targets), placesWith(shippedSchemas()));
     QTRY_COMPARE(m_target->status(), TargetBridge::Unsupported);
     QCOMPARE(m_target->unsupportedReason(), TargetBridge::NotInstalled);
 }
@@ -187,6 +215,48 @@ void TestTargetStart::targetThatIsGone()
                          QRegularExpression(QStringLiteral("^QProcess: Destroyed while process")));
     m_target.reset();
     QTest::qWait(50);
+}
+
+// It is a mistake in the app, and the core would write where the module says. So nothing of that
+// target is read or written, and the others start as always.
+void TestTargetStart::aModuleThatBreaksARule()
+{
+    const QByteArray mine = "-- mine";
+    write(QStringLiteral("elsewhere/hyprconfig.lua"), mine);
+    hyprconfig::core::ModuleInfo info = m_module->info();
+    info.id = "other";
+    info.files.front().path = at("elsewhere/hyprconfig.lua"); // not in the config folder
+    FakeModule module(info);
+    TargetBridge other(QStringLiteral("other"), QStringLiteral("Other"));
+
+    write(QStringLiteral("fake_hyprctl.reply"), R"({"version": "0.57.2"})");
+    QTest::ignoreMessage(QtWarningMsg, "HyprConfig: the module of other breaks rule 3 of "
+                                       "core/modulecheck.h, so it is not used.");
+    std::vector<StartingTarget> targets;
+    targets.push_back(starting(other, module));
+    targets.push_back(starting(*m_target, *m_module));
+    startTargets(std::move(targets), placesWith(shippedSchemas()));
+
+    QCOMPARE(other.status(), TargetBridge::Failed);
+    QCOMPARE(other.versionState(), TargetBridge::VersionUnknown);
+    QCOMPARE(other.problems().size(), 1);
+    QCOMPARE(other.problems().constFirst().code, IssueCodes::SchemaInvalid);
+    QCOMPARE(other.problems().constFirst().message,
+             QStringLiteral("HyprConfig can't work with the files of Other."));
+    QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+
+    // Only the other target asked for the version.
+    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n"));
+    QCOMPARE(other.status(), TargetBridge::Failed);
+    QVERIFY(other.pages().isEmpty());
+    QVERIFY(other.backups().isEmpty());
+    for (const EditResultValue &result :
+         {other.save(), other.undoLastSave(), other.acceptChangedOwnFile()}) {
+        QVERIFY(!result.ok());
+        QCOMPARE(result.issues.constFirst().code, IssueCodes::TargetNotReady);
+    }
+    QCOMPARE(contentOf("elsewhere/hyprconfig.lua"), mine);
+    QVERIFY(!fs::exists(at("state")));
 }
 
 // From the first start to the next one: Hyprland's options go to the file that it loads, Hyprland

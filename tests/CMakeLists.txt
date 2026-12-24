@@ -211,7 +211,7 @@ set_tests_properties(schemafolder PROPERTIES
 )
 
 # The app's start, with the schemas it ships and a fake hyprctl.
-qt_add_executable(tst_targetstart tst_targetstart.cpp)
+qt_add_executable(tst_targetstart tst_targetstart.cpp fakemodule.h)
 target_link_libraries(tst_targetstart PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
 target_compile_definitions(tst_targetstart PRIVATE HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 add_dependencies(tst_targetstart fake_hyprctl fake_hyprctl_reload)
