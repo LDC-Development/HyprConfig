@@ -184,6 +184,27 @@ hyprconfig_set_compile_options(tst_schemaloader)
 
 add_test(NAME schemaloader COMMAND tst_schemaloader)
 
+qt_add_executable(tst_schemafolder tst_schemafolder.cpp)
+target_link_libraries(tst_schemafolder PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_schemafolder)
+
+add_test(NAME schemafolder COMMAND tst_schemafolder)
+set_tests_properties(schemafolder PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_APP=$<TARGET_FILE:hyprconfig>;HYPRCONFIG_TEST_SCHEMAS=${PROJECT_SOURCE_DIR}/schemas;HYPRCONFIG_TEST_BUILD=${PROJECT_BINARY_DIR};HYPRCONFIG_TEST_BIN=${CMAKE_INSTALL_FULL_BINDIR};HYPRCONFIG_TEST_CMAKE=${CMAKE_COMMAND}"
+)
+
+# The app's start, with the schemas it ships and a fake hyprctl.
+qt_add_executable(tst_targetstart tst_targetstart.cpp)
+target_link_libraries(tst_targetstart PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_targetstart PRIVATE HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+add_dependencies(tst_targetstart fake_hyprctl)
+hyprconfig_set_compile_options(tst_targetstart)
+
+add_test(NAME targetstart COMMAND tst_targetstart)
+set_tests_properties(targetstart PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+)
+
 qt_add_executable(tst_schematranslation tst_schematranslation.cpp)
 target_link_libraries(tst_schematranslation PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_schematranslation)

@@ -1,4 +1,6 @@
 qt_add_library(hyprconfig_core STATIC
+    appplaces.cpp
+    appplaces.h
     atomicfile.cpp
     atomicfile.h
     backupstore.cpp
@@ -36,6 +38,8 @@ qt_add_library(hyprconfig_core STATIC
     schemacatalog.h
     schemachoice.cpp
     schemachoice.h
+    schemafolder.cpp
+    schemafolder.h
     schemakeywords.cpp
     schemakeywords.h
     schemaloader.cpp
@@ -70,6 +74,15 @@ qt_add_library(hyprconfig_core STATIC
 target_include_directories(hyprconfig_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(hyprconfig_core PUBLIC Qt6::Core)
 hyprconfig_set_compile_options(hyprconfig_core)
+
+# Where the schemas are, seen from the folder of the installed program. A relative path, so the app
+# also works when its whole folder is somewhere else, as in a package that is being built.
+file(RELATIVE_PATH schemas_from_bin
+    "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_DATADIR}/hyprconfig/schemas"
+)
+set_source_files_properties(schemafolder.cpp PROPERTIES
+    COMPILE_DEFINITIONS "HYPRCONFIG_SCHEMAS_FROM_BIN=\"${schemas_from_bin}\""
+)
 
 # What QML sees of the core, in a library of its own.
 add_subdirectory(bridge)

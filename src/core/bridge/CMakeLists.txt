@@ -22,6 +22,8 @@ qt_add_qml_module(hyprconfig_bridge
         qmlvalue.h
         targetbridge.cpp
         targetbridge.h
+        targetstart.cpp
+        targetstart.h
         valueschemabridge.cpp
         valueschemabridge.h
 )
