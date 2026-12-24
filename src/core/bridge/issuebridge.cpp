@@ -209,6 +209,10 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
                   "again.");
     case IssueCode::NoSuchBackup:
         return tr("This backup is not there any more.");
+    case IssueCode::NoSuchMigration:
+        return tr("This update of your files is not there any more.");
+    case IssueCode::BadChoice:
+        return tr("This is not one of the choices for this update of your files.");
     default: // nothing reports the other codes yet
         return tr("Something went wrong.");
     }

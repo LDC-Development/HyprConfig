@@ -642,6 +642,132 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
     return result;
 }
 
+// ---- migrations --------------------------------------------------------------------------------
+
+std::vector<FileTree> TargetStore::trees() const
+{
+    std::vector<FileTree> trees;
+    trees.reserve(m_files.size());
+    for (const auto &[id, known] : m_files) {
+        trees.push_back({
+            .pathRoot = m_groups[id.group].pathRoot,
+            .monitor = id.monitor,
+            .tree = known.values.clone(),
+        });
+    }
+    return trees;
+}
+
+TargetStore::FileId TargetStore::fileOf(std::string_view pathRoot, std::string monitor) const
+{
+    // Every path root of the module's locations has a group.
+    const auto group = std::ranges::find(m_groups, pathRoot, &Group::pathRoot);
+    return {
+        .group = static_cast<std::size_t>(group - m_groups.begin()),
+        .monitor = std::move(monitor),
+    };
+}
+
+std::optional<std::size_t> TargetStore::optionOf(const schema::Place &place) const
+{
+    const auto isIn = [this, &place](const std::optional<schema::Place> &bound) {
+        if (!bound.has_value() || m_groupOf[bound->location] != m_groupOf[place.location] ||
+            bound->path.size() > place.path.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < bound->path.size(); ++i) {
+            if (bound->monitorAt != i && bound->path[i] != place.path[i]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    for (std::size_t i = 0; i < m_schema.bindings.size(); ++i) {
+        if (isIn(m_schema.bindings[i].global) || isIn(m_schema.bindings[i].monitor)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<PendingMigration>
+TargetStore::migrations(std::span<const schema::SchemaFile> schemas) const
+{
+    std::vector<PendingMigration> pending;
+    // Most targets have none, and then there is nothing to look for in the files.
+    const auto hasSome = [](const schema::SchemaFile &one) { return !one.migrations.empty(); };
+    if (!m_loaded || std::ranges::none_of(schemas, hasSome)) {
+        return pending;
+    }
+    const schema::Locations &locations = m_module.info().locations;
+    const std::vector<FileTree> files = trees();
+    for (const FoundMigration &found : findMigrations(schemas, locations, m_version, files)) {
+        const schema::Migration &migration = schemas[found.schema].migrations[found.migration];
+        std::set<fs::path> paths;
+        for (const std::size_t file : found.files) {
+            paths.insert(pathOfFile(fileOf(files[file].pathRoot, files[file].monitor)));
+            if (migration.to.has_value()) {
+                paths.insert(pathOfFile({
+                    .group = m_groupOf[migration.to->location],
+                    .monitor = files[file].monitor,
+                }));
+            }
+        }
+        const bool removes = migration.op == schema::Migration::Op::Remove;
+        pending.push_back({
+            .schema = found.schema,
+            .migration = found.migration,
+            .files = {paths.begin(), paths.end()},
+            .option = removes ? std::nullopt : optionOf(migration.to.value_or(migration.from)),
+            .conflict = !found.conflicts.empty(),
+            .deletesCommand = deletesCommand(schemas, locations, files, found),
+        });
+    }
+    return pending;
+}
+
+StoreResult TargetStore::migrate(std::span<const schema::SchemaFile> schemas,
+                                 std::span<const MigrationAnswer> answers)
+{
+    if (!m_loaded) {
+        return failed(IssueCode::TargetNotReady);
+    }
+    const schema::Locations &locations = m_module.info().locations;
+    const std::vector<FileTree> before = trees();
+    const std::vector<FoundMigration> found = findMigrations(schemas, locations, m_version, before);
+    std::vector<ChosenMigration> chosen;
+    for (const MigrationAnswer &answer : answers) {
+        const auto one = std::ranges::find_if(found, [&](const FoundMigration &migration) {
+            return schemas[migration.schema].migrations[migration.migration].id == answer.id;
+        });
+        if (one == found.end()) {
+            return failed(IssueCode::NoSuchMigration);
+        }
+        chosen.push_back({
+            .found = static_cast<std::size_t>(one - found.begin()),
+            .choice = answer.choice,
+        });
+    }
+    auto changed = applyMigrations(schemas, locations, m_version, before, chosen);
+    if (const auto *code = std::get_if<IssueCode>(&changed)) {
+        return failed(*code);
+    }
+
+    std::vector<NewFile> files;
+    for (FileTree &file : std::get<std::vector<FileTree>>(changed)) {
+        files.push_back({
+            .id = fileOf(file.pathRoot, std::move(file.monitor)),
+            .values = std::move(file.tree),
+        });
+    }
+    const TargetValues old = values();
+    StoreResult result = write(std::move(files), BackupReason::Migrate);
+    if (result.outcome == StoreOutcome::Done) {
+        addApply(result, m_schema.catalog, differences(old.values, values().values));
+    }
+    return result;
+}
+
 // ---- backups and undo --------------------------------------------------------------------------
 
 std::vector<BackupInfo> TargetStore::backups() const

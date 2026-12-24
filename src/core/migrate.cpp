@@ -4,6 +4,7 @@
 #include "core/scalarschema.h"
 #include "core/schemachoice.h"
 #include "core/schemamigrations.h"
+#include "core/schemastorage.h"
 #include "core/storedcolor.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
@@ -548,6 +549,51 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
         }
     }
     return state.changed();
+}
+
+bool deletesCommand(std::span<const SchemaFile> schemas, const schema::Locations &locations,
+                    std::span<const FileTree> files, const FoundMigration &found)
+{
+    const Migration &migration = schemas[found.schema].migrations[found.migration];
+    if (migration.op != Op::Remove) {
+        return false;
+    }
+    const auto rootOf = [&locations](const Place &place) -> const std::string & {
+        return locations.all()[place.location].pathRoot;
+    };
+    const Path key = migration.from.path;
+    const auto isDeleted = [&](const std::optional<Place> &bound) {
+        if (!bound.has_value() || rootOf(*bound) != rootOf(migration.from)) {
+            return false;
+        }
+        const std::size_t shared = std::min(bound->path.size(), key.size());
+        for (std::size_t i = 0; i < shared; ++i) {
+            if (bound->monitorAt != i && bound->path[i] != key[i]) {
+                return false;
+            }
+        }
+        std::optional<std::size_t> monitorAt;
+        if (bound->monitorAt.has_value() && *bound->monitorAt >= shared) {
+            monitorAt = *bound->monitorAt - shared;
+        }
+        return std::ranges::any_of(found.files, [&](std::size_t file) {
+            const json::Value *value = valueAt(files[file].tree, key);
+            return value != nullptr &&
+                   hasValue(*value, Path(bound->path).subspan(shared), monitorAt,
+                            [](const json::Value &) { return true; });
+        });
+    };
+    schema::detail::ContentsReader contents;
+    for (const SchemaFile &schema : schemas) {
+        for (std::size_t i = 0; i < schema.bindings.size(); ++i) {
+            const schema::Binding &binding = schema.bindings[i];
+            if ((isDeleted(binding.global) || isDeleted(binding.monitor)) &&
+                contents.read(schema.catalog.options[i].value).hasCommand) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace hyprconfig::core

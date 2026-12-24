@@ -1,6 +1,7 @@
 #include "core/bridge/targetbridge.h"
 
 #include "core/bridge/conflictbridge.h"
+#include "core/bridge/migrationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/qmlvalue.h"
@@ -52,11 +53,11 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
 
 } // namespace
 
-TargetBridge::Loaded::Loaded(schema::SchemaFile file, schema::Version installed,
-                             schema::Translation texts)
-    : schema(std::move(file)), translation(std::move(texts)), search(schema.catalog, translation),
-      version(installed), values(schema.catalog, installed, {}),
-      dependents(schema.catalog.options.size())
+TargetBridge::Loaded::Loaded(std::vector<schema::SchemaFile> files, std::size_t chosen,
+                             schema::Version installed, schema::Translation texts)
+    : schemas(std::move(files)), schema(schemas[chosen]), translation(std::move(texts)),
+      search(schema.catalog, translation), version(installed),
+      values(schema.catalog, installed, {}), dependents(schema.catalog.options.size())
 {
 }
 
@@ -109,7 +110,7 @@ void TargetBridge::setDetected(
     const version::SchemaChoice choice = version::chooseSchema(detected, ranges);
     if (schemas != nullptr && choice.index && detected.version) {
         const schema::VersionRange range = ranges[*choice.index];
-        load(std::move((*schemas)[*choice.index]), *detected.version, std::move(translation));
+        load(std::move(*schemas), *choice.index, *detected.version, std::move(translation));
         next.status = Loading;
         next.title = toQString(m_loaded->translation.text(schema::kTargetPlace, "title",
                                                           m_loaded->schema.catalog.title));
@@ -156,10 +157,11 @@ void TargetBridge::setUnreadable(const std::vector<UnreadableFile> &files)
     become(std::move(next));
 }
 
-void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
-                        schema::Translation translation)
+void TargetBridge::load(std::vector<schema::SchemaFile> schemas, std::size_t chosen,
+                        schema::Version version, schema::Translation translation)
 {
-    m_loaded = std::make_unique<Loaded>(std::move(schema), version, std::move(translation));
+    m_loaded =
+        std::make_unique<Loaded>(std::move(schemas), chosen, version, std::move(translation));
     const schema::Catalog &catalog = m_loaded->schema.catalog;
     const schema::Translation &texts = m_loaded->translation;
     m_loaded->options.reserve(catalog.options.size());
@@ -320,6 +322,11 @@ void TargetBridge::become(State next, const std::function<void()> &tellLast)
                 backup->deleteLater();
             }
         }
+        for (MigrationBridge *migration : before.migrations) {
+            if (!now.migrations.contains(migration)) {
+                migration->deleteLater();
+            }
+        }
     });
 }
 
@@ -342,6 +349,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::notices, &TargetBridge::noticesChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
+    tell(&State::migrations, &TargetBridge::migrationsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
         emit restartNeededChanged();

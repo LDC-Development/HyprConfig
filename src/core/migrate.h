@@ -90,4 +90,11 @@ applyMigrations(std::span<const schema::SchemaFile> schemas, const schema::Locat
                 schema::Version installed, std::span<const FileTree> files,
                 std::span<const ChosenMigration> chosen);
 
+// Whether running a migration deletes a command: a Remove whose key holds one in one of its files,
+// going by the options with `x-executes` of all the schemas (§11.3). The other arguments are those
+// that findMigrations() got. Of an option that is only partly removed, any part counts.
+[[nodiscard]] bool deletesCommand(std::span<const schema::SchemaFile> schemas,
+                                  const schema::Locations &locations,
+                                  std::span<const FileTree> files, const FoundMigration &found);
+
 } // namespace hyprconfig::core
