@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
@@ -50,6 +50,7 @@ All of this is constant while the app runs.
 | `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
 | `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
 | `files` | The file of each location (§3). |
+| `hasOutsideConfig` | The target's options can also be set in places HyprConfig does not read (bridge contract §6.8). The module then answers the question of §5.3. `true` for Hyprland, `false` for Caelestia, and `false` when a module says nothing. |
 
 `main()` makes every module, and gives it the user's config folder and the fixed paths it needs,
 such as that of `hyprctl`. A module MUST NOT read them from the environment, a setting, a schema or
@@ -198,6 +199,36 @@ The report has no option values.
   waits for, so a late answer is never taken for the next one.
 - A failed reload does not undo the save.
 
+### 5.3 Values set outside HyprConfig
+
+Only for a module with `hasOutsideConfig`. The core asks at the moments bridge contract §6.8 lists,
+with `askOutside(question)`. The module asks the running program and answers with the signal
+`outsideAnswered(answer)`.
+
+| Question | Meaning |
+|---|---|
+| `number` | A different one for each question. |
+| `options` | The options to ask about. For each one, the path of its global binding (schema contract §9.2) and its value schema. The core leaves out the options that HyprConfig's own file sets, because the program cannot tell whose value it reports. |
+
+| Answer | Meaning |
+|---|---|
+| `number` | The one of the question it answers. |
+| `known` | `false` when the program did not answer, or may not be using the current files, for example because its configuration has errors. Then there are no `values`, and `outsideConfigKnown` is `false`. |
+| `values` | One for each option of the question, in the same order: not set, set to a value, or unknown. |
+
+- **The module reads what the program printed, and the core checks it.** The module turns the text
+  into a JSON value of the kind that the value schema asks for, such as a color from a number. The
+  core validates that value like one from a file. One that is not valid is unknown.
+- The module says "unknown" for anything it does not expect: another option's name, a member too
+  many or too few, a type that does not fit, or text that is not strict JSON. It never guesses, and
+  one unknown option does not change the others.
+- The core never asks while an operation runs, and a save does not wait for an answer. A new
+  question or a call of `apply()` ends the one before: the module stops its programs and never
+  answers it. The core also ignores an answer whose `number` is not that of its last question.
+- The answer comes later, never from inside `askOutside()`. After 10 seconds without one, the core
+  goes on as if `known` were `false`.
+- Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
+
 ---
 
 ## 6. What a module never does
@@ -237,6 +268,7 @@ program there.
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
 | `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
+| `askOutside` | Runs `hyprctl -j configerrors`, then `hyprctl -j getoption <name>` for each option (#75) | Not needed |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
 is the one above.
@@ -264,6 +296,30 @@ struct ModuleInfo
     VersionCheck versionCheck; // the kind of check, and its paths
     schema::Locations locations;
     std::vector<LocationFile> files; // one for each location, in the same order
+    bool hasOutsideConfig = false;
+};
+
+struct OutsideQuestion
+{
+    struct Option
+    {
+        std::vector<std::string> path;
+        const schema::ValueSchema *schema = nullptr;
+    };
+    std::uint64_t number = 0;
+    std::vector<Option> options;
+};
+
+struct OutsideAnswer
+{
+    struct Value
+    {
+        enum class State { Unknown, NotSet, Set } state = State::Unknown;
+        json::Value value; // only with Set
+    };
+    std::uint64_t number = 0;
+    bool known = false;
+    std::vector<Value> values;
 };
 
 class Module : public QObject
@@ -275,9 +331,11 @@ class Module : public QObject
     [[nodiscard]] virtual std::string render(const std::filesystem::path &path,
                                              std::span<const StoredValue> values) const;
     virtual void apply(const SaveReport &report) = 0;
+    virtual void askOutside(const OutsideQuestion &question); // does nothing by default
 
   signals:
     void applied(const hyprconfig::core::ApplyResult &result);
+    void outsideAnswered(const hyprconfig::core::OutsideAnswer &answer);
 };
 ```
 
@@ -285,9 +343,6 @@ class Module : public QObject
 
 ## 8. Not in version 1
 
-- **Values set outside HyprConfig** (issue
-  [#75](https://github.com/LDC-Development/HyprConfig/issues/75)): how the core asks Hyprland for
-  them (bridge contract §6.8). It is one more method, and comes with the code that asks.
 - **How JSON is laid out** in a target's file: indentation and the order of the keys. The core
   does it, and the PR that writes JSON decides it. `docs/caelestia-module.md` §9.3 says what
   Caelestia needs.
