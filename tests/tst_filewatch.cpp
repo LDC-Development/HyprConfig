@@ -8,6 +8,8 @@
 #include <fstream>
 #include <functional>
 #include <memory>
+#include <QFile>
+#include <QIODevice>
 #include <QObject>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -140,6 +142,25 @@ class TestFileWatch : public QObject
         watch.watch(paths);
         changed.clear();
         write(m_root / "app/file", "4");
+        QVERIFY(changed.wait(kLongEnough));
+    }
+
+    // Every program writes to /dev/null, and that is no change of the file.
+    void aLinkToADevice()
+    {
+        fs::create_directory(m_root / "app");
+        fs::create_symlink("/dev/null", m_root / "app/file");
+        const std::vector<fs::path> paths{m_root / "app/file"};
+        FileWatch watch;
+        QSignalSpy changed(&watch, &FileWatch::changed);
+        watch.watch(paths);
+        QFile device(QStringLiteral("/dev/null"));
+        QVERIFY(device.open(QIODevice::WriteOnly | QIODevice::Unbuffered));
+        QCOMPARE(device.write("x"), 1);
+        QVERIFY(!changed.wait(kNothingComes));
+
+        // The link itself is still watched.
+        fs::remove(m_root / "app/file");
         QVERIFY(changed.wait(kLongEnough));
     }
 
