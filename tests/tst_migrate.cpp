@@ -201,6 +201,8 @@ std::vector<FileTree> oneFile(std::string_view text)
 // Not written where they are used: moc cannot read every raw string with a `#` in it.
 constexpr std::string_view kSolidTint = R"({"look":{"tint":"#FF112233"}})";
 constexpr std::string_view kClearTint = R"({"look":{"tint":"#80112233"}})";
+constexpr std::string_view kSolidTints = R"({"tints":[5,"#FF112233"]})";
+constexpr std::string_view kClearTints = R"({"tints":[5,"#80112233"]})";
 
 constexpr Version kNewest{.major = 9, .minor = 0, .patch = 0};
 
@@ -261,6 +263,31 @@ std::string rename(const std::string &to, const std::string &more = {})
            to + " }" + more + " }";
 }
 
+// A migration of the file main, with everything after its `op`.
+std::string migration(const std::string &id, const std::string &in, const std::string &op,
+                      const std::string &rest)
+{
+    return R"({ "id": ")" + id + R"(", "in": ")" + in + R"(", "op": ")" + op + R"(", )" + rest +
+           " }";
+}
+
+// A place in the file main, as in `at("from", R"(["a"])")`.
+std::string at(const std::string &name, const std::string &path)
+{
+    return '"' + name + '"' + R"(: { "location": "main", "path": )" + path + " }";
+}
+
+std::string removal(const std::string &in, const std::string &path)
+{
+    return migration("gone", in, "remove", at("at", path));
+}
+
+std::string move(const std::string &id, const std::string &in, const std::string &from,
+                 const std::string &to)
+{
+    return migration(id, in, "rename", at("from", from) + ", " + at("to", to));
+}
+
 // A migration that moves the key `from` of the file main to `to`.
 std::string step(const std::string &id, const std::string &in, const std::string &from,
                  const std::string &to)
@@ -300,6 +327,10 @@ class MigrateTest : public QObject
     void aPartOfAnOptionStays();
     void aKeyWithMonitorsInsideStays();
     void aDeprecatedKeyIsNotInUse();
+    void aValueWithAGoodPartIsInUse();
+    void aKeyThatAnotherOneNeedsWaits();
+    void onlyWhatAnotherOneNeedsWaits();
+    void waitsForOneThatIsNewlyPossible();
 };
 
 void MigrateTest::aRenameMovesTheValue()
@@ -763,6 +794,24 @@ void MigrateTest::aColorIsReadAsItIsStored()
         } })j"));
     QCOMPARE(found(schemas, oneFile(kSolidTint)), "");
     QCOMPARE(found(schemas, oneFile(kClearTint)), "gone 0");
+
+    // Also in a list with a bad item.
+    std::vector<SchemaFile> list;
+    list.push_back(parsedSchema(R"j({ "hyprconfigSchema": 1, "target": "test_shell",
+        "title": "Test", "versions": { "min": "1.0.0", "max": null },
+        "groups": [ { "id": "all", "title": "All", "sections": [
+          { "id": "main", "options": ["tints"] } ] } ],
+        "options": { "tints": { "type": "array", "maxItems": 9, "default": [], "title": "Tints",
+          "items": { "type": "string", "format": "color", "x-alpha": false } } },
+        "storage": {
+          "bindings": { "tints": {
+            "global": { "location": "main", "path": ["tints"] },
+            "colorEncoding": "hex_argb" } },
+          "migrations": [ { "id": "gone", "in": "1.1.0", "op": "remove",
+                            "at": { "location": "main", "path": ["tints"] } } ]
+        } })j"));
+    QCOMPARE(found(list, oneFile(kSolidTints)), "");
+    QCOMPARE(found(list, oneFile(kClearTints)), "gone 0");
 }
 
 void MigrateTest::aPartOfAnOptionStays()
@@ -842,6 +891,171 @@ void MigrateTest::aDeprecatedKeyIsNotInUse()
                                     step("moved", "1.1.0", "a", "b")));
     QCOMPARE(found(schemas, oneFile(R"({"a":1})")), "moved 0");
     QCOMPARE(all(schemas, oneFile(R"({"a":1})")), "main {b:1}");
+}
+
+// One bad item, field or entry does not make the rest of the value unused.
+void MigrateTest::aValueWithAGoodPartIsInUse()
+{
+    // An option inside the old key, and one at it.
+    for (const char *path : {R"(["n"])", R"(["n","list"])"}) {
+        const auto schemas = schemasWith(removal("1.1.0", path));
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":["a","b",{}]}})")), "");
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":[{},[],"b"]}})")), "");
+        // Too many, but each of them is good.
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":[1,2,3,4,5,6,7,8,9,10]}})")), "");
+        // Nothing good in it.
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":[{},[]]}})")), "gone 0");
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":{"a":1}}})")), "gone 0");
+        QCOMPARE(found(schemas, oneFile(R"({"n":{"list":"a"}})")), "gone 0");
+    }
+
+    const auto gone = [](const std::string &node, const std::string &value) {
+        std::vector<SchemaFile> schemas;
+        schemas.push_back(schemaWithKey("1.0.0", "null", "a", node, removal("1.1.0", R"(["a"])")));
+        return found(schemas, oneFile(R"({"a":)" + value + "}"));
+    };
+    const std::string group = R"("type": "object", "default": {}, "x-order": ["b", "c", "d"],
+        "properties": {
+          "b": { "type": "integer", "title": "B" },
+          "c": { "type": "array", "maxItems": 9, "items": { "type": "integer" }, "title": "C" },
+          "d": { "type": "integer", "title": "D", "deprecated": true }
+        })";
+    QCOMPARE(gone(group, R"({"b":1,"c":"x"})"), "");
+    QCOMPARE(gone(group, R"({"b":"x","c":[1,"x"]})"), "");
+    QCOMPARE(gone(group, R"({"b":"x","c":["x"]})"), "gone 0");
+    QCOMPARE(gone(group, R"({"b":"x","mine":1})"), "gone 0");
+    QCOMPARE(gone(group, R"({"b":"x","d":1})"), "gone 0"); // only a deprecated field
+    QCOMPARE(gone(group, "[1]"), "gone 0");
+
+    const std::string map = R"("type": "object", "default": {}, "maxProperties": 9,
+        "additionalProperties": { "type": "integer" })";
+    QCOMPARE(gone(map, R"({"b":"x","c":1})"), "");
+    QCOMPARE(gone(map, R"({"b":"x"})"), "gone 0");
+
+    // A part of a part.
+    const std::string groups = R"("type": "array", "maxItems": 9, "default": [], "items": {
+        "type": "object", "x-order": ["b", "c"], "properties": {
+          "b": { "type": "integer", "title": "B" }, "c": { "type": "integer", "title": "C" } } })";
+    QCOMPARE(gone(groups, R"([5,{"b":"x","c":1}])"), "");
+    QCOMPARE(gone(groups, R"([5,{"b":"x","c":"x"}])"), "gone 0");
+
+    const std::string texts = R"("x-anyType": ["array-of-string", "boolean"], "maxLength": 3,
+        "maxItems": 9, "default": false)";
+    QCOMPARE(gone(texts, R"(["abc",1])"), "");
+    QCOMPARE(gone(texts, R"(["abcd",1])"), "gone 0");
+    QCOMPARE(gone(texts, R"("abc")"), "gone 0");
+}
+
+// Of two migrations that apply, the one that would take the value away from the other.
+void MigrateTest::aKeyThatAnotherOneNeedsWaits()
+{
+    // `n` was a switch, then a table with `old`, which is called `half` now. In any order.
+    const std::string inside = move("moved", "1.2.0", R"(["n","old"])", R"(["n","half"])");
+    const auto files = oneFile(R"({"n":{"old":5}})");
+    for (const char *in : {"1.1.0", "1.2.0", "1.3.0"}) {
+        for (const auto &schemas : {
+                 schemasWith(removal(in, R"(["n"])") + "," + inside),
+                 schemasWith(inside + "," + removal(in, R"(["n"])")),
+             }) {
+            QCOMPARE(found(schemas, files), "moved 0");
+            QCOMPARE(all(schemas, files), "main {n:{half:5}}");
+            QCOMPARE(found(schemas, oneFile(R"({"n":{"half":5}})")), "");
+            // With a value at both, the user chooses first.
+            QCOMPARE(found(schemas, oneFile(R"({"n":{"old":5,"half":"x"}})")), "moved! 0");
+            // The old switch itself.
+            QCOMPARE(found(schemas, oneFile(R"({"n":true})")), "gone 0");
+        }
+    }
+
+    // The value leaves the table, which can go afterwards.
+    const auto out =
+        schemasWith(removal("1.1.0", R"(["n"])") + "," +
+                    move("moved", "1.2.0", R"(["n","deep","old"])", R"(["m","half"])"));
+    QCOMPARE(found(out, oneFile(R"({"n":{"deep":{"old":5}}})")), "moved 0");
+    QCOMPARE(all(out, oneFile(R"({"n":{"deep":{"old":5}}})")), "main {n:{deep:{}},m:{half:5}}");
+    QCOMPARE(found(out, oneFile(R"({"n":{"deep":{}},"m":{"half":5}})")), "gone 0");
+
+    // Moving the whole table takes the value away too.
+    const auto moved = schemasWith(move("outer", "1.1.0", R"(["n"])", R"(["m"])") + "," + inside);
+    QCOMPARE(found(moved, files), "moved 0");
+    QCOMPARE(found(moved, oneFile(R"({"n":{"other":5}})")), "outer 0");
+
+    // Converting a value counts as well, and so does the very key that a Remove deletes.
+    const auto list = schemasWith(
+        removal("1.1.0", R"(["n"])") + "," +
+        migration("type", "1.2.0", "retype",
+                  at("at", R"(["n","list"])") + R"(, "convert": { "name": "wrap_in_list" })"));
+    QCOMPARE(all(list, oneFile(R"({"n":{"list":"x"}})")), "main {n:{list:['x']}}");
+    const auto style =
+        schemasWith(removal("1.1.0", R"(["style"])") + "," +
+                    migration("names", "1.2.0", "rename_value",
+                              at("at", R"(["style"])") + R"(, "values": { "flat": "plain" })"));
+    QCOMPARE(all(style, oneFile(R"({"style":"flat"})")), "main {style:'plain'}");
+    QCOMPARE(found(style, oneFile(R"({"style":"other"})")), "gone 0");
+    const auto same = schemasWith(removal("1.1.0", R"(["a"])") + "," +
+                                  move("moved", "1.2.0", R"(["a"])", R"(["b"])"));
+    QCOMPARE(all(same, oneFile(R"({"a":1})")), "main {b:1}");
+
+    // Also when the two are in different schema files.
+    std::vector<SchemaFile> two;
+    two.push_back(schemaWith("1.0.0", "2.0.0", inside));
+    two.push_back(schemaWith("2.0.0", "null", removal("2.0.0", R"(["n"])")));
+    QCOMPARE(found(two, files), "moved 0");
+}
+
+void MigrateTest::onlyWhatAnotherOneNeedsWaits()
+{
+    const std::string gone = removal("1.1.0", R"(["n"])");
+    const auto with = [&gone](const std::string &other) { return schemasWith(gone + "," + other); };
+    const auto files = oneFile(R"({"n":{"old":5}})");
+
+    // One that deletes something in it needs nothing.
+    const auto twice = with(migration("inner", "1.2.0", "remove", at("at", R"(["n","old"])")));
+    QCOMPARE(found(twice, files), "gone 0 | inner 0");
+    QCOMPARE(all(twice, files), "main {}");
+    // One of a version that is not installed.
+    const auto later = with(move("moved", "1.2.0", R"(["n","old"])", R"(["n","half"])"));
+    QCOMPARE(found(later, files, kOneOne), "gone 0");
+    // One that does not apply: something is in the way of the new key.
+    const auto blocked = with(move("moved", "1.2.0", R"(["n","old"])", R"(["m","half"])"));
+    QCOMPARE(found(blocked, oneFile(R"({"n":{"old":5},"m":1})")), "gone 0");
+    // Another key that begins the same way, and the key around it.
+    QCOMPARE(found(with(move("moved", "1.2.0", R"(["nn","old"])", R"(["m"])")),
+                   oneFile(R"({"n":1,"nn":{"old":5}})")),
+             "gone 0 | moved 0");
+    QCOMPARE(found(schemasWith(removal("1.1.0", R"(["n","old"])") + "," +
+                               move("outer", "1.2.0", R"(["n"])", R"(["m"])")),
+                   files),
+             "gone 0 | outer 0");
+
+    // Two that move the same key do not wait for each other.
+    const auto same =
+        schemasWith(step("one", "1.1.0", "a", "b") + "," + step("two", "1.2.0", "a", "c"));
+    QCOMPARE(found(same, oneFile(R"({"a":1})")), "one 0 | two 0");
+    QCOMPARE(all(same, oneFile(R"({"a":1})")), "main {b:1}");
+
+    // Each file by itself, and each path root.
+    std::vector<FileTree> both = oneFile(R"({"n":{"old":5}})");
+    both.push_back(file("main", R"({"n":true})"));
+    QCOMPARE(found(later, both), "gone 1 | moved 0");
+    const auto other = with(R"({ "id": "moved", "in": "1.2.0", "op": "rename",
+        "from": { "location": "secrets", "path": ["n", "old"] },
+        "to": { "location": "secrets", "path": ["n", "new"] } })");
+    std::vector<FileTree> secrets = oneFile(R"({"n":{"old":5}})");
+    secrets.push_back(file("secrets", R"({"n":{"old":6}})"));
+    QCOMPARE(found(other, secrets), "gone 0 | moved 1");
+}
+
+// The first one puts a value in the table, and the last one then needs it there.
+void MigrateTest::waitsForOneThatIsNewlyPossible()
+{
+    const auto schemas = schemasWith(move("first", "1.1.0", R"(["x"])", R"(["n","old"])") + "," +
+                                     move("outer", "1.2.0", R"(["n"])", R"(["m"])") + "," +
+                                     move("last", "1.3.0", R"(["n","old"])", R"(["n","half"])"));
+    const auto files = oneFile(R"({"x":5,"n":{"mine":1}})");
+    QCOMPARE(found(schemas, files), "first 0 | outer 0");
+    QCOMPARE(all(schemas, files), "main {n:{mine:1,old:5}}");
+    QCOMPARE(found(schemas, oneFile(R"({"n":{"mine":1,"old":5}})")), "last 0");
 }
 
 } // namespace
