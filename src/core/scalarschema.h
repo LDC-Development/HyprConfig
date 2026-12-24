@@ -152,6 +152,8 @@ enum class SchemaErrorCode : std::uint8_t
     // Only from parseMigrations() (core/schemamigrations.h); the first one from the loader too.
     ChangesCommand,   // a migration other than a `remove` where a command is stored (§11.3)
     MonitorsInKeys,   // a migration in a location that keeps its monitors in keys (§11.3)
+    NoOptionThere,    // a migration that converts a value for a key where no option of the file is
+                      // stored (§11.3)
     BadRenamedValues, // renamed values where no option with a list of texts is stored, that use a
                       // value both as an old and as a new one, or with a new value the option
                       // cannot have

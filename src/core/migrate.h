@@ -48,10 +48,12 @@ struct FoundMigration
 // `schemas` are all the files of the target, from loadSchemas() with `locations`. When two of them
 // have a migration with the same id, only the first that applies is found.
 //
-// Besides what §11.3 says, a migration does not apply, so that nothing is lost or guessed:
+// So that nothing is lost or guessed, a migration does not apply (§11.3):
+// - when the installed version still uses the old key: the schema for it has an option there, not
+//   deprecated, that the value is valid for;
 // - when it converts a value that is not of the converter's input type;
 // - when the converted value is a number that a JSON file cannot hold exactly, or is not valid for
-//   the option that the same schema stores at the new key, or when no option is stored there;
+//   the option that the same schema stores at the new key;
 // - when the file has something other than an object where the new path goes through.
 [[nodiscard]] std::vector<FoundMigration>
 findMigrations(std::span<const schema::SchemaFile> schemas, const schema::Locations &locations,

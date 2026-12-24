@@ -182,6 +182,10 @@ class MigrationReader
         if (!m_commands.allow(out)) {
             return error(SchemaErrorCode::ChangesCommand);
         }
+        // Without an option there, nothing would say what the converted value may be.
+        if (out.conversion && optionAt(out.to.value_or(out.from)) == nullptr) {
+            return error(SchemaErrorCode::NoOptionThere, memberIndex(node, out.to ? "to" : "at"));
+        }
         return out.op == Op::RenameValue ? readValues(node, out) : std::nullopt;
     }
 
@@ -191,6 +195,13 @@ class MigrationReader
     [[nodiscard]] const Location &locationOf(const Place &place) const
     {
         return m_locations.all()[place.location];
+    }
+
+    // The option stored at `place`, or null.
+    [[nodiscard]] const Option *optionAt(const Place &place) const
+    {
+        const auto bound = m_bound.find(Key{locationOf(place).pathRoot, place.path});
+        return bound != m_bound.end() ? &m_catalog.options[bound->second] : nullptr;
     }
 
     Failure readPlaces(const json::Value &node, Migration &out) const
@@ -266,11 +277,11 @@ class MigrationReader
         }
         // An option must be stored there, and be able to hold the new values. Otherwise text of the
         // schema could end up at a key that nothing here describes, such as an old command's.
-        const auto bound = m_bound.find(Key{locationOf(out.from).pathRoot, out.from.path});
-        if (bound == m_bound.end()) {
+        const Option *option = optionAt(out.from);
+        if (option == nullptr) {
             return error(SchemaErrorCode::BadRenamedValues, memberIndex(node, "at"));
         }
-        const ValueSchema &schema = resolved(m_catalog.options[bound->second].value);
+        const ValueSchema &schema = resolved(option->value);
         const bool isTextEnum = schema.kind == ValueSchema::Kind::Scalar &&
                                 schema.scalar.type == ScalarType::String &&
                                 !schema.scalar.enumValues.empty();
