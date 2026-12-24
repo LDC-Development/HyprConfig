@@ -17,10 +17,12 @@ namespace {
 // As many links on the way to one file as Linux follows.
 constexpr std::size_t kMaxLinks = 40;
 
-// One that can't be read can't be watched either.
+// One that can't be read can't be watched either. A device such as /dev/null, which a link can lead
+// to, is left alone: it tells of every program that uses it.
 bool canWatch(const fs::path &place)
 {
-    return QFileInfo(QFile::decodeName(place.c_str())).isReadable();
+    const QFileInfo info(QFile::decodeName(place.c_str()));
+    return (info.isFile() || info.isDir()) && info.isReadable();
 }
 
 // The folder that `path` is in, or the nearest one above it that is there and can be watched. It
