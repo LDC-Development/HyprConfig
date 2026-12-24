@@ -134,6 +134,17 @@ void TargetBridge::setDetected(
     become(std::move(next));
 }
 
+void TargetBridge::setModuleInvalid()
+{
+    Q_ASSERT(m_state.status == Detecting);
+    State next = m_state;
+    next.status = Failed;
+    // The code for a mistake in HyprConfig itself: the UI says that it is one.
+    const QString message = tr("HyprConfig can't work with the files of %1.").arg(next.title);
+    next.problems = {problem(core::IssueCode::SchemaInvalid, message)};
+    become(std::move(next));
+}
+
 void TargetBridge::setSaved(std::vector<schema::SavedValue> saved)
 {
     Q_ASSERT(m_loaded != nullptr);

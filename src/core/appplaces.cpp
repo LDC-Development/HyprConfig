@@ -2,6 +2,7 @@
 
 #include "core/schemafolder.h"
 
+#include <algorithm>
 #include <optional>
 #include <QFile>
 #include <QStandardPaths>
@@ -11,6 +12,24 @@
 namespace hyprconfig::core {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+// The user can write `..` in a folder's path. Without it, a path is the same for every program that
+// reads it, also after a link. Any other path stays as the user wrote it.
+fs::path withoutSteps(const fs::path &folder)
+{
+    const bool hasSteps = std::ranges::any_of(
+        folder, [](const fs::path &part) { return part == "." || part == ".."; });
+    if (!hasSteps) {
+        return folder;
+    }
+    std::error_code error;
+    const fs::path real = fs::weakly_canonical(folder, error);
+    return error ? folder : real;
+}
+
+} // namespace
 
 AppPlaces findAppPlaces(const fs::path &executable)
 {
@@ -26,14 +45,19 @@ AppPlaces findAppPlaces(const fs::path &executable)
             .schemas = schemas.value_or(fs::path()),
             .hyprctl = standIn,
             .state = folder / "state",
+            .config = folder / "config",
         };
     }
-    // A relative $XDG_STATE_HOME is ignored, as the XDG spec says.
-    const QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
+    // A relative $XDG_STATE_HOME or $XDG_CONFIG_HOME is ignored, as the XDG spec says.
+    const auto standard = [](QStandardPaths::StandardLocation place) {
+        return withoutSteps(
+            QFile::encodeName(QStandardPaths::writableLocation(place)).toStdString());
+    };
     return {
         .schemas = *schemas,
         .hyprctl = "/usr/bin/hyprctl",
-        .state = fs::path(QFile::encodeName(state).toStdString()) / "hyprconfig",
+        .state = standard(QStandardPaths::GenericStateLocation) / "hyprconfig",
+        .config = standard(QStandardPaths::GenericConfigLocation),
     };
 }
 
