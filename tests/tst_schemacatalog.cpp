@@ -228,7 +228,7 @@ void TestSchemaCatalog::rootKeywords()
            "x-keywords": ["one", "two"], "x-advanced": true, "x-sensitive": true,
            "x-defaultFromTarget": true, "x-since": "1.1.0", "x-until": "1.2.0",
            "x-deprecation": {"message": "Old.\nUse A.", "replacement": "a"},
-           "x-when": {"option": "a", "equals": false})"));
+           "x-when": {"option": "a", "equals": false}, "x-whenHint": "Only\nwithout A.")"));
     const Option *b = catalog.find("b");
     QVERIFY(b != nullptr);
     QVERIFY(!b->global && b->monitor);
@@ -245,6 +245,7 @@ void TestSchemaCatalog::rootKeywords()
     QCOMPARE(when.option, std::size_t{0});
     QCOMPARE(when.values.size(), std::size_t{1});
     QVERIFY(when.values[0].kind() == json::Kind::Boolean && !when.values[0].boolean());
+    QCOMPARE(b->whenHint, std::string("Only\nwithout A."));
 
     // Both fields of `x-deprecation` are optional.
     const Catalog bare = catalogOf(withKeyword(R"("deprecated": true, "x-deprecation": {})"));
@@ -259,10 +260,11 @@ void TestSchemaCatalog::defaultsOfRootKeywords()
     QCOMPARE(b.apply, ApplyMode::Live);
     QVERIFY(!b.advanced && !b.sensitive && !b.defaultFromTarget);
     QVERIFY(!b.when && !b.since && !b.until && !b.deprecation && b.searchWords.empty());
+    QVERIFY(b.whenHint.empty());
 }
 
-// The node readers let the ten root keywords through with any value (findKeywords()): each one is
-// refused here when its value is of the wrong kind.
+// The node readers let the eleven root keywords through with any value (findKeywords()): each one
+// is refused here when its value is of the wrong kind.
 void TestSchemaCatalog::badRootKeywords_data()
 {
     QTest::addColumn<QByteArray>("keyword");
@@ -270,6 +272,7 @@ void TestSchemaCatalog::badRootKeywords_data()
              "x-scopes",
              "x-apply",
              "x-when",
+             "x-whenHint",
              "x-keywords",
              "x-advanced",
              "x-sensitive",

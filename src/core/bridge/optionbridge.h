@@ -111,6 +111,7 @@ class OptionBridge : public QObject
     Q_PROPERTY(bool hidden READ hidden NOTIFY hiddenChanged)
     Q_PROPERTY(bool disabled READ disabled NOTIFY disabledChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> disabledBy READ disabledBy CONSTANT)
+    Q_PROPERTY(QString disabledHint READ disabledHint CONSTANT)
     Q_PROPERTY(bool ineffective READ ineffective NOTIFY ineffectiveChanged)
     // §6.6
     Q_PROPERTY(bool invalid READ invalid NOTIFY problemsChanged)
@@ -170,6 +171,7 @@ class OptionBridge : public QObject
     [[nodiscard]] bool executes() const { return m_schema.executes(); }
     [[nodiscard]] bool deprecated() const { return m_schema.deprecated(); }
     [[nodiscard]] QString deprecationMessage() const { return m_deprecationMessage; }
+    [[nodiscard]] QString disabledHint() const { return m_disabledHint; }
     [[nodiscard]] OptionBridge *replacement() const;
     [[nodiscard]] QString since() const;
     [[nodiscard]] QString until() const;
@@ -226,6 +228,8 @@ class OptionBridge : public QObject
     renameKey(const QVariantList &mapPath, const QString &oldKey, const QString &newKey);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue reset();
     Q_INVOKABLE hyprconfig::bridge::EditResultValue revert();
+    // The same for the scope of `monitor`, or for the global one when it is empty.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue revertIn(const QString &monitor);
 
     // The node for the part of the value at `path`, or null (§6.7).
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::ValueSchemaBridge *
@@ -258,6 +262,7 @@ class OptionBridge : public QObject
     ValueSchemaBridge m_schema;
     QStringList m_keywords;
     QString m_deprecationMessage;
+    QString m_disabledHint;
     TargetBridge *m_target;
     OptionSectionBridge *m_section = nullptr;
     State m_state;

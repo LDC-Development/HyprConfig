@@ -397,6 +397,19 @@ Failure readReferences(const json::Value &options, Catalog &catalog)
             }
             catalog.options[i].when = std::move(std::get<Condition>(parsed));
         }
+        if (const json::Value *hint = node.find("x-whenHint")) {
+            const std::size_t at = memberIndex(node, "x-whenHint");
+            if (hint->kind() != json::Kind::String) {
+                return inChild(error(SchemaErrorCode::WrongKeywordType, at), i);
+            }
+            if (!catalog.options[i].when) {
+                return inChild(error(SchemaErrorCode::ConflictingKeywords, at), i);
+            }
+        }
+        if (auto failure =
+                readText(node, "x-whenHint", TextKind::Description, catalog.options[i].whenHint)) {
+            return inChild(std::move(*failure), i);
+        }
     }
     if (const std::optional<std::size_t> stuck = firstInCycle(catalog.options)) {
         return inChild(

@@ -229,6 +229,7 @@ void TestScalarSchema::rootOnlyKeywords()
              "x-scopes"sv,
              "x-apply"sv,
              "x-when"sv,
+             "x-whenHint"sv,
              "x-keywords"sv,
              "x-advanced"sv,
              "x-sensitive"sv,

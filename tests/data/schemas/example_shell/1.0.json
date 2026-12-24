@@ -154,7 +154,8 @@
           { "option": "panel.enabled", "equals": true },
           { "option": "panel.position", "in": ["top", "bottom"] }
         ]
-      }
+      },
+      "x-whenHint": "Only used for a panel at the top or bottom."
     },
     "panel.margins": {
       "type": "object",
