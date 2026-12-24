@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | Draft, in review. |
+| **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
@@ -46,7 +47,7 @@ All of this is constant while the app runs.
 |---|---|
 | `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups, so it has at most 32 characters: a lowercase letter, then lowercase letters, digits and `_`. |
 | `name` | The name to show before the schema is loaded (bridge contract §5.1). |
-| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, or a file to read ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
+| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
 | `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
 | `files` | The file of each location (§3). |
 
@@ -96,7 +97,8 @@ as an unsupported monitor, and its file is left alone.
 
 ### 3.3 Folders and files that do not exist yet
 
-- A missing file is normal. It means that nothing is set there.
+- A missing file is normal. It means that nothing is set there. The exception is a file HyprConfig
+  owns that has a state: the user deleted it, and the next save asks first (§4).
 - When a save, an undo or a migration needs a folder that does not exist, the core creates it,
   and the ones above it.
 - The core never deletes a folder.
@@ -184,8 +186,12 @@ The report has no option values.
 
 - `needRestart` is for a need that comes from the files and not from an option. Caelestia does
   not watch a folder that did not exist when it started (`docs/caelestia-module.md` §6). Options
-  with `"x-apply": "restart"` do not go here: the core already knows them. How the UI shows this
-  is issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94).
+  with `"x-apply": "restart"` do not go here: the core already knows them. The core adds the
+  options that changed in these files to `restartOptions` (bridge contract §8.2).
+- A module MUST add the notice `NewFileAtRisk` (bridge contract §5.1) when the target would write
+  over a file that it has not read. For Caelestia, that is a report that leaves a `shell.json` in
+  `<config>/caelestia` while that folder is in `newFolders`. The files of a monitor do not need it:
+  Caelestia never writes them.
 - The answer comes later, never from inside `apply()`, and exactly once for each call.
 - The core does not call `apply()` again before the answer. After 5 seconds without one it goes
   on as if `reload` were `Failed`. It ignores an answer whose `number` is not that of the call it
@@ -204,6 +210,11 @@ These rules come on top of `CLAUDE.md`. Reviewers check them on every PR that to
    absolute path from `main()`, an argument list and never a shell, and a limit on time and output.
    No text from a schema, a file or the user goes into the arguments, the input or the environment
    of the program.
+
+   The only exception is the call that asks for the values set outside HyprConfig (bridge contract
+   §6.8). One of its arguments is the name of an option, made from the path of its binding (schema
+   contract §9.2): ASCII letters, digits, `_` and `-`, with one `:` or `.` between the parts, and a
+   letter or `_` at the start. So the program can never take it for anything but a name.
 3. It never opens a connection: no network, no socket and no D-Bus. Hyprland's own socket can run
    commands.
 4. It never logs a value.
@@ -276,7 +287,7 @@ class Module : public QObject
 
 - **Values set outside HyprConfig** (issue
   [#75](https://github.com/LDC-Development/HyprConfig/issues/75)): how the core asks Hyprland for
-  them. One more method, once the bridge contract has them.
+  them (bridge contract §6.8). It is one more method, and comes with the code that asks.
 - **How JSON is laid out** in a target's file: indentation and the order of the keys. The core
   does it, and the PR that writes JSON decides it. `docs/caelestia-module.md` §9.3 says what
   Caelestia needs.

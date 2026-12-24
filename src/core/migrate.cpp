@@ -1,10 +1,13 @@
 #include "core/migrate.h"
 
+#include "core/optionrules.h"
 #include "core/scalarschema.h"
+#include "core/schemachoice.h"
 #include "core/schemamigrations.h"
 #include "core/storedcolor.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
+#include "core/versiondetect.h"
 
 #include <algorithm>
 #include <cmath>
@@ -160,12 +163,99 @@ const std::string *newName(const Migration &migration, const json::Value &value)
     return entry != migration.values.end() ? &entry->to : nullptr;
 }
 
+// The file of `schemas` that the core uses for `installed` (§11.1), or null.
+const SchemaFile *schemaOf(std::span<const SchemaFile> schemas, schema::Version installed)
+{
+    std::vector<schema::VersionRange> ranges;
+    ranges.reserve(schemas.size());
+    for (const SchemaFile &schema : schemas) {
+        ranges.push_back(schema.catalog.versions);
+    }
+    const version::Result detected{
+        .failure = version::Failure::None,
+        .version = installed,
+        .reported = {},
+        .distributor = {},
+    };
+    const auto index = version::chooseSchema(detected, ranges).index;
+    return index.has_value() ? &schemas[*index] : nullptr;
+}
+
+bool isValid(const schema::ValueSchema &shape, const json::Value &value,
+             schema::ColorEncoding colors)
+{
+    return validateValue(shape, readColors(shape, value, colors)).empty();
+}
+
+// The schema of what is at `path` in a value of `shape`, or null when the schema has nothing there
+// or it is deprecated.
+const schema::ValueSchema *partAt(const schema::ValueSchema &shape, Path path)
+{
+    const schema::ValueSchema *part = &shape;
+    for (const std::string &key : path) {
+        if (annotations(*part).deprecated) {
+            return nullptr;
+        }
+        const schema::ValueSchema &whole = resolved(*part);
+        if (whole.kind == schema::ValueSchema::Kind::Map) {
+            part = whole.entries.get();
+            continue;
+        }
+        const schema::Field *field = whole.findField(key);
+        if (field == nullptr) {
+            return nullptr;
+        }
+        part = field->schema.get();
+    }
+    return annotations(*part).deprecated ? nullptr : part;
+}
+
+// Whether `tree` has a value at `path` that `isGood`. At `monitorAt`, every key counts.
+// NOLINTNEXTLINE(misc-no-recursion): only for the monitor, and a path has at most one.
+bool hasValue(const json::Value &tree, Path path, std::optional<std::size_t> monitorAt,
+              const auto &isGood)
+{
+    if (!monitorAt.has_value()) {
+        const json::Value *value = valueAt(tree, path);
+        return value != nullptr && isGood(*value);
+    }
+    const json::Value *monitors = valueAt(tree, path.first(*monitorAt));
+    // NOLINTNEXTLINE(misc-no-recursion): as above.
+    return monitors != nullptr && std::ranges::any_of(monitors->members(), [&](const auto &one) {
+               return hasValue(one.value, path.subspan(*monitorAt + 1), std::nullopt, isGood);
+           });
+}
+
+// Whether an option of this shape, stored at `bound`, uses something of `value`, which is at `path`
+// in the same file.
+bool usesValue(const schema::ValueSchema &shape, schema::ColorEncoding colors, const Place &bound,
+               Path path, const json::Value &value)
+{
+    const std::size_t shared = std::min(bound.path.size(), path.size());
+    for (std::size_t i = 0; i < shared; ++i) {
+        if (bound.monitorAt != i && bound.path[i] != path[i]) {
+            return false;
+        }
+    }
+    const schema::ValueSchema *part = partAt(shape, path.subspan(shared));
+    if (part == nullptr) {
+        return false;
+    }
+    std::optional<std::size_t> monitorAt;
+    if (bound.monitorAt.has_value() && *bound.monitorAt >= shared) {
+        monitorAt = *bound.monitorAt - shared;
+    }
+    return hasValue(value, Path(bound.path).subspan(shared), monitorAt,
+                    [&](const json::Value &one) { return isValid(resolved(*part), one, colors); });
+}
+
 // The files of a target while migrations run on them.
 class Files
 {
   public:
-    Files(const schema::Locations &locations, std::span<const FileTree> files)
-        : m_locations(locations)
+    Files(std::span<const SchemaFile> schemas, const schema::Locations &locations,
+          schema::Version installed, std::span<const FileTree> files)
+        : m_locations(locations), m_version(installed), m_installed(schemaOf(schemas, installed))
     {
         for (const FileTree &file : files) {
             m_files.push_back({
@@ -192,7 +282,7 @@ class Files
             return std::nullopt;
         }
         const json::Value *old = valueAt(m_files[file].tree, migration.from.path);
-        if (old == nullptr) {
+        if (old == nullptr || isInUse(migration.from, *old)) {
             return std::nullopt;
         }
         Effect effect;
@@ -308,12 +398,9 @@ class Files
         return m_files.size() - 1;
     }
 
-    // converted() for the option that `schema` stores at `place`. Also nothing when the result is
-    // not valid for it, or when no option is there to say what is valid.
-    [[nodiscard]] std::optional<json::Value> convertedFor(const SchemaFile &schema,
-                                                          const Place &place,
-                                                          const json::Value &value,
-                                                          const Conversion &conversion) const
+    // The index of the option that `schema` stores at `place`.
+    [[nodiscard]] std::optional<std::size_t> optionAt(const SchemaFile &schema,
+                                                      const Place &place) const
     {
         const auto isHere = [this, &place](const std::optional<Place> &bound) {
             return bound.has_value() && rootOf(*bound) == rootOf(place) &&
@@ -325,13 +412,50 @@ class Files
         if (binding == schema.bindings.end()) {
             return std::nullopt;
         }
-        const auto option = static_cast<std::size_t>(binding - schema.bindings.begin());
-        const schema::ValueSchema &shape = resolved(schema.catalog.options[option].value);
+        return static_cast<std::size_t>(binding - schema.bindings.begin());
+    }
+
+    // Whether the installed version still uses something at `place`, which holds `value`: the key
+    // of an option, a part of one, or a key with options in it. A deprecated option does not count,
+    // so that its value can move to the replacement.
+    [[nodiscard]] bool isInUse(const Place &place, const json::Value &value) const
+    {
+        if (m_installed == nullptr) {
+            return false;
+        }
+        for (std::size_t i = 0; i < m_installed->bindings.size(); ++i) {
+            const schema::Option &option = m_installed->catalog.options[i];
+            if (!existsIn(option, m_version)) {
+                continue;
+            }
+            const schema::Binding &binding = m_installed->bindings[i];
+            const auto uses = [&](const std::optional<Place> &bound) {
+                return bound.has_value() && rootOf(*bound) == rootOf(place) &&
+                       usesValue(option.value, binding.colors, *bound, place.path, value);
+            };
+            if (uses(binding.global) || uses(binding.monitor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // converted() for the option that `schema` stores at `place`, which the loader checks is there.
+    // Also nothing when the result is not valid for it.
+    [[nodiscard]] std::optional<json::Value> convertedFor(const SchemaFile &schema,
+                                                          const Place &place,
+                                                          const json::Value &value,
+                                                          const Conversion &conversion) const
+    {
+        const auto option = optionAt(schema, place);
+        if (!option.has_value()) {
+            return std::nullopt;
+        }
+        const schema::ValueSchema &shape = resolved(schema.catalog.options[*option].value);
         const bool isInteger = shape.kind == schema::ValueSchema::Kind::Scalar &&
                                shape.scalar.type == schema::ScalarType::Integer;
         auto result = converted(value, conversion, isInteger);
-        if (result.has_value() &&
-            !validateValue(shape, readColors(shape, *result, binding->colors)).empty()) {
+        if (result.has_value() && !isValid(shape, *result, schema.bindings[*option].colors)) {
             result.reset();
         }
         return result;
@@ -344,6 +468,8 @@ class Files
     }
 
     const schema::Locations &m_locations;
+    schema::Version m_version;
+    const SchemaFile *m_installed; // null when no file is for the installed version
     std::vector<FileTree> m_files;
     std::vector<bool> m_changed;
 };
@@ -369,7 +495,7 @@ std::vector<FoundMigration> findMigrations(std::span<const SchemaFile> schemas,
     std::ranges::stable_sort(order, {},
                              [&at](const FoundMigration &found) { return at(found).in; });
 
-    const Files state(locations, files);
+    const Files state(schemas, locations, installed, files);
     std::vector<FoundMigration> result;
     std::set<std::string_view> ids;
     for (FoundMigration &found : order) {
@@ -406,8 +532,8 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
             return IssueCode::BadChoice;
         }
     }
-    const Files asked(locations, files);
-    Files state(locations, files);
+    const Files asked(schemas, locations, installed, files);
+    Files state(schemas, locations, installed, files);
     for (const auto &[index, choice] : choices) {
         const FoundMigration &one = found[index];
         const SchemaFile &schema = schemas[one.schema];

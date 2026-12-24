@@ -16,6 +16,8 @@ QString folded(std::string_view text)
     // The accents of Latin, Greek and Cyrillic letters. In other scripts, such as Thai, a mark can
     // be a letter of its own. A letter like `ø` has no accent to take away.
     result.removeIf([](QChar c) { return c >= QChar(0x0300) && c <= QChar(0x036F); });
+    // `hyprctl` writes `general:gaps_in` for the id `general.gaps_in`.
+    result.replace(u':', u'.');
     // Capitals, because only they make `ß` the same as `ss`. Small letters first, for `ẞ`.
     return result.toLower().toUpper().simplified();
 }
