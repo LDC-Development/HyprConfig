@@ -123,9 +123,10 @@ class TargetStore
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
 
-    // Lets the next save replace a file of HyprConfig that something else changed. It holds until
-    // a save or an undo has written.
-    void acceptChangedOwnFile() { m_accepted = true; }
+    // Lets a save replace the files of HyprConfig that the last save ended with NeedsConfirmation
+    // for. It holds until a save or an undo has written, and only while each of them is still what
+    // the user was asked about: one that changed again is asked about again.
+    void acceptChangedOwnFile();
 
     // The backups, newest first. The app's own state is not among their files.
     [[nodiscard]] std::vector<BackupInfo> backups() const;
@@ -201,8 +202,8 @@ class TargetStore
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);
     [[nodiscard]] std::optional<StoreResult> plan(std::vector<NewFile> files, Plan &plan) const;
     // Whether the file is still as the app knows it. Sets how it is about to change.
-    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change) const;
-    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan) const;
+    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change);
+    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan);
     [[nodiscard]] std::optional<StoreResult> writeAll(const Plan &plan,
                                                       const std::string &backupId);
 
@@ -217,7 +218,9 @@ class TargetStore
     std::vector<std::string> m_unsupported; // the folders that name no monitor
     std::optional<FileProblem> m_problem;
     bool m_loaded = false;
-    bool m_accepted = false;
+    // For each file of HyprConfig that something else changed, which version of it (versionOf()).
+    std::map<FileId, std::string> m_asked;           // the user was asked about, by the last save
+    std::map<FileId, std::string> m_accepted;        // the user agreed to replace
     std::vector<std::filesystem::path> m_newFolders; // since the app started
 };
 
