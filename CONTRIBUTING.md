@@ -1,6 +1,12 @@
 # Contributing to HyprConfig
 
-Thanks for helping! A few rules keep the project safe and easy to review.
+> [!NOTE]
+> **We don't take outside contributions yet.** The base is still changing a lot, so for now only the
+> two maintainers can open issues and pull requests. Security reports are the exception: see
+> [Security](#security).
+
+Thanks for your interest! These rules keep the project safe and easy to review. The maintainers
+already follow them, and they will be the same for everyone once contributions open.
 
 ## Before you start
 
@@ -10,9 +16,9 @@ Thanks for helping! A few rules keep the project safe and easy to review.
 
 ## Who reviews what
 
-Each area of the project has an owner, listed in [docs/team.md](docs/team.md). When you open
-a PR, request the owner's review by hand: while the repository is private, GitHub does not
-request it automatically.
+Each area of the project has an owner, listed in [docs/team.md](docs/team.md). GitHub requests the
+owner's review by itself. The maintainers request each other's review by hand, because GitHub never
+asks the author, who is often the only owner of the files.
 
 ## Pull Requests
 
@@ -33,5 +39,5 @@ schema will be closed.
 
 ## Security
 
-If you find a security problem, do not open a public issue. Contact the maintainers
-privately through GitHub.
+If you find a security problem, do not open a public issue. Report it in private, as
+[SECURITY.md](SECURITY.md) explains.

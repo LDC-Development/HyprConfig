@@ -11,9 +11,7 @@ cd packaging/arch
 makepkg --syncdeps
 ```
 
-While the repository is private, `git` needs access to it (for example after
-`gh auth setup-git`). To package your local checkout instead, committed changes only, point the
-source at it for one run:
+To package your local checkout instead, committed changes only, point the source at it for one run:
 
 ```sh
 checkout=$(git rev-parse --show-toplevel)

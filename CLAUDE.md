@@ -203,8 +203,8 @@ warnings as errors and runs tests; a PR must be green before merging.
 template, and name the area.
 
 **Right after opening a PR:** request the other maintainer's review by hand
-(`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS does not request reviewers while
-the repository is private on GitHub's free plan.
+(`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS never requests the PR's author, so a
+PR that only touches your own area requests nobody by itself.
 
 **After a PR is open:** to bring in a newer `main` (for example, to fix a conflict), run
 `git fetch origin`, then merge it into the branch with `git merge origin/main`. Do not rebase
