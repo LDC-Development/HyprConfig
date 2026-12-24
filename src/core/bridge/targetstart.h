@@ -1,23 +1,31 @@
 #pragma once
 
-#include "core/schemabindings.h"
+#include "core/appplaces.h"
+#include "core/module.h"
 #include "core/versiondetect.h"
 
-#include <filesystem>
 #include <memory>
+#include <vector>
 
 namespace hyprconfig::bridge {
 
 class TargetBridge;
 
-// Starts a target that is still Detecting (docs/contracts/ui-bridge.md §5.1): finds the installed
-// version with `detector`, loads the target's schema files from its folder in `schemas`, and shows
-// the options of the one for that version. `schemas` is an absolute path; with any other, there are
-// no schema files. `locations` are those of the target's module.
+// A target that is still Detecting (docs/contracts/ui-bridge.md §5.1), and how to start it.
+struct StartingTarget
+{
+    TargetBridge *target = nullptr;
+    core::Module *module = nullptr; // that of the target; outlives it
+    std::unique_ptr<core::version::Detector> detector;
+};
+
+// Starts all the targets of the app. First it checks their modules together (checkModules()). The
+// target of one that breaks a rule is Failed at once, and nothing of it is read or written.
 //
-// It returns at once. The target changes later, from the event loop. Nothing reads the user's files
-// yet, so no option has a value of its own.
-void startTarget(TargetBridge &target, std::unique_ptr<core::version::Detector> detector,
-                 std::filesystem::path schemas, core::schema::Locations locations);
+// For the others, it finds the installed version, loads the target's schema files from its folder
+// in `places.schemas`, and opens the user's files with the one for that version
+// (TargetBridge::openFiles()). `places.schemas` is an absolute path; with any other, there are no
+// schema files. This returns at once, and the target changes later, from the event loop.
+void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places);
 
 } // namespace hyprconfig::bridge
