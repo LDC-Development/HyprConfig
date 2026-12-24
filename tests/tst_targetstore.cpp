@@ -1182,6 +1182,23 @@ class TestTargetStore : public QObject
         QCOMPARE(save(files, later).outcome, StoreOutcome::Done);
     }
 
+    // A save that stops for another reason asks nothing, so there is nothing to agree to.
+    void aYesNeedsAQuestion()
+    {
+        put(m_main, R"({ "panel": {"size": 3} })");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        put(m_own, "-- mine");
+        put(m_main, R"({ "panel": {"size": 4} })");
+        const StoreResult result = save(files, {change("gap", "3"), change("size", "5")});
+        QCOMPARE(result.outcome, StoreOutcome::ChangedOnDisk);
+        files.acceptChangedOwnFile();
+        QCOMPARE(save(files, {change("gap", "3")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), std::string("-- mine"));
+    }
+
     // It counts as changed, not as an error, and before that the other files are looked at.
     void theOrderOfTheQuestions()
     {

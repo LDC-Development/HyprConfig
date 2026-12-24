@@ -558,6 +558,9 @@ std::optional<StoreResult> TargetStore::checkAll(Plan &plan)
             worst = std::move(refused);
         }
     }
+    if (worst.has_value() && worst->outcome != StoreOutcome::NeedsConfirmation) {
+        m_asked.clear(); // the user is told about something else
+    }
     return worst;
 }
 
