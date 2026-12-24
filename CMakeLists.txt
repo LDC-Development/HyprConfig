@@ -15,6 +15,8 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui LinguistTools Qml Quick QuickC
 # for them. Without it the app only starts from the build tree, next to the generated qmldir.
 qt_standard_project_setup(REQUIRES 6.5)
 
+include(GNUInstallDirs)
+
 enable_testing()
 # Every test run by ctest gets a temporary HOME, never the real one.
 include(cmake/TestIsolation.cmake)
@@ -89,6 +91,13 @@ qt_add_translations(
     LRELEASE_OPTIONS -fail-on-unfinished
 )
 
-include(GNUInstallDirs)
+# The app looks for its schemas here once installed, and next to itself in the build tree
+# (src/core/schemafolder.h).
+install(DIRECTORY schemas/ DESTINATION "${CMAKE_INSTALL_DATADIR}/hyprconfig/schemas"
+    FILES_MATCHING PATTERN "*.json")
+if(NOT PROJECT_BINARY_DIR STREQUAL PROJECT_SOURCE_DIR)
+    file(CREATE_LINK "${PROJECT_SOURCE_DIR}/schemas" "${PROJECT_BINARY_DIR}/schemas" SYMBOLIC)
+endif()
+
 install(TARGETS hyprconfig RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES packaging/hyprconfig.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
