@@ -102,6 +102,28 @@ constexpr std::string_view kSchema = R"j({
   }
 })j";
 
+// For a target that keeps the values of all monitors in its one file.
+constexpr std::string_view kKeysSchema = R"j({
+  "hyprconfigSchema": 1,
+  "target": "test_shell",
+  "title": "Test",
+  "versions": { "min": "1.0.0", "max": null },
+  "groups": [ { "id": "all", "title": "All", "sections": [ { "id": "main", "options": ["size"] } ] } ],
+  "options": {
+    "size": {
+      "type": "integer", "default": 1, "title": "Size", "x-scopes": ["global", "monitor"]
+    }
+  },
+  "storage": {
+    "bindings": {
+      "size": {
+        "global": { "location": "main", "path": ["size"] },
+        "monitor": { "location": "main_monitor", "path": ["monitors", "{monitor}", "size"] }
+      }
+    }
+  }
+})j";
+
 // Colors, as JSON. Not written where they are used: moc cannot read a raw string that starts with a
 // `#` inside a call.
 constexpr std::string_view kTint = "\"#11223344\"";
@@ -373,6 +395,189 @@ class TestTargetStore : public QObject
         QVERIFY(!files.load().has_value());
         QVERIFY(!files.problem().has_value());
         QCOMPARE(settingsOf(files), (Settings{{"size", "3"}}));
+    }
+
+    // ---- what other programs change ------------------------------------------------------------
+
+    void nothingChanged()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2"), change("size", "4")}).outcome,
+                 StoreOutcome::Done);
+        put(m_main, contentOf(m_main));                         // the same again
+        put(m_own, "-- changed");                               // for a save to find
+        put(m_config / "monitors" / "DP-2" / "other.json", ""); // not a file of the target
+        const OutsideChanges found = files.readChanged(std::vector{change("size", "5")});
+        QVERIFY(found.read.empty());
+        QVERIFY(found.waiting.empty());
+        QCOMPARE(settingsOf(files), (Settings{{"gap", "2"}, {"size", "4"}}));
+        QCOMPARE(codesOf(save(files, {change("gap", "3")})), Codes{IssueCode::OwnFileChanged});
+        // Nor is what the app remembers of its own file read again.
+        put(m_ownState, "{");
+        QVERIFY(files.readChanged({}).read.empty());
+        QVERIFY(files.isLoaded());
+        QCOMPARE(settingsOf(files), (Settings{{"gap", "2"}, {"size", "4"}}));
+    }
+
+    void aChangedFileIsReadAgain()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        put(m_main, R"({"new": 1, "panel": {"size": 4}})");
+        // The unsaved changes go to other files.
+        const std::vector unsaved{change("gap", "2"), change("size", "7", "DP-1")};
+        const OutsideChanges found = files.readChanged(unsaved);
+        QCOMPARE(found.read, std::vector{m_main});
+        QVERIFY(found.waiting.empty());
+        QCOMPARE(settingsOf(files), (Settings{{"size", "4"}}));
+        QVERIFY(files.readChanged(unsaved).read.empty());
+        // A save starts from what is there now.
+        QCOMPARE(save(files, {change("size", "5")}).outcome, StoreOutcome::Done);
+        QVERIFY(parsed(contentOf(m_main)) == parsed(R"({"new": 1, "panel": {"size": 5}})"));
+    }
+
+    void aChangedFileWithUnsavedChangesWaits()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        put(m_monitor, R"({"panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        const std::string other = R"({"panel": {"size": 4}})";
+        put(m_main, other);
+        put(m_monitor, other);
+        const std::vector unsaved{change("size", "5")};
+        const OutsideChanges found = files.readChanged(unsaved);
+        QCOMPARE(found.read, std::vector{m_monitor});
+        QCOMPARE(found.waiting, std::vector{m_main});
+        QCOMPARE(settingsOf(files), (Settings{{"size", "3"}, {"size@DP-1", "4"}}));
+        QCOMPARE(files.save(unsaved).outcome, StoreOutcome::ChangedOnDisk);
+        QCOMPARE(contentOf(m_main), other);
+
+        // One that can't be read waits too, and one that is as it was does not.
+        put(m_main, "{");
+        QCOMPARE(files.readChanged(unsaved).waiting, std::vector{m_main});
+        QVERIFY(files.isLoaded());
+        fs::remove(m_main);
+        QCOMPARE(files.readChanged(unsaved).waiting, std::vector{m_main});
+        put(m_main, R"({"panel": {"size": 3}})");
+        QVERIFY(files.readChanged(unsaved).waiting.empty());
+    }
+
+    void filesOfMonitorsComeAndGo()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        put(m_monitor, R"({"panel": {"size": 4}})");
+        put(m_config / "monitors" / "bad name" / "shell.json", "{}");
+        const std::vector unsaved{change("size", "5", "DP-1")};
+        QCOMPARE(files.readChanged(unsaved).waiting, std::vector{m_monitor});
+        QVERIFY(settingsOf(files).empty());
+        QCOMPARE(files.readChanged({}).read, std::vector{m_monitor});
+        QCOMPARE(settingsOf(files), (Settings{{"size@DP-1", "4"}}));
+        QCOMPARE(files.values().unsupportedMonitors, std::vector<std::string>{"bad name"});
+
+        fs::remove_all(m_config / "monitors");
+        QCOMPARE(files.readChanged(unsaved).waiting, std::vector{m_monitor});
+        QCOMPARE(files.readChanged({}).read, std::vector{m_monitor});
+        QVERIFY(settingsOf(files).empty());
+        QVERIFY(files.values().unsupportedMonitors.empty());
+        QVERIFY(files.readChanged({}).read.empty());
+    }
+
+    void aFileThatBreaksAndIsRepaired()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        put(m_monitor, R"({"panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        put(m_main, R"({"panel": {"size": 4}})");
+        put(m_monitor, "{");
+        // Nothing is read, not even the file that is fine.
+        QVERIFY(files.readChanged({}).read.empty());
+        if (!files.problem().has_value()) {
+            QFAIL("the broken file was read");
+        }
+        QVERIFY(files.problem()->file == m_monitor);
+        QVERIFY(!files.isLoaded());
+        QVERIFY(settingsOf(files).empty());
+        QVERIFY(files.readChanged({}).read.empty());
+        QVERIFY(files.problem().has_value());
+
+        // Now both are, also with an unsaved change: no save could find it.
+        fs::remove(m_monitor);
+        const OutsideChanges found = files.readChanged(std::vector{change("size", "5")});
+        QCOMPARE(found.read, (std::vector{m_main, m_monitor}));
+        QVERIFY(found.waiting.empty());
+        QVERIFY(!files.problem().has_value());
+        QCOMPARE(settingsOf(files), (Settings{{"size", "4"}}));
+
+        put(m_main, "{");
+        QVERIFY(files.readChanged({}).read.empty());
+        QVERIFY(!files.isLoaded());
+        put(m_main, R"({"panel": {"size": 4}})");
+        QVERIFY(files.readChanged({}).read.empty()); // as it was
+        QVERIFY(files.isLoaded());
+        QCOMPARE(settingsOf(files), (Settings{{"size", "4"}}));
+    }
+
+    void theFileOfAllMonitors()
+    {
+        const auto locations = schema::makeLocations({
+            {.id = "main", .pathRoot = "main"},
+            {
+                .id = "main_monitor",
+                .scope = Scope::Monitor,
+                .pathRoot = "main",
+                .monitorsIn = MonitorsIn::Keys,
+            },
+        });
+        if (!locations.has_value()) {
+            QFAIL("the test's locations are not valid");
+        }
+        const auto read = schema::parseSchemaFile(kKeysSchema, "test_shell", *locations);
+        const auto *schema = std::get_if<schema::SchemaFile>(&read);
+        QVERIFY(schema != nullptr);
+        const LocationFile file{.path = m_main, .fileName = {}, .owner = FileOwner::Target};
+        const TestModule module(ModuleInfo{
+            .id = "test_shell",
+            .name = "Test",
+            .versionCheck = {},
+            .locations = *locations,
+            .files = {file, file},
+        });
+        put(m_main, R"({"size": 3})");
+        TargetStore files(module, *schema, kFirst, m_state);
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(files.placesToWatch(), std::vector{m_main});
+
+        put(m_main, R"({"size": 4})");
+        const std::vector unsaved{
+            ValueChange{
+                .option = 0,
+                .monitor = "DP-1",
+                .value = std::make_shared<const json::Value>(parsed("5")),
+            },
+        };
+        QCOMPARE(files.readChanged(unsaved).waiting, std::vector{m_main});
+        QCOMPARE(files.save(unsaved).outcome, StoreOutcome::ChangedOnDisk);
+        QCOMPARE(files.readChanged({}).read, std::vector{m_main});
+        QCOMPARE(files.save(unsaved).outcome, StoreOutcome::Done);
+        QVERIFY(parsed(contentOf(m_main)) ==
+                parsed(R"({"size": 4, "monitors": {"DP-1": {"size": 5}}})"));
+    }
+
+    // Only the files of the target. The app's own are not read, so nothing about them is told.
+    void placesToWatch()
+    {
+        const TargetStore files = store();
+        const fs::path monitors = m_config / "monitors";
+        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors}));
+        fs::create_directories(monitors / "DP-1");
+        fs::create_directories(monitors / "bad name");
+        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors, m_monitor}));
     }
 
     // ---- saving --------------------------------------------------------------------------------

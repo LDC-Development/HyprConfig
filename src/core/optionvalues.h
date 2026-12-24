@@ -44,6 +44,9 @@ enum class ValueSource : std::uint8_t
     Target,  // the target works it out (`x-defaultFromTarget`)
 };
 
+// Whether both are the same value, or both none.
+[[nodiscard]] bool sameValue(const SharedValue &a, const SharedValue &b);
+
 struct EffectiveValue
 {
     SharedValue value; // null only for ValueSource::Target

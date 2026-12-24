@@ -195,6 +195,18 @@ std::optional<TargetStore::FileId> TargetStore::fileAt(const fs::path &path) con
     return std::nullopt;
 }
 
+std::optional<TargetStore::FileId> TargetStore::fileOf(const ValueChange &change) const
+{
+    const schema::Binding &binding = m_schema.bindings[change.option];
+    const auto &place = change.monitor.empty() ? binding.global : binding.monitor;
+    if (!place.has_value()) {
+        return std::nullopt;
+    }
+    const std::size_t group = m_groupOf[place->location];
+    const bool perMonitor = !m_groups[group].file.fileName.empty();
+    return FileId{.group = group, .monitor = perMonitor ? change.monitor : std::string()};
+}
+
 // ---- reading -----------------------------------------------------------------------------------
 
 std::optional<FileProblem> TargetStore::load()
@@ -203,62 +215,193 @@ std::optional<FileProblem> TargetStore::load()
     std::vector<std::string> unsupported;
     m_problem.reset();
     for (std::size_t group = 0; group < m_groups.size() && !m_problem.has_value(); ++group) {
-        m_problem = read(group, files, unsupported);
+        auto found = findFiles(group, unsupported);
+        if (auto *problem = std::get_if<FileProblem>(&found)) {
+            m_problem = std::move(*problem);
+            break;
+        }
+        for (FileId &id : std::get<std::vector<FileId>>(found)) {
+            auto known = read(id);
+            if (auto *problem = std::get_if<FileProblem>(&known)) {
+                m_problem = std::move(*problem);
+                break;
+            }
+            files.insert_or_assign(std::move(id), std::move(std::get<Known>(known)));
+        }
     }
     m_loaded = !m_problem.has_value();
-    if (!m_loaded) {
-        files.clear();
-        unsupported.clear();
+    if (m_loaded) {
+        m_files = std::move(files);
+        m_unsupported = std::move(unsupported);
     }
-    m_files = std::move(files);
-    m_unsupported = std::move(unsupported);
     return m_problem;
 }
 
-std::optional<FileProblem> TargetStore::read(std::size_t group, std::map<FileId, Known> &files,
-                                             std::vector<std::string> &unsupported) const
+std::variant<std::vector<TargetStore::FileId>, FileProblem>
+TargetStore::findFiles(std::size_t group, std::vector<std::string> &unsupported) const
 {
     // The values of a file that HyprConfig owns are in its state.
     const LocationFile &source = m_groups[group].state.value_or(m_groups[group].file);
-    std::vector<std::string> monitors = {std::string()};
-    if (!source.fileName.empty()) {
-        auto found = findMonitorFiles(source.path, source.fileName);
-        if (const auto *code = std::get_if<IssueCode>(&found)) {
-            return FileProblem{.code = *code, .file = source.path};
-        }
-        auto &names = std::get<MonitorFiles>(found);
-        monitors = std::move(names.monitors);
-        unsupported.insert(unsupported.end(), names.unsupported.begin(), names.unsupported.end());
+    std::vector<FileId> ids;
+    if (source.fileName.empty()) {
+        ids.push_back({.group = group, .monitor = {}});
+        return ids;
     }
-    for (std::string &monitor : monitors) {
-        FileId id{.group = group, .monitor = std::move(monitor)};
-        Known known{.bytes = {}, .textHash = {}, .values = emptyObject()};
-        if (m_groups[group].state.has_value()) {
-            auto state = readOwnState(pathOfState(id));
-            if (auto *own = std::get_if<OwnState>(&state)) {
-                known.hasState = true;
-                known.textHash = std::move(own->textHash);
-                known.values = std::move(own->values);
-            } else {
-                known.hasState = std::get<OwnStateProblem>(state) == OwnStateProblem::Unreadable;
-            }
+    auto found = findMonitorFiles(source.path, source.fileName);
+    if (const auto *code = std::get_if<IssueCode>(&found)) {
+        return FileProblem{.code = *code, .file = source.path};
+    }
+    auto &names = std::get<MonitorFiles>(found);
+    ids.reserve(names.monitors.size());
+    for (std::string &monitor : names.monitors) {
+        ids.push_back({.group = group, .monitor = std::move(monitor)});
+    }
+    unsupported.insert(unsupported.end(), names.unsupported.begin(), names.unsupported.end());
+    return ids;
+}
+
+std::variant<TargetStore::Known, FileProblem> TargetStore::read(const FileId &id) const
+{
+    Known known{.bytes = {}, .textHash = {}, .values = emptyObject()};
+    if (m_groups[id.group].state.has_value()) {
+        auto state = readOwnState(pathOfState(id));
+        if (auto *own = std::get_if<OwnState>(&state)) {
+            known.hasState = true;
+            known.textHash = std::move(own->textHash);
+            known.values = std::move(own->values);
         } else {
-            const fs::path path = pathOfFile(id);
-            auto file = readTargetFile(path);
-            if (const auto *code = std::get_if<IssueCode>(&file)) {
-                return FileProblem{.code = *code, .file = path};
-            }
-            known.bytes = std::move(std::get<TargetFile>(file).bytes);
-            known.values = std::move(std::get<TargetFile>(file).tree);
+            known.hasState = std::get<OwnStateProblem>(state) == OwnStateProblem::Unreadable;
         }
-        files.insert_or_assign(std::move(id), std::move(known));
+        return known;
+    }
+    const fs::path path = pathOfFile(id);
+    auto file = readTargetFile(path);
+    if (const auto *code = std::get_if<IssueCode>(&file)) {
+        return FileProblem{.code = *code, .file = path};
+    }
+    known.bytes = std::move(std::get<TargetFile>(file).bytes);
+    known.values = std::move(std::get<TargetFile>(file).tree);
+    return known;
+}
+
+bool TargetStore::isKnown(const std::map<FileId, Known> &files, const FileId &id,
+                          const std::optional<std::string> &bytes)
+{
+    const auto found = files.find(id);
+    return found != files.end() ? found->second.bytes == bytes : !bytes.has_value();
+}
+
+OutsideChanges TargetStore::readChanged(std::span<const ValueChange> unsaved)
+{
+    OutsideChanges found;
+    if (!m_loaded) {
+        std::map<FileId, Known> before = std::exchange(m_files, {});
+        if (load().has_value()) {
+            m_files = std::move(before);
+            return found;
+        }
+        for (const auto &[id, known] : m_files) {
+            if (!m_groups[id.group].state.has_value() && !isKnown(before, id, known.bytes)) {
+                found.read.push_back(pathOfFile(id));
+            }
+        }
+        for (const auto &[id, known] : before) {
+            if (known.bytes.has_value() && !m_files.contains(id)) {
+                found.read.push_back(pathOfFile(id));
+            }
+        }
+        return found;
+    }
+
+    std::set<FileId> edited;
+    for (const ValueChange &change : unsaved) {
+        if (auto id = fileOf(change)) {
+            edited.insert(*std::move(id));
+        }
+    }
+    std::map<FileId, Known> changed;
+    std::vector<std::string> unsupported;
+    for (std::size_t group = 0; group < m_groups.size(); ++group) {
+        if (auto problem = readChangedIn(group, edited, changed, unsupported, found)) {
+            // Nothing of the others either, so that the next one tells everything that changed.
+            m_problem = std::move(problem);
+            m_loaded = false;
+            return {};
+        }
+    }
+    changed.merge(m_files); // which keeps the new ones
+    m_files = std::move(changed);
+    m_unsupported = std::move(unsupported);
+    return found;
+}
+
+std::optional<FileProblem> TargetStore::readChangedIn(std::size_t group,
+                                                      const std::set<FileId> &edited,
+                                                      std::map<FileId, Known> &changed,
+                                                      std::vector<std::string> &unsupported,
+                                                      OutsideChanges &found) const
+{
+    auto there = findFiles(group, unsupported);
+    if (auto *problem = std::get_if<FileProblem>(&there)) {
+        return std::move(*problem);
+    }
+    if (m_groups[group].state.has_value()) {
+        return std::nullopt;
+    }
+    const auto &ids = std::get<std::vector<FileId>>(there);
+    std::set<FileId> all(ids.begin(), ids.end());
+    for (const auto &[id, known] : m_files) {
+        if (id.group == group) {
+            all.insert(id); // it may be gone
+        }
+    }
+    for (const FileId &id : all) {
+        auto now = read(id);
+        auto *known = std::get_if<Known>(&now);
+        if (known != nullptr && isKnown(m_files, id, known->bytes)) {
+            continue;
+        }
+        if (edited.contains(id)) {
+            found.waiting.push_back(pathOfFile(id));
+        } else if (known == nullptr) {
+            return std::move(std::get<FileProblem>(now));
+        } else {
+            changed.insert_or_assign(id, std::move(*known));
+            found.read.push_back(pathOfFile(id));
+        }
     }
     return std::nullopt;
+}
+
+std::vector<fs::path> TargetStore::placesToWatch() const
+{
+    std::vector<fs::path> places;
+    for (const Group &group : m_groups) {
+        if (group.state.has_value()) {
+            continue;
+        }
+        places.push_back(group.file.path);
+        if (group.file.fileName.empty()) {
+            continue;
+        }
+        // Also the folder of a monitor that has no file yet.
+        std::error_code error;
+        for (fs::directory_iterator entry(group.file.path, error);
+             !error && entry != fs::directory_iterator(); entry.increment(error)) {
+            if (auto file = pathOf(group.file, entry->path().filename().string())) {
+                places.push_back(*std::move(file));
+            }
+        }
+    }
+    return places;
 }
 
 TargetValues TargetStore::values() const
 {
     TargetValues result;
+    if (!m_loaded) {
+        return result;
+    }
     std::set<std::string> unsupported(m_unsupported.begin(), m_unsupported.end());
     for (const auto &[id, known] : m_files) {
         FileValues read = readValues(m_schema, m_module.info().locations,
@@ -282,20 +425,15 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
     std::map<FileId, std::vector<ValueChange>> byFile;
     std::vector<Issue> issues;
     for (const ValueChange &change : changes) {
-        const schema::Binding &binding = m_schema.bindings[change.option];
-        const auto &place = change.monitor.empty() ? binding.global : binding.monitor;
-        if (!place.has_value()) {
+        if (auto id = fileOf(change)) {
+            byFile[*std::move(id)].push_back(change);
+        } else {
             issues.push_back({
                 .code = IssueCode::NotInScope,
                 .path = {},
                 .optionId = m_schema.catalog.options[change.option].id,
             });
-            continue;
         }
-        const std::size_t group = m_groupOf[place->location];
-        const bool perMonitor = !m_groups[group].file.fileName.empty();
-        byFile[{.group = group, .monitor = perMonitor ? change.monitor : std::string()}].push_back(
-            change);
     }
 
     std::vector<NewFile> files;

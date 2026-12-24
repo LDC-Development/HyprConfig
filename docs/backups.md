@@ -126,6 +126,21 @@ written, and a save that changes nothing makes no backup.
 Another program can still change a file between steps 3 and 5. That change is lost from the file, but
 when it came before the backup, the backup has it.
 
+### Files that another program changes
+
+Between two saves, `FileWatch` (`src/core/filewatch.*`) tells when a file of the target may have
+changed, also one that is not there yet, is replaced, or is behind a link. Then `readChanged()`
+compares each one with what the app last read (ui-bridge §10):
+
+- One without unsaved changes is read again.
+- One with unsaved changes waits. The next save finds the change in step 3 and writes nothing. Only
+  then is the file read, with the user's changes on top. Where both changed the same option, the user
+  chooses.
+- When one can't be read any more, nothing is read, and nothing can be saved until it is repaired.
+- A file that HyprConfig owns is not watched. The next save asks.
+
+The watch only shows a change early. When it misses one, step 3 still finds it.
+
 ### What the app remembers of its own files
 
 ```

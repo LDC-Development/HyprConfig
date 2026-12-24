@@ -198,8 +198,14 @@ class OptionBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> disabledBy() const;
     [[nodiscard]] bool ineffective() const { return isSet() && disabled(); }
 
-    // An issue about a value of this option.
+    // An issue about a value of this option, and a value of it, or `undefined` for none.
     [[nodiscard]] IssueValue forQml(const core::Issue &issue);
+    [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
+    // Runs `change` on the values, for the current scope, and tells the target about it. Changes
+    // nothing when the target takes no changes now, or when `change` returns issues, which say why.
+    EditResultValue
+    change(const std::function<std::vector<core::Issue>(core::schema::OptionValues &values,
+                                                        std::string_view scope)> &change);
 
     [[nodiscard]] bool invalid() const { return !m_state.problems.empty(); }
     [[nodiscard]] QList<IssueValue> problems();
@@ -244,13 +250,7 @@ class OptionBridge : public QObject
 
   private:
     [[nodiscard]] ValueSchemaBridge *nodeAt(const core::schema::ValuePath &path);
-    [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
     EditResultValue edit(const core::schema::ValueEdit &edit);
-    // Runs `change` on the values, for the current scope, and tells the target about it. Changes
-    // nothing when the target takes no changes now, or when `change` returns issues, which say why.
-    EditResultValue
-    change(const std::function<std::vector<core::Issue>(core::schema::OptionValues &values,
-                                                        std::string_view scope)> &change);
     [[nodiscard]] EditResultValue badPath(const QVariantList &path);
 
     std::size_t m_index;

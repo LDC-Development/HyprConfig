@@ -1,16 +1,19 @@
 // Tests for the operations of a target on the bridge (core/bridge/targetoperations.cpp,
-// docs/contracts/ui-bridge.md §8, §9.3 and §10.3): saving, applying and undo.
+// docs/contracts/ui-bridge.md §8, §9.3 and §10): saving, applying, undo, and files that another
+// program changes.
 //
 // Every test works in a new temporary folder, which is also HOME. The target and its module are
 // made up. What the store does with the files has its own tests (tst_targetstore.cpp).
 
 #include "core/backupstore.h"
+#include "core/bridge/conflictbridge.h"
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/confirmedversions.h"
+#include "core/filewatch.h"
 #include "core/issue.h"
 #include "core/module.h"
 #include "core/schemabindings.h"
@@ -30,6 +33,7 @@
 #include <optional>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QEvent>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -203,6 +207,7 @@ class TestTargetOperations : public QObject
     TargetBridge *m_target = nullptr;
     std::unique_ptr<QSignalSpy> m_finished;
     std::vector<OperationResultValue> m_results;
+    QStringList m_reloaded; // the files of each reloadedFromDisk()
 
     // A new start of the app, with the files as they are.
     void open(core::schema::Version version = {.major = 1, .minor = 5})
@@ -242,8 +247,11 @@ class TestTargetOperations : public QObject
         targets.push_back(std::move(target));
         m_core = std::make_unique<CoreBridge>(std::move(targets));
         m_results.clear();
+        m_reloaded.clear();
         connect(m_target, &TargetBridge::operationFinished, this,
                 [this](const OperationResultValue &result) { m_results.push_back(result); });
+        connect(m_target, &TargetBridge::reloadedFromDisk, this,
+                [this](const QStringList &files) { m_reloaded.append(files.join(u',')); });
     }
     std::chrono::seconds m_seconds{0};
 
@@ -266,6 +274,20 @@ class TestTargetOperations : public QObject
         m_module->answerLast(ReloadResult::NotNeeded);
         QCOMPARE(m_results.back().outcome, Operations::Done);
         QVERIFY(!m_target->busy());
+    }
+
+    // Long enough for the target to look at the files, when it has nothing to tell.
+    static void wait() { QTest::qWait(4 * static_cast<int>(core::FileWatch::kSettleTime.count())); }
+
+    // A conflict of `size`: 5 here, and 4 in the file, which had 3.
+    void openWithConflict()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        put(m_main, R"({"panel": {"size": 4}})");
+        saveAndWrite();
+        QCOMPARE(m_target->conflicts().size(), 1);
     }
 
   private slots:
@@ -752,6 +774,327 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_target->restartOptions(),
                  (QList<OptionBridge *>{option("slower"), option("slow")}));
         QVERIFY(m_results.back().restartNeeded);
+    }
+
+    // ---- files that another program changes -----------------------------------------------------
+
+    void aChangedFileIsShown()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(option("gap")->set(2).ok()); // in another file
+        Watch watch(*m_core);
+        connect(m_target, &TargetBridge::reloadedFromDisk, this,
+                [this, &watch] { QCOMPARE(watch.counts().size(), 4); });
+        put(m_main, R"({"panel": {"size": 4}})");
+        put(m_monitor, R"({"panel": {"size": 6}})");
+        QTRY_COMPARE(m_reloaded.size(), 1);
+        QCOMPARE(m_reloaded.front(),
+                 QStringLiteral("~/config/app/shell.json,~/config/app/monitors/DP-1/shell.json"));
+        QCOMPARE(option("size")->value(), QVariant(4));
+        QCOMPARE(option("size")->overriddenOn(), QStringList{QStringLiteral("DP-1")});
+        QVERIFY(option("gap")->isModified());
+        QVERIFY(!m_target->changedOnDisk());
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(m_results.empty());
+
+        // The same bytes again are no change.
+        put(m_main, R"({"panel": {"size": 4}})");
+        wait();
+        QCOMPARE(m_reloaded.size(), 1);
+        QCOMPARE(watch.check(), QString());
+    }
+
+    void aChangedFileWithUnsavedChangesWaits()
+    {
+        put(m_main, R"({"panel": {"size": 3}, "old": false})");
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        Watch watch(*m_core);
+        put(m_main, R"({"panel": {"size": 3}, "old": true})");
+        QTRY_VERIFY(m_target->changedOnDisk());
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(option("old")->value(), QVariant(false));
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QVERIFY(m_reloaded.isEmpty());
+
+        // Only the other program changed `old`, so there is nothing to choose.
+        QVERIFY(m_target->save().ok());
+        QCOMPARE(watch.check(), QString());
+        QCoreApplication::processEvents();
+        QCOMPARE(m_results.back().outcome, Operations::ChangedOnDisk);
+        QVERIFY(!m_target->changedOnDisk());
+        QVERIFY(m_target->conflicts().isEmpty());
+        QCOMPARE(option("old")->value(), QVariant(true));
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QCOMPARE(watch.check(), QString());
+        save();
+        QCOMPARE(QJsonDocument::fromJson(contentOf(m_main).toUtf8()),
+                 QJsonDocument::fromJson(R"({"panel": {"size": 5}, "old": true})"));
+        wait();
+        QVERIFY(m_reloaded.isEmpty()); // the save's own writing is no change
+    }
+
+    void aFileThatWaitsIsReadOnceNothingIsUnsaved_data()
+    {
+        QTest::addColumn<bool>("discard");
+        QTest::newRow("discard") << true;
+        QTest::newRow("revert") << false;
+    }
+
+    void aFileThatWaitsIsReadOnceNothingIsUnsaved()
+    {
+        QFETCH(const bool, discard);
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        put(m_main, R"({"panel": {"size": 4}})");
+        QTRY_VERIFY(m_target->changedOnDisk());
+        QVERIFY((discard ? m_target->discardChanges() : option("size")->revert()).ok());
+        QCOMPARE(option("size")->value(), QVariant(3));
+        QTRY_VERIFY(!m_target->changedOnDisk());
+        QCOMPARE(option("size")->value(), QVariant(4));
+        QCOMPARE(m_reloaded, QStringList{QStringLiteral("~/config/app/shell.json")});
+    }
+
+    // The status is Failed while the file is broken, and nothing is lost.
+    void aFileThatIsRepaired()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        put(m_monitor, "{}");
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        put(m_monitor, "{");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        QCOMPARE(codesOf(m_target->problems()), Codes{IssueCode::ParseFailed});
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QVERIFY(m_reloaded.isEmpty());
+
+        // This one waits no more: a save, which would find it, is not possible now.
+        put(m_main, R"({"panel": {"size": 4}})");
+        wait();
+        QVERIFY(!m_target->changedOnDisk());
+        QCOMPARE(m_target->status(), TargetBridge::Failed);
+        Watch watch(*m_core);
+        put(m_monitor, "{}");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QVERIFY(m_target->problems().isEmpty());
+        QCOMPARE(m_target->conflicts().size(), 1);
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QCOMPARE(option("size")->savedValue(), QVariant(4));
+        QCOMPARE(m_reloaded, QStringList{QStringLiteral("~/config/app/shell.json")});
+        QCOMPARE(watch.check(), QString());
+    }
+
+    // As stow and Home Manager do it: the configuration is a link, and now it leads to another one.
+    void aFolderThatIsReplacedByAGoodOne()
+    {
+        const fs::path config = m_main.parent_path();
+        const fs::path good = config.parent_path() / "good";
+        const fs::path broken = config.parent_path() / "broken";
+        put(broken / "shell.json", R"({"panel": {"size": 3}})");
+        put(good / "shell.json", R"({"panel": {"size": 4}})");
+        fs::remove_all(config);
+        fs::create_symlink(broken, config);
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        put(broken / "monitors" / "DP-1" / "shell.json", "{");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        const fs::path link = config.string() + ".new";
+        fs::create_symlink(good, link);
+        fs::rename(link, config);
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_target->conflicts().size(), 1);
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QCOMPARE(option("size")->savedValue(), QVariant(4));
+    }
+
+    // Broken from the first start on, and then as it was before.
+    void aFileThatIsRepairedWithoutAChange()
+    {
+        put(m_main, "{");
+        open();
+        QCOMPARE(m_target->status(), TargetBridge::Failed);
+        fs::remove(m_main);
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        put(m_main, "{");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        fs::remove(m_main);
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QVERIFY(m_reloaded.isEmpty());
+    }
+
+    void aChangeDuringAnOperation()
+    {
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        QVERIFY(m_target->busy());
+        put(m_main, R"({"panel": {"size": 6}})");
+        wait();
+        QCOMPARE(option("size")->value(), QVariant(5));
+        QVERIFY(m_reloaded.isEmpty());
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(m_results.back().outcome, Operations::Done);
+        QTRY_COMPARE(option("size")->value(), QVariant(6));
+        QCOMPARE(m_reloaded.size(), 1);
+        QVERIFY(m_target->conflicts().isEmpty());
+    }
+
+    // A folder that a save made is watched from then on.
+    void aFileInANewFolder()
+    {
+        open();
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+        QVERIFY(option("size")->set(5).ok());
+        save();
+        wait();
+        put(m_monitor, R"({"panel": {"size": 6}})");
+        QTRY_COMPARE(option("size")->value(), QVariant(6));
+    }
+
+    // ---- conflicts -----------------------------------------------------------------------------
+
+    void aConflict()
+    {
+        put(m_main, R"({"panel": {"size": 3}, "slow": true})");
+        put(m_monitor, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(option("size")->set(5).ok());
+        QVERIFY(option("slow")->reset().ok());
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+        QVERIFY(option("size")->set(6).ok());
+        QVERIFY(m_target->conflicts().isEmpty());
+        Watch watch(*m_core);
+        put(m_main, R"({"panel": {"size": 4}, "slow": false})");
+        put(m_monitor, "{}");
+        QVERIFY(m_target->save().ok());
+        QCOMPARE(watch.check(), QString());
+        QCoreApplication::processEvents();
+        QCOMPARE(watch.check(), QString());
+        const QList<ConflictBridge *> conflicts = m_target->conflicts();
+        QCOMPARE(conflicts.size(), 3);
+        const auto check = [&conflicts](qsizetype at, const OptionBridge *option,
+                                        const char *monitor, const QVariant &mine,
+                                        const QVariant &theirs) {
+            const ConflictBridge &conflict = *conflicts.at(at);
+            QCOMPARE(conflict.option(), option);
+            QCOMPARE(conflict.scopeMonitor(), QString::fromLatin1(monitor));
+            QCOMPARE(conflict.mine(), mine);
+            QCOMPARE(conflict.mineSet(), mine.isValid());
+            QCOMPARE(conflict.theirs(), theirs);
+            QCOMPARE(conflict.theirsSet(), theirs.isValid());
+        };
+        check(0, option("size"), "", 5, 4);
+        check(1, option("size"), "DP-1", 6, QVariant());
+        check(2, option("slow"), "", QVariant(), false);
+
+        // One each way, whatever the current scope is. The last one goes with discardChanges().
+        QVERIFY(conflicts.at(0)->resolve(true).ok());
+        QCOMPARE(m_target->conflicts(),
+                 (QList<ConflictBridge *>{conflicts.at(1), conflicts.at(2)}));
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(conflicts.at(1)->resolve(false).ok());
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(m_target->conflicts(), QList<ConflictBridge *>{conflicts.at(2)});
+        QCOMPARE(option("size")->valueIn({}), QVariant(5));
+        QCOMPARE(option("size")->modifiedScopes(), QStringList{QString()});
+        QCOMPARE(codesOf(m_target->save().issues), Codes{IssueCode::UnresolvedConflicts});
+        QCOMPARE(codesOf(conflicts.at(0)->resolve(true).issues), Codes{IssueCode::NoSuchConflict});
+        QVERIFY(m_target->discardChanges().ok());
+        QVERIFY(m_target->conflicts().isEmpty());
+        QCOMPARE(option("size")->valueIn({}), QVariant(4));
+        QCOMPARE(watch.check(), QString());
+    }
+
+    void aConflictThatIsKeptIsSaved()
+    {
+        openWithConflict();
+        QVERIFY(m_target->conflicts().constFirst()->resolve(true).ok());
+        QVERIFY(option("size")->isModified());
+        save();
+        QCOMPARE(QJsonDocument::fromJson(contentOf(m_main).toUtf8()),
+                 QJsonDocument::fromJson(R"({"panel": {"size": 5}})"));
+    }
+
+    // The same object, for as long as it is in the list.
+    void aConflictThatGoesOn()
+    {
+        openWithConflict();
+        const QPointer<ConflictBridge> conflict(m_target->conflicts().constFirst());
+        const QSignalSpy mine(conflict, &ConflictBridge::mineChanged);
+        const QSignalSpy mineSet(conflict, &ConflictBridge::mineSetChanged);
+        const QSignalSpy theirs(conflict, &ConflictBridge::theirsChanged);
+        const QSignalSpy theirsSet(conflict, &ConflictBridge::theirsSetChanged);
+        const QSignalSpy list(m_target, &TargetBridge::conflictsChanged);
+        const auto counts = [&] {
+            return std::vector{mine.count(), mineSet.count(), theirs.count(), theirsSet.count()};
+        };
+        QVERIFY(option("size")->set(6).ok());
+        QCOMPARE(conflict->mine(), QVariant(6));
+        QCOMPARE(counts(), (std::vector<qsizetype>{1, 0, 0, 0}));
+        QVERIFY(option("old")->set(true).ok());
+        QVERIFY(option("size")->reset().ok());
+        QVERIFY(!conflict->mineSet());
+        QCOMPARE(counts(), (std::vector<qsizetype>{2, 1, 0, 0}));
+
+        // The file changes once more. To merge it, a save would have to be possible.
+        put(m_monitor, "[");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Failed);
+        QCOMPARE(codesOf(conflict->resolve(true).issues), Codes{IssueCode::TargetNotReady});
+        put(m_main, R"({"panel": {"size": 7}})");
+        fs::remove(m_monitor);
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(conflict->theirs(), QVariant(7));
+        QCOMPARE(counts(), (std::vector<qsizetype>{2, 1, 1, 0}));
+        QVERIFY(list.isEmpty());
+
+        // Until the user drops the change. QML may use it until it knows that.
+        connect(m_target, &TargetBridge::conflictsChanged, this, [this, &conflict] {
+            QVERIFY(m_target->conflicts().isEmpty());
+            QVERIFY(!conflict.isNull());
+        });
+        QVERIFY(option("size")->revert().ok());
+        QCOMPARE(list.count(), 1);
+        QVERIFY(!conflict.isNull());
+        QCoreApplication::sendPostedEvents(conflict, QEvent::DeferredDelete);
+        QVERIFY(conflict.isNull());
+    }
+
+    void conflictsFromQml()
+    {
+        openWithConflict();
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQml
+            import HyprConfig.Core
+            QtObject {
+                readonly property Target target: Core.targets[0]
+                readonly property int open: target.conflicts.length
+                property string seen
+                readonly property Connections connections: Connections {
+                    target: Core.targets[0]
+                    function onReloadedFromDisk(files) { seen = files.join() }
+                }
+                function choose(): string {
+                    const conflict = target.conflicts[0]
+                    const shown = [conflict.option.id, conflict.scopeMonitor, conflict.mine,
+                                   conflict.mineSet, conflict.theirs, conflict.theirsSet, open]
+                    return JSON.stringify(shown.concat(conflict.resolve(false).ok, open,
+                                                       conflict.resolve(false).issues[0].message))
+                }
+            })",
+                          QUrl(QStringLiteral("test.qml")));
+        const std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QString text;
+        QVERIFY(QMetaObject::invokeMethod(object.get(), "choose", Q_RETURN_ARG(QString, text)));
+        QCOMPARE(text, QStringLiteral(R"(["size","",5,true,4,true,1,true,0,)"
+                                      R"("There is nothing to choose here any more."])"));
+        put(m_main, "{}");
+        QTRY_COMPARE(object->property("seen").toString(),
+                     QStringLiteral("~/config/app/shell.json"));
     }
 
     // ---- backups and undo ----------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 #include "core/backupstore.h"
 #include "core/bridge/operationbridge.h"
+#include "core/filewatch.h"
 #include "core/module.h"
 #include "core/modulecall.h"
 #include "core/schemaloader.h"
@@ -26,6 +27,7 @@ struct TargetFiles
 
     core::TargetStore store;
     core::ModuleCall call;
+    core::FileWatch watch;
     OperationResultValue result; // of the operation that is running, as far as it is known
 };
 
