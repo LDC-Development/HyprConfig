@@ -316,6 +316,12 @@ hyprconfig_set_compile_options(tst_targetedit)
 
 add_test(NAME targetedit COMMAND tst_targetedit)
 
+qt_add_executable(tst_module tst_module.cpp fakemodule.h)
+target_link_libraries(tst_module PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_module)
+
+add_test(NAME module COMMAND tst_module)
+
 qt_add_executable(tst_migrate tst_migrate.cpp)
 target_link_libraries(tst_migrate PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_migrate)

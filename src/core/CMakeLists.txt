@@ -22,6 +22,12 @@ qt_add_library(hyprconfig_core STATIC
     migrate.h
     luawriter.cpp
     luawriter.h
+    module.cpp
+    module.h
+    modulecall.cpp
+    modulecall.h
+    modulecheck.cpp
+    modulecheck.h
     optionrules.cpp
     optionrules.h
     optionsearch.cpp
