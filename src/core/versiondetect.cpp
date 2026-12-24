@@ -1,13 +1,11 @@
 #include "core/versiondetect.h"
 
 #include "core/json.h"
+#include "core/programrun.h"
 
 #include <algorithm>
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
-#include <QProcess>
-#include <QTimer>
 #include <utility>
 #include <variant>
 
@@ -96,6 +94,20 @@ QStringList argumentsFor(Kind kind)
     return {};
 }
 
+Result fromProgram(Kind kind, const ProgramResult &result)
+{
+    switch (result.end) {
+    case ProgramEnd::Missing:
+        return notInstalled();
+    case ProgramEnd::Failed:
+        return notDetected();
+    case ProgramEnd::Done:
+        break;
+    }
+    return kind == Kind::Hyprland ? parseHyprctlVersion(result.output)
+                                  : parseCaelestiaVersion(result.output);
+}
+
 } // namespace
 
 std::optional<schema::Version> versionFromReported(std::string_view text)
@@ -169,19 +181,8 @@ Result parseCaelestiaVersionFile(std::string_view text)
 
 Detector::Detector(Kind kind, QString program, QString versionFile, QObject *parent)
     : QObject(parent), m_kind(kind), m_program(std::move(program)),
-      m_versionFile(std::move(versionFile)), m_timer(new QTimer(this))
+      m_versionFile(std::move(versionFile))
 {
-    m_timer->setSingleShot(true);
-    connect(m_timer, &QTimer::timeout, this, &Detector::onTimeout);
-}
-
-Detector::~Detector()
-{
-    if (m_process != nullptr) {
-        // No signal of the dying process may reach this half-destroyed object.
-        m_process->disconnect(this);
-        m_process->kill();
-    }
 }
 
 void Detector::setTimeout(std::chrono::milliseconds timeout)
@@ -195,41 +196,29 @@ void Detector::start()
         return;
     }
     m_running = true;
-    m_output.clear();
 
     if (std::optional<Result> fromFile = readVersionFile()) {
-        finish(std::move(*fromFile));
+        // Later, so finished() never comes from inside start().
+        QMetaObject::invokeMethod(
+            this, [this, result = std::move(*fromFile)] { finish(result); }, Qt::QueuedConnection);
         return;
     }
 
-    // Never started: a relative path would be looked up in PATH or the working directory.
-    if (m_program.isEmpty() || !QDir::isAbsolutePath(m_program)) {
-        finish(notInstalled());
-        return;
-    }
-    if (!QFileInfo::exists(m_program)) {
-        finish(notInstalled());
-        return;
-    }
-
-    // Owned by this object as its Qt parent; finish() hands it to deleteLater().
-    m_process = new QProcess(this); // NOLINT(cppcoreguidelines-owning-memory)
-    m_process->setProgram(m_program);
-    m_process->setArguments(argumentsFor(m_kind));
-    m_process->setStandardInputFile(QProcess::nullDevice());
-    m_process->setStandardErrorFile(QProcess::nullDevice());
-    m_process->setProcessChannelMode(QProcess::SeparateChannels);
-
-    connect(m_process, &QProcess::readyReadStandardOutput, this, &Detector::onReadyRead);
-    connect(m_process, &QProcess::finished, this,
-            [this](int exitCode, QProcess::ExitStatus exitStatus) {
-                onProcessFinished(exitCode, static_cast<int>(exitStatus));
-            });
-    connect(m_process, &QProcess::errorOccurred, this,
-            [this](QProcess::ProcessError error) { onErrorOccurred(static_cast<int>(error)); });
-
-    m_timer->start(m_timeout);
-    m_process->start(QIODevice::ReadOnly);
+    // Owned by this object as its Qt parent until it has its result.
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+    auto *run = new ProgramRun(
+        {
+            .program = m_program,
+            .arguments = argumentsFor(m_kind),
+            .timeout = m_timeout,
+            .maxOutputBytes = kMaxOutputBytes,
+        },
+        this);
+    connect(run, &ProgramRun::finished, this, [this, run](const ProgramResult &result) {
+        run->deleteLater();
+        finish(fromProgram(m_kind, result));
+    });
+    run->start();
 }
 
 std::optional<Result> Detector::readVersionFile() const
@@ -248,71 +237,10 @@ std::optional<Result> Detector::readVersionFile() const
     return parseCaelestiaVersionFile(std::get<std::string>(text));
 }
 
-void Detector::onReadyRead()
+void Detector::finish(const Result &result)
 {
-    if (m_process == nullptr) {
-        return;
-    }
-    const QByteArray chunk = m_process->readAllStandardOutput();
-    if (static_cast<std::size_t>(m_output.size()) + static_cast<std::size_t>(chunk.size()) >
-        kMaxOutputBytes) {
-        finish(notDetected());
-        return;
-    }
-    m_output.append(chunk);
-}
-
-void Detector::onProcessFinished(int exitCode, int exitStatus)
-{
-    if (m_process == nullptr) {
-        return;
-    }
-    onReadyRead(); // whatever is still buffered
-    if (m_process == nullptr) {
-        return; // the output was too long
-    }
-    if (exitStatus != static_cast<int>(QProcess::NormalExit) || exitCode != 0) {
-        finish(notDetected());
-        return;
-    }
-    const std::string_view output(m_output.constData(), static_cast<std::size_t>(m_output.size()));
-    finish(m_kind == Kind::Hyprland ? parseHyprctlVersion(output) : parseCaelestiaVersion(output));
-}
-
-void Detector::onErrorOccurred(int error)
-{
-    // Crashed and the other errors are followed by finished(), which handles them. A program
-    // that exists but cannot be started (not executable, wrong format) never finishes.
-    if (m_process != nullptr && error == static_cast<int>(QProcess::FailedToStart)) {
-        finish(notDetected());
-    }
-}
-
-void Detector::onTimeout()
-{
-    if (m_process != nullptr) {
-        finish(notDetected());
-    }
-}
-
-void Detector::finish(Result result)
-{
-    m_timer->stop();
-    if (m_process != nullptr) {
-        m_process->disconnect(this);
-        m_process->kill();
-        m_process->deleteLater();
-        m_process = nullptr;
-    }
-    m_output.clear();
-    // Always later, so finished() never comes from inside start() or from a QProcess signal.
-    QMetaObject::invokeMethod(
-        this,
-        [this, result = std::move(result)] {
-            m_running = false;
-            emit finished(result);
-        },
-        Qt::QueuedConnection);
+    m_running = false;
+    emit finished(result);
 }
 
 } // namespace hyprconfig::core::version
