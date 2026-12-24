@@ -79,6 +79,13 @@ target_compile_definitions(fake_hyprctl_reload PRIVATE
 )
 hyprconfig_set_compile_options(fake_hyprctl_reload)
 
+add_executable(fake_hyprctl_monitors fakes/fake_version_program.cpp)
+target_compile_definitions(fake_hyprctl_monitors PRIVATE
+    FAKE_NAME="fake_hyprctl_monitors"
+    "FAKE_ARGS=\"-j\", \"monitors\""
+)
+hyprconfig_set_compile_options(fake_hyprctl_monitors)
+
 add_executable(fake_caelestia_version fakes/fake_version_program.cpp)
 target_compile_definitions(fake_caelestia_version PRIVATE
     FAKE_NAME="fake_caelestia_version"
@@ -359,6 +366,16 @@ hyprconfig_set_compile_options(tst_hyprlandmodule)
 add_test(NAME hyprlandmodule COMMAND tst_hyprlandmodule)
 set_tests_properties(hyprlandmodule PROPERTIES
     ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_reload>"
+)
+
+qt_add_executable(tst_monitorreader tst_monitorreader.cpp)
+target_link_libraries(tst_monitorreader PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+add_dependencies(tst_monitorreader fake_hyprctl_monitors)
+hyprconfig_set_compile_options(tst_monitorreader)
+
+add_test(NAME monitorreader COMMAND tst_monitorreader)
+set_tests_properties(monitorreader PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_monitors>"
 )
 
 qt_add_executable(tst_migrate tst_migrate.cpp)

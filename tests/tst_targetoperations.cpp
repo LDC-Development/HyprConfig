@@ -10,6 +10,7 @@
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/migrationbridge.h"
+#include "core/bridge/monitorbridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
@@ -18,6 +19,7 @@
 #include "core/issue.h"
 #include "core/migrate.h"
 #include "core/module.h"
+#include "core/monitors.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schemamigrations.h"
@@ -31,6 +33,7 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -337,6 +340,28 @@ class TestTargetOperations : public QObject
         put(m_main, R"({"panel": {"size": 4}})");
         saveAndWrite();
         QCOMPARE(m_target->conflicts().size(), 1);
+    }
+
+    // "DP-1* a/b-": the monitors, with `*` for values of its own, `-` for one that is not connected
+    // and `?` for a name that is not supported.
+    [[nodiscard]] QString monitors() const
+    {
+        QStringList names;
+        for (const MonitorBridge *monitor : m_target->monitors()) {
+            names.append(monitor->name() + (monitor->hasOverrides() ? u"*" : u"") +
+                         (monitor->connected() ? u"" : u"-") + (monitor->supported() ? u"" : u"?"));
+        }
+        return names.join(u' ');
+    }
+
+    static core::ConnectedMonitors connected(const std::vector<std::string> &names)
+    {
+        std::vector<core::ConnectedMonitor> monitors;
+        for (const std::string &name : names) {
+            const int x = static_cast<int>(monitors.size()) * 1920;
+            monitors.push_back({.name = name, .x = x, .y = 0, .width = 1920, .height = 1080});
+        }
+        return monitors;
     }
 
     // "height lazy!": the ids of the list, with `!` for a conflict.
@@ -876,7 +901,7 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->set(2).ok()); // in another file
         Watch watch(*m_core);
         connect(m_target, &TargetBridge::reloadedFromDisk, this,
-                [this, &watch] { QCOMPARE(watch.counts().size(), 4); });
+                [this, &watch] { QCOMPARE(watch.counts().size(), 5); });
         put(m_main, R"({"panel": {"size": 4}})");
         put(m_monitor, R"({"panel": {"size": 6}})");
         QTRY_COMPARE(m_reloaded.size(), 1);
@@ -1299,6 +1324,129 @@ class TestTargetOperations : public QObject
     }
 
     // ---- from QML ------------------------------------------------------------------------------
+
+    // ---- monitors ------------------------------------------------------------------------------
+
+    void theMonitors()
+    {
+        put(m_monitor, R"({"panel": {"size": 5}})");
+        open();
+        QCOMPARE(monitors(), QStringLiteral("DP-1*-"));
+        const QPointer<MonitorBridge> first = m_target->monitors().constFirst();
+        QVERIFY(!first->geometryKnown());
+        QCOMPARE(first->width(), 0);
+
+        const QSignalSpy list(m_target, &TargetBridge::monitorsChanged);
+        const QSignalSpy isConnected(first, &MonitorBridge::connectedChanged);
+        const QSignalSpy known(first, &MonitorBridge::geometryKnownChanged);
+        const QSignalSpy x(first, &MonitorBridge::xChanged);
+        const QSignalSpy width(first, &MonitorBridge::widthChanged);
+        const QSignalSpy names(m_core.get(), &CoreBridge::connectedMonitorsChanged);
+        QVERIFY(!m_core->monitorsKnown());
+
+        // Hyprland's order. The object of a monitor stays the same.
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        QCOMPARE(monitors(), QStringLiteral("HDMI-A-1 DP-1*"));
+        QCOMPARE(m_target->monitors().at(1), first);
+        QCOMPARE(m_core->connectedMonitors(),
+                 (QStringList{QStringLiteral("HDMI-A-1"), QStringLiteral("DP-1")}));
+        QVERIFY(m_core->monitorsKnown() && first->geometryKnown());
+        QCOMPARE(first->x(), 1920);
+        QCOMPARE(first->width(), 1920);
+        QCOMPARE(first->height(), 1080);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(isConnected.size(), 1);
+        QCOMPARE(known.size(), 1);
+        QCOMPARE(x.size(), 1);
+
+        // The same again is no change. A new place is one, but not of the list.
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        std::vector<core::ConnectedMonitor> moved =
+            connected({"HDMI-A-1", "DP-1"}).value_or(std::vector<core::ConnectedMonitor>());
+        moved.back().x = -5;
+        m_core->setConnectedMonitors(moved);
+        QCOMPARE(first->x(), -5);
+        QCOMPARE(x.size(), 2);
+        QCOMPARE(width.size(), 1);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(names.size(), 1);
+
+        // Hyprland is gone. The monitor with values stays.
+        const QPointer<MonitorBridge> other = m_target->monitors().constFirst();
+        m_core->setConnectedMonitors(std::nullopt);
+        QCOMPARE(monitors(), QStringLiteral("DP-1*-"));
+        QVERIFY(!m_core->monitorsKnown() && m_core->connectedMonitors().isEmpty());
+        QCOMPARE(first->x(), 0);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(other.isNull() && !first.isNull());
+    }
+
+    // Also with only a change that is not saved, or with only the value that it removes.
+    void theMonitorsOfTheUnsavedChanges()
+    {
+        open();
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(3).ok()); // for all of them
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-9")).ok());
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(4).ok());
+        QCOMPARE(monitors(), QStringLiteral("DP-9*-"));
+        save();
+        QVERIFY(option("size")->reset().ok());
+        QCOMPARE(monitors(), QStringLiteral("DP-9*-"));
+        save();
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(4).ok());
+        QVERIFY(m_target->discardChanges().ok());
+        QCOMPARE(monitors(), QString());
+    }
+
+    // Folders that name no monitor that HyprConfig can use, and one that Hyprland has.
+    void monitorsThatAreNotSupported()
+    {
+        const fs::path folder = m_monitor.parent_path().parent_path();
+        const fs::path strange = folder / "a b\xFF"; // which Qt can't open
+        fs::create_directories(strange);
+        std::ofstream(strange / "shell.json") << "{}";
+        put(m_monitor, "{}"); // without values
+        open();
+        QCOMPARE(m_target->monitors().size(), 1);
+        QVERIFY(!m_target->monitors().constFirst()->supported());
+        QVERIFY(m_target->monitors().constFirst()->hasOverrides());
+
+        fs::remove_all(folder);
+        open();
+        m_core->setConnectedMonitors(connected({"x/y"}));
+        QCOMPARE(monitors(), QStringLiteral("x/y?"));
+    }
+
+    void monitorsFromQml()
+    {
+        put(m_monitor, R"({"panel": {"size": 5}})");
+        open();
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQml
+            import HyprConfig.Core
+            QtObject {
+                readonly property list<Monitor> all: Core.targets[0].monitors
+                readonly property string text: JSON.stringify([Core.monitorsKnown,
+                    Array.from(Core.connectedMonitors), all.map(m => [m.name, m.connected,
+                    m.supported, m.hasOverrides, m.geometryKnown, m.x, m.y, m.width, m.height])])
+            })",
+                          QUrl(QStringLiteral("test.qml")));
+        const std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QCOMPARE(object->property("text").toString(),
+                 QStringLiteral(R"([true,["HDMI-A-1","DP-1"],)"
+                                R"([["HDMI-A-1",true,true,false,true,0,0,1920,1080],)"
+                                R"(["DP-1",true,true,true,true,1920,0,1920,1080]]])"));
+        m_core->setConnectedMonitors(std::nullopt);
+        QCOMPARE(object->property("text").toString(),
+                 QStringLiteral(R"([false,[],[["DP-1",false,true,true,false,0,0,0,0]]])"));
+    }
 
     // ---- migrations ----------------------------------------------------------------------------
 

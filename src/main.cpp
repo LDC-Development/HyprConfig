@@ -3,14 +3,17 @@
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetstart.h"
 #include "core/confirmedversions.h"
+#include "core/monitors.h"
 #include "core/versiondetect.h"
 #include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/monitorreader.h"
 
 #include <filesystem>
 #include <memory>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QScreen>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QTranslator>
 #include <system_error>
@@ -60,12 +63,30 @@ int main(int argc, char *argv[])
     std::vector<std::unique_ptr<bridge::TargetBridge>> targets;
     targets.push_back(std::make_unique<bridge::TargetBridge>(
         QString::fromLatin1(hyprland::kId), QString::fromLatin1(hyprland::kName), &confirmed));
-    const bridge::CoreBridge bridgeCore(std::move(targets));
+    bridge::CoreBridge bridgeCore(std::move(targets));
     bridge::startTarget(
         *bridgeCore.targets().constFirst(),
         std::make_unique<core::version::Detector>(core::version::Kind::Hyprland,
                                                   QString::fromStdString(places.hyprctl.string())),
         places.schemas, hyprland::locations());
+
+    // Qt says when a monitor comes, goes, moves or gets another size. Hyprland says what it is.
+    hyprland::MonitorReader monitors(places.hyprctl);
+    QObject::connect(&monitors, &hyprland::MonitorReader::answered, &bridgeCore,
+                     [&bridgeCore](const core::ConnectedMonitors &found) {
+                         bridgeCore.setConnectedMonitors(found);
+                     });
+    const auto watch = [&monitors](const QScreen *screen) {
+        QObject::connect(screen, &QScreen::geometryChanged, &monitors,
+                         &hyprland::MonitorReader::read);
+        monitors.read();
+    };
+    QObject::connect(&app, &QGuiApplication::screenAdded, &monitors, watch);
+    QObject::connect(&app, &QGuiApplication::screenRemoved, &monitors,
+                     &hyprland::MonitorReader::read);
+    for (const QScreen *screen : QGuiApplication::screens()) {
+        watch(screen);
+    }
 
     QQmlApplicationEngine engine;
     QObject::connect(
