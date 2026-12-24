@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), and how Hyprland writes gradients (§17). No member changes, so the bridge version stays 1. |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -178,7 +178,7 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `title` | `string` | Display name: the schema's `title`, translated, once loaded; the module's own name before that. |
 | `status` | `Target.Status` | See the table below. |
 | `problems` | `list<issue>` | Why the status is `Unsupported` or `Failed`. Empty otherwise. |
-| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `OwnFileNotLoaded` (below). |
+| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `NewFileAtRisk` (below). |
 | `busy` | `bool` | An operation is running (§9.3). |
 | `hasOutsideConfig` | `bool`, constant | The target's options can also be set in places HyprConfig does not read. `true` for Hyprland, `false` for Caelestia (§6.8). |
 | `outsideConfigKnown` | `bool` | The core knows what is set in those places. `false` while it cannot tell, for example because Hyprland is not running (§6.8). Always `true` when `hasOutsideConfig` is `false`. |
@@ -211,10 +211,14 @@ writes nothing. Then:
   becomes `Ready`. The user resolves the conflicts and saves again (§10.2).
 
 **`OwnFileNotLoaded`.** The app never reads the user's `hyprland.lua` (`CLAUDE.md`), so it
-cannot see whether that file loads the generated `hyprconfig.lua`. When the Hyprland module
-can tell that saved values are not loaded (#15), it adds a notice with the issue code
-`OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add to `hyprland.lua`,
-`require("hyprconfig")`. The code lets the UI show that line set apart from the text.
+cannot see whether that file loads the generated `hyprconfig.lua`. When Hyprland answers that
+nothing sets the options of that file (§6.8), the core adds a notice with the issue code
+`OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add,
+`require("hyprconfig")`, and the file it goes in: `hyprland.lua`, or `hypr-user.lua` with the
+Caelestia dotfiles. For those, it also says that what is saved in HyprConfig wins over
+`hypr-vars.lua` (issue [#38](https://github.com/LDC-Development/HyprConfig/issues/38)). The code
+lets the UI show the line set apart from the text. The notice can be missing when the user's own
+files set the same options, because then the core cannot tell.
 
 **`NewFileAtRisk`.** The target does not know a file that HyprConfig has just created, and its own
 next write would replace it with the target's values. Everything saved there would be lost without
@@ -1197,7 +1201,10 @@ Both behave the same:
 - Strings are put into the JSON without escaping, so a quote in a value breaks the answer or adds
   members to it. Hence the strict reading. An unset string can read `[[EMPTY]]`.
 - Decimal numbers have six decimal places. Colors are whole numbers. Gaps are text
-  (`top right bottom left`), and so are gradients (`0xAARRGGBB … 45deg`).
+  (`top right bottom left`), and so are gradients: `ff33ccff … 45deg`, each color as `AARRGGBB`
+  in hexadecimal, without `0x` or leading zeros. The weight of a font is a number written as text.
+- An angle can come back one degree lower than it was set (46 as 45), because Hyprland keeps it in
+  radians and cuts off the fraction.
 
 Choices made with Nullzeiger before this draft: one object per option (instead of a model
 with roles, or methods with a change signal), edits by path, explicit save with undo by backup,

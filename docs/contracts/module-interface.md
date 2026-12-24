@@ -183,7 +183,7 @@ The report has no option values.
 | `number` | The one of the report it answers. |
 | `reload` | `NotNeeded`, `Done` or `Failed` (bridge contract §8.2). |
 | `needRestart` | The files of the report that the target only reads after it restarts. Usually empty. |
-| `notices` | Issue codes of the bridge contract (§9.4) that the user should see while the target is `Ready`, such as `OwnFileNotLoaded`. They replace those of the answer before. A new code is a change to the bridge contract. |
+| `notices` | Issue codes of the bridge contract (§9.4) that the user should see while the target is `Ready`, such as `NewFileAtRisk`. They replace those of the answer before. `OwnFileNotLoaded` is not one of them: the core adds it (§5.3). A new code is a change to the bridge contract. |
 
 - `needRestart` is for a need that comes from the files and not from an option. Caelestia does
   not watch a folder that did not exist when it started (`docs/caelestia-module.md` §6). Options
@@ -208,17 +208,24 @@ with `askOutside(question)`. The module asks the running program and answers wit
 | Question | Meaning |
 |---|---|
 | `number` | A different one for each question. |
-| `options` | The options to ask about. For each one, the path of its global binding (schema contract §9.2) and its value schema. The core leaves out the options that HyprConfig's own file sets, because the program cannot tell whose value it reports. |
+| `options` | The options to ask about: every one that the installed version has. For each one, the path of its global binding (schema contract §9.2) and its value schema. The schema is there only until `askOutside()` returns, so the module keeps no pointer to it. |
 
 | Answer | Meaning |
 |---|---|
 | `number` | The one of the question it answers. |
 | `known` | `false` when the program did not answer, or may not be using the current files, for example because its configuration has errors. Then there are no `values`, and `outsideConfigKnown` is `false`. |
 | `values` | One for each option of the question, in the same order: not set, set to a value, or unknown. |
+| `userConfig` | Which file of the user the line that loads HyprConfig's file goes in: `Own` (`hyprland.lua`) or `CaelestiaDotfiles` (`hypr-user.lua`, issue [#38](https://github.com/LDC-Development/HyprConfig/issues/38)). It only chooses the text of a notice (below). The module finds it out by checking whether a file exists, and never opens one. |
 
 - **The module reads what the program printed, and the core checks it.** The module turns the text
-  into a JSON value of the kind that the value schema asks for, such as a color from a number. The
-  core validates that value like one from a file. One that is not valid is unknown.
+  into a JSON value of the kind that the value schema asks for. A color is a text in HyprConfig's
+  own form, `#RRGGBBAA`. The core validates that value like one from a file. One that is not valid
+  is unknown.
+- **Options that HyprConfig's own file sets.** The program cannot tell whose value it reports, so
+  the core never shows it (`OutsideUnknown`). It only looks at whether they are set. When `known`
+  is `true`, at least one of them is not set and none is set, the user's config does not load the
+  file. The core then adds the notice `OwnFileNotLoaded` (bridge contract §5.1), and takes it away
+  with the next answer that says otherwise.
 - The module says "unknown" for anything it does not expect: another option's name, a member too
   many or too few, a type that does not fit, or text that is not strict JSON. It never guesses, and
   one unknown option does not change the others.
@@ -304,7 +311,7 @@ struct OutsideQuestion
     struct Option
     {
         std::vector<std::string> path;
-        const schema::ValueSchema *schema = nullptr;
+        const schema::ValueSchema *schema = nullptr; // only until askOutside() returns
     };
     std::uint64_t number = 0;
     std::vector<Option> options;
@@ -317,9 +324,11 @@ struct OutsideAnswer
         enum class State { Unknown, NotSet, Set } state = State::Unknown;
         json::Value value; // only with Set
     };
+    enum class UserConfig { Own, CaelestiaDotfiles };
     std::uint64_t number = 0;
     bool known = false;
     std::vector<Value> values;
+    UserConfig userConfig = UserConfig::Own;
 };
 
 class Module : public QObject
