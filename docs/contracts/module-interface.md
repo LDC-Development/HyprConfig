@@ -224,8 +224,11 @@ with `askOutside(question)`. The module asks the running program and answers wit
 - **Options that HyprConfig's own file sets.** The program cannot tell whose value it reports, so
   the core never shows it (`OutsideUnknown`). It only looks at whether they are set. When `known`
   is `true`, at least one of them is not set and none is set, the user's config does not load the
-  file. The core then adds the notice `OwnFileNotLoaded` (bridge contract §5.1), and takes it away
-  with the next answer that says otherwise.
+  file. The core then adds the notice `OwnFileNotLoaded` (bridge contract §5.1). Each answer
+  decides again, and with `known` `false` there is no notice.
+- **When another program changes that file** after the question, the answer can be about the file
+  from before or the one from after. So an option that either of them sets is unknown, and only
+  those that both set count for the notice.
 - The module says "unknown" for anything it does not expect: another option's name, a member too
   many or too few, a type that does not fit, or text that is not strict JSON. It never guesses, and
   one unknown option does not change the others.
@@ -322,7 +325,7 @@ struct OutsideAnswer
     struct Value
     {
         enum class State { Unknown, NotSet, Set } state = State::Unknown;
-        json::Value value; // only with Set
+        std::shared_ptr<const json::Value> value; // only with Set
     };
     enum class UserConfig { Own, CaelestiaDotfiles };
     std::uint64_t number = 0;
