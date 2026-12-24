@@ -1,6 +1,6 @@
-# Owners of each path. GitHub only requests their review automatically on public
-# repositories (or paid plans); while this repository is private, request the other
-# maintainer's review by hand when opening a PR (see CLAUDE.md).
+# Owners of each path. GitHub requests their review by itself, but never from the PR's author. In
+# an area with one owner, that owner's own PRs request nobody, so the maintainers request each
+# other's review by hand (see CLAUDE.md).
 # Keep in sync with docs/team.md.
 
 # Shared files: both maintainers
