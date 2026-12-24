@@ -21,7 +21,8 @@ class OptionSearch
     // The options that have every word of `text`, as indexes in Catalog::options. Those with every
     // word in the title come first, then those with every word in their texts, and last those that
     // need their id for a word. Each group is in the order of the pages. A word matches inside a
-    // longer one, and case and accents make no difference. Without a word, nothing matches.
+    // longer one, case and accents make no difference, and a `:` counts as a `.`. Without a word,
+    // nothing matches.
     //
     // Options that the installed version does not have are found too: the caller leaves them out.
     [[nodiscard]] std::vector<std::size_t> find(std::string_view text) const;
