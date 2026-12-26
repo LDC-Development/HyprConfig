@@ -117,6 +117,20 @@ class ConformanceTest(unittest.TestCase):
                 if not case["valid"]:
                     self.assertIn(case["where"], [p.where for p in problems])
 
+    def test_missing_definition(self):
+        """A `$ref` that leads nowhere is a problem like any other, also below another node."""
+        base = read(CONFORMANCE / "documents.json")["base"]
+        missing = {"$ref": "#/$defs/nowhere"}
+        group = {"type": "object", "default": {}, "title": "G", "properties": {"a": missing}}
+        for where, node in (("", missing | {"default": 1, "title": "T"}), ("/properties/a", group)):
+            with self.subTest(where):
+                document = copy.deepcopy(base)
+                name = next(iter(document["options"]))
+                document["options"][name] = node
+                problems, _ = new_checker().check_document(document, "example_shell")
+                self.assertIn((f"/options/{name}{where}", 'no $defs entry "nowhere"'),
+                              [(p.where, p.message) for p in problems])
+
     def test_targets(self):
         base = read(CONFORMANCE / "documents.json")["base"]
         for case in read(CONFORMANCE / "targets.json")["cases"]:
