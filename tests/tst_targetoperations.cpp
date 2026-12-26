@@ -15,6 +15,7 @@
 #include "core/confirmedversions.h"
 #include "core/filewatch.h"
 #include "core/issue.h"
+#include "core/json.h"
 #include "core/module.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
@@ -161,6 +162,30 @@ class TestModule : public FakeModule
         QCoreApplication::processEvents();
     }
 
+    // Answers the last question. `values` has the JSON of each option of the schema, in its order:
+    // nullptr when nobody sets it, and "?" when it is unknown.
+    void answerOutside(const std::vector<const char *> &values, bool known = true,
+                       core::OutsideAnswer::UserConfig userConfig = {})
+    {
+        using Value = core::OutsideAnswer::Value;
+        core::OutsideAnswer answer{.number = questions.back().number, .known = known, .values = {}};
+        answer.userConfig = userConfig;
+        for (const char *text : values) {
+            Value value{.state = Value::State::NotSet, .value = {}};
+            if (text != nullptr) {
+                value.state = Value::State::Unknown;
+                auto parsed = core::json::parse(text, core::json::schemaFileLimits);
+                if (auto *json = std::get_if<core::json::Value>(&parsed)) {
+                    value.state = Value::State::Set;
+                    value.value = std::make_shared<const core::json::Value>(std::move(*json));
+                }
+            }
+            answer.values.push_back(std::move(value));
+        }
+        emit outsideAnswered(answer);
+        QCoreApplication::processEvents();
+    }
+
     std::size_t padding = 0;
     std::function<void()> whenApplied;
 };
@@ -210,7 +235,7 @@ class TestTargetOperations : public QObject
     QStringList m_reloaded; // the files of each reloadedFromDisk()
 
     // A new start of the app, with the files as they are.
-    void open(core::schema::Version version = {.major = 1, .minor = 5})
+    void open(core::schema::Version version = {.major = 1, .minor = 5}, bool outside = false)
     {
         m_core.reset();
         m_module = std::make_unique<TestModule>(core::ModuleInfo{
@@ -228,10 +253,12 @@ class TestTargetOperations : public QObject
                     },
                     {.path = m_own, .fileName = {}, .owner = core::FileOwner::HyprConfig},
                 },
+            .hasOutsideConfig = outside,
         });
         auto target = std::make_unique<TargetBridge>(QStringLiteral("test_shell"),
                                                      QStringLiteral("Test"), m_confirmed.get());
         m_target = target.get();
+        target->setHasOutsideConfig(outside);
         target->setDetected(
             {
                 .failure = core::version::Failure::None,
@@ -275,6 +302,9 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_results.back().outcome, Operations::Done);
         QVERIFY(!m_target->busy());
     }
+
+    // The same, for a target with a config outside HyprConfig.
+    void openOutside() { open({.major = 1, .minor = 5}, true); }
 
     // Long enough for the target to look at the files, when it has nothing to tell.
     static void wait() { QTest::qWait(4 * static_cast<int>(core::FileWatch::kSettleTime.count())); }
@@ -747,6 +777,310 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_target->notices().size(), 2);
         save();
         QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // ---- what is set outside HyprConfig (§6.8) -------------------------------------------------
+
+    void withoutAnOutsideConfig()
+    {
+        open();
+        QVERIFY(!m_target->hasOutsideConfig());
+        QVERIFY(m_target->outsideConfigKnown());
+        QVERIFY(m_module->questions.empty());
+        QCOMPARE(option("size")->outside(), OptionBridge::NotSetOutside);
+        QCOMPARE(option("size")->effectiveSource(), OptionBridge::FromDefault);
+        QVERIFY(option("size")->set(5).ok());
+        save();
+        QVERIFY(m_module->questions.empty());
+    }
+
+    void whatIsSetOutside()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        openOutside();
+        QVERIFY(m_target->hasOutsideConfig());
+        QVERIFY(!m_target->outsideConfigKnown());
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        QStringList asked;
+        for (const auto &[path, schema] : m_module->questions.back().options) {
+            QVERIFY(schema != nullptr);
+            asked.append(QString::fromStdString(path.back()));
+        }
+        QCOMPARE(asked.join(u' '), QStringLiteral("size slow slower old gap tint"));
+        QCOMPARE(option("gap")->outside(), OptionBridge::OutsideUnknown);
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::NotSetHere);
+        QVERIFY(!option("gap")->outsideValue().isValid());
+
+        // The limits of the schema hold for these too.
+        Watch watch(*m_core);
+        m_module->answerOutside({"3", nullptr, "?", "1", "7", "\"#11223344\""});
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(m_target->outsideConfigKnown());
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown); // the file sets it
+        QCOMPARE(option("size")->effectiveSource(), OptionBridge::FromScope);
+        QCOMPARE(option("slow")->outside(), OptionBridge::NotSetOutside);
+        QCOMPARE(option("slow")->effectiveSource(), OptionBridge::FromDefault);
+        QCOMPARE(option("slower")->effectiveSource(), OptionBridge::NotSetHere);
+        QCOMPARE(option("old")->effectiveSource(), OptionBridge::NotSetHere); // 1 is no boolean
+        QCOMPARE(option("gap")->outside(), OptionBridge::SetOutside);
+        QCOMPARE(option("gap")->outsideValue(), QVariant(7));
+        QCOMPARE(option("gap")->effectiveValue(), QVariant(7));
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::FromOutside);
+        QCOMPARE(option("tint")->effectiveSource(), OptionBridge::FromOutside);
+        QVERIFY(!m_target->hasUnsavedChanges());
+        QVERIFY(m_target->notices().isEmpty());
+
+        // It is still outside while there is a change here.
+        QVERIFY(option("gap")->set(5).ok());
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::FromScope);
+        QCOMPARE(option("gap")->outsideValue(), QVariant(7));
+        QVERIFY(option("gap")->revert().ok());
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::FromOutside);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+    }
+
+    void unknownOutside()
+    {
+        openOutside();
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::FromOutside);
+        QVERIFY(option("size")->set(5).ok());
+        save();
+        Watch watch(*m_core);
+        m_module->answerOutside({}, false);
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(!m_target->outsideConfigKnown());
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::NotSetHere);
+        QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // After each operation, and never while one runs.
+    void asksAgain()
+    {
+        openOutside();
+        const core::OutsideQuestion first = m_module->questions.back();
+        QVERIFY(option("size")->set(5).ok());
+        QVERIFY(m_target->save().ok());
+        // The answer of before the save comes too late.
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        QVERIFY(m_target->busy());
+        QVERIFY(!m_target->outsideConfigKnown());
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+        QVERIFY(m_module->questions.back().number != first.number);
+        m_module->answerOutside({"5", nullptr, nullptr, nullptr, "6", nullptr});
+        QCOMPARE(option("gap")->outsideValue(), QVariant(6));
+
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_module->questions.size(), std::size_t{3});
+    }
+
+    // Something that hears of the end of a save can start the next one at once.
+    void asksOnlyAfterTheLastOperation()
+    {
+        openOutside();
+        QVERIFY(option("size")->set(5).ok());
+        connect(m_target, &TargetBridge::operationFinished, this, [this] {
+            if (m_results.size() == 1) {
+                QVERIFY(option("size")->set(6).ok());
+                QVERIFY(m_target->save().ok());
+            }
+        });
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_results.size(), std::size_t{1});
+        QVERIFY(m_target->busy());
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        QTRY_COMPARE(m_module->reports.size(), std::size_t{2});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_results.size(), std::size_t{2});
+        QVERIFY(!m_target->busy());
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+    }
+
+    // The user can change their own files in another window.
+    void asksWhenTheUserComesBack()
+    {
+        const int longer = 2 * static_cast<int>(CoreBridge::kComeBackTime.count());
+        openOutside();
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        m_core->setWindowActive(true); // the window opens
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        m_core->setWindowActive(false);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{2});
+        // Until the answer comes, nothing changes.
+        QVERIFY(m_target->outsideConfigKnown());
+        QCOMPARE(option("gap")->outsideValue(), QVariant(7));
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "8", nullptr});
+        QCOMPARE(option("gap")->outsideValue(), QVariant(8));
+
+        // The focus can follow the pointer, and that one just passes by.
+        for (int i = 0; i < 5; ++i) {
+            m_core->setWindowActive(false);
+            m_core->setWindowActive(true);
+        }
+        m_core->setWindowActive(false);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+
+        // A save asks at its end.
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        m_core->setWindowActive(true);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_module->questions.size(), std::size_t{3});
+    }
+
+    // Nothing is asked while a file is broken.
+    void asksOnceTheFileIsRepaired()
+    {
+        put(m_main, "{");
+        openOutside();
+        QCOMPARE(m_target->status(), TargetBridge::Failed);
+        QVERIFY(m_module->questions.empty());
+        put(m_main, "{}");
+        QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+    }
+
+    // Hyprland still has what it had before the save.
+    void outsideAfterAReloadThatFails()
+    {
+        openOutside();
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::Failed);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        QVERIFY(!m_target->outsideConfigKnown());
+        QCOMPARE(option("gap")->effectiveSource(), OptionBridge::NotSetHere);
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::ReloadFailed});
+
+        QVERIFY(option("size")->set(6).ok());
+        save();
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+    }
+
+    void theOwnFileIsNotLoaded()
+    {
+        using UserConfig = core::OutsideAnswer::UserConfig;
+        const std::vector<const char *> none(6, nullptr);
+        openOutside();
+        m_module->answerOutside(none);
+        QVERIFY(m_target->notices().isEmpty()); // nothing is saved
+
+        QVERIFY(option("size")->set(5).ok());
+        QVERIFY(option("gap")->set(5).ok());
+        save();
+        QVERIFY(m_target->notices().isEmpty());
+        Watch watch(*m_core);
+        m_module->answerOutside(none);
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        const QString own = m_target->notices().constFirst().message;
+        QVERIFY(own.contains(QStringLiteral("hyprland.lua: require(\"hyprconfig\")")));
+        QVERIFY(!own.contains(QStringLiteral("hypr-user")));
+
+        // It stays until the next answer, and does not count as a problem of the save.
+        QVERIFY(option("size")->set(6).ok());
+        save();
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        QVERIFY(m_results.back().issues.isEmpty());
+        m_module->answerOutside(none, true, UserConfig::CaelestiaDotfiles);
+        QCOMPARE(m_target->notices().size(), 1);
+        const QString dotfiles = m_target->notices().constFirst().message;
+        for (const char *part : {"hypr-user.lua", "require(\"hyprconfig\")", "hypr-vars.lua"}) {
+            QVERIFY2(dotfiles.contains(QString::fromLatin1(part)), part);
+        }
+
+        // One that Hyprland has is enough: the file is loaded.
+        QVERIFY(option("size")->set(7).ok());
+        save();
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "5", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+
+        QVERIFY(option("size")->set(8).ok());
+        save();
+        m_module->answerOutside({"?", nullptr, nullptr, nullptr, "?", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // The user adds the line, and comes back.
+    void theNoticeGoesAwayByItself()
+    {
+        const std::vector<const char *> none(6, nullptr);
+        openOutside();
+        QVERIFY(option("gap")->set(5).ok());
+        save();
+        m_module->answerOutside(none);
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        m_core->setWindowActive(false);
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{3});
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "5", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // One that the installed version does not take stays out of the file that Hyprland loads.
+    void aValueThatIsNotInTheFile()
+    {
+        put(m_main, R"({"panel": {"size": 100}, "slow": true})");
+        openOutside();
+        QVERIFY(option("size")->invalid());
+        m_module->answerOutside({nullptr, "true", nullptr, nullptr, "7", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+        // Nobody can tell for how long, so it is unknown like any other that is saved.
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown);
+        put(m_main, R"({"panel": {"size": 100}})");
+        QTRY_COMPARE(m_reloaded.size(), 1);
+        m_core->setWindowActive(false);
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{2});
+        m_module->answerOutside(std::vector<const char *>(6, nullptr));
+        QVERIFY(m_target->notices().isEmpty());
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown);
+    }
+
+    // The answer is about the files of before, or about those of now. Nobody can tell which.
+    void filesThatChangeWhileItAsks()
+    {
+        put(m_main, R"({"panel": {"size": 3}})");
+        openOutside();
+        put(m_main, R"({"old": true})");
+        QTRY_COMPARE(m_reloaded.size(), 1);
+        QCOMPARE(option("size")->savedValue(), QVariant());
+        QCOMPARE(option("old")->savedValue(), QVariant(true));
+        m_module->answerOutside({"3", nullptr, nullptr, nullptr, "7", nullptr});
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown);
+        QCOMPARE(option("old")->outside(), OptionBridge::OutsideUnknown);
+        QCOMPARE(option("gap")->outside(), OptionBridge::SetOutside);
+        QVERIFY(m_target->notices().isEmpty());
+
+        // One that they do not set any more says nothing about the file, set or not.
+        m_target->askOutsideAgain();
+        put(m_main, "{}");
+        QTRY_COMPARE(m_reloaded.size(), 2);
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+
+        // What is known stays when the files change later, but for what they set now.
+        put(m_main, R"({"slow": true})");
+        QTRY_COMPARE(m_reloaded.size(), 3);
+        QCOMPARE(option("slow")->outside(), OptionBridge::OutsideUnknown);
+        QCOMPARE(option("old")->outside(), OptionBridge::OutsideUnknown);
+        QCOMPARE(option("slower")->outside(), OptionBridge::NotSetOutside);
+        QCOMPARE(option("gap")->outside(), OptionBridge::SetOutside);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
     }
 
     void optionsThatNeedARestart()

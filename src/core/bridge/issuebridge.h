@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/issue.h"
+#include "core/module.h"
 
 #include <cstdint>
 #include <QCoreApplication>
@@ -75,6 +76,7 @@ enum Code : std::uint8_t
     NoSuchMigration,
     NoSuchConflict,
     BadChoice,
+    OldConfigFormat,
 };
 Q_ENUM_NS(Code)
 } // namespace IssueCodes
@@ -104,6 +106,8 @@ class IssueValue
     [[nodiscard]] static IssueValue about(core::IssueCode code, const QString &file = {});
     // A write failed, and so did putting back what was already written.
     [[nodiscard]] static IssueValue aboutHalfWritten(core::IssueCode code, const QString &file);
+    // The user's config does not load HyprConfig's file (OwnFileNotLoaded), with the line to add.
+    [[nodiscard]] static IssueValue aboutNotLoaded(core::OutsideAnswer::UserConfig userConfig);
 
     friend bool operator==(const IssueValue &, const IssueValue &) = default;
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -178,7 +178,7 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `title` | `string` | Display name: the schema's `title`, translated, once loaded; the module's own name before that. |
 | `status` | `Target.Status` | See the table below. |
 | `problems` | `list<issue>` | Why the status is `Unsupported` or `Failed`. Empty otherwise. |
-| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `OwnFileNotLoaded` (below). |
+| `notices` | `list<issue>` | Things the user should know while the target is `Ready` and that block nothing, for example a reload that failed after the last save. A module MAY add its own, such as `NewFileAtRisk` (below). |
 | `busy` | `bool` | An operation is running (§9.3). |
 | `hasOutsideConfig` | `bool`, constant | The target's options can also be set in places HyprConfig does not read. `true` for Hyprland, `false` for Caelestia (§6.8). |
 | `outsideConfigKnown` | `bool` | The core knows what is set in those places. `false` while it cannot tell, for example because Hyprland is not running (§6.8). Always `true` when `hasOutsideConfig` is `false`. |
@@ -188,7 +188,7 @@ A target is one program HyprConfig configures, handled by one module (schema con
 | `Detecting` | The core is detecting the installed version (#13). Nothing else is available yet. |
 | `Loading` | The core is loading the schema and reading the user's files. |
 | `Ready` | Everything in this contract is available. |
-| `Unsupported` | No schema is loaded (§5.2). Nothing can be viewed or edited, and `pages` is empty. |
+| `Unsupported` | No schema is loaded: the version is not supported, or the target uses its old configuration format (§5.2). Nothing can be viewed or edited, and `pages` is empty. |
 | `Failed` | The user's files could not be read safely: unreadable, not valid JSON or TOML, or over a size limit. Or the shipped schema itself is invalid. Nothing is written, because unknown content could not be preserved. `problems` says which file and why. `backups` stays available, so the user can restore one. The core keeps watching the files and loads them again when they change; the status becomes `Ready` once they can be read. Unsaved edits survive this (below). |
 
 **A file that becomes unreadable while the user edits.** The status can go from `Ready` to
@@ -211,10 +211,15 @@ writes nothing. Then:
   becomes `Ready`. The user resolves the conflicts and saves again (§10.2).
 
 **`OwnFileNotLoaded`.** The app never reads the user's `hyprland.lua` (`CLAUDE.md`), so it
-cannot see whether that file loads the generated `hyprconfig.lua`. When the Hyprland module
-can tell that saved values are not loaded (#15), it adds a notice with the issue code
-`OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add to `hyprland.lua`,
-`require("hyprconfig")`. The code lets the UI show that line set apart from the text.
+cannot see whether that file loads the generated `hyprconfig.lua`. When Hyprland answers that
+nothing sets the options of that file (§6.8), the core adds a notice with the issue code
+`OwnFileNotLoaded` to `notices`. Its `message` gives the exact line to add,
+`require("hyprconfig")`, and the file it goes in: `hyprland.lua`, or `hypr-user.lua` with the
+Caelestia dotfiles. For those, it also says that what is saved in HyprConfig wins over
+`hypr-vars.lua` (issue [#38](https://github.com/LDC-Development/HyprConfig/issues/38)). The code
+lets the UI show the line set apart from the text. The notice can be missing when the user's own
+files set the same options, because then the core cannot tell. It goes away by itself: when the user
+has added the line and comes back to the window, the core asks again (§6.8).
 
 **`NewFileAtRisk`.** The target does not know a file that HyprConfig has just created, and its own
 next write would replace it with the target's values. Everything saved there would be lost without
@@ -233,7 +238,7 @@ The three states come from schema contract §11.1.
 | `versionState` | `Target.VersionState` | `VersionUnknown` while `Detecting`, then `VersionExact`, `VersionUntested` or `VersionUnsupported`. It stays `VersionUnknown` when a schema file of the app itself is not valid, because then no schema can be chosen: the status is `Failed`, with `SchemaInvalid` in `problems`. |
 | `detectedVersion` | `string` | The version used for matching, `MAJOR.MINOR.PATCH`. Empty when none was detected. |
 | `reportedVersion` | `string` | The version text exactly as the target reported it, for display and bug reports. Empty when none was detected. |
-| `unsupportedReason` | `Target.UnsupportedReason` | `None`, or why the state is `VersionUnsupported`: `NotInstalled`, `NotDetected` (installed, but the version could not be read), `TooOld` (older than every schema file), `NoSchema` (the target has no schema files at all). |
+| `unsupportedReason` | `Target.UnsupportedReason` | `None`, or why the state is `VersionUnsupported`: `NotInstalled`, `NotDetected` (installed, but the version could not be read), `TooOld` (older than every schema file), `NoSchema` (the target has no schema files at all), `OldConfigFormat` (the version is supported, but the target uses its old configuration format, below). |
 | `schemaMin`, `schemaMax` | `string` | The version range of the loaded schema file. `schemaMax` is empty when the range has no upper bound. Both are empty when no schema is loaded. |
 | `untestedConfirmed` | `bool` | Only meaningful for `VersionUntested`: the user has confirmed this detected version. |
 
@@ -248,6 +253,14 @@ What the UI does in each state:
 | `VersionExact` | Nothing special. |
 | `VersionUntested` | Shows a warning with the detected version and the schema range. Saving is refused with `UntestedVersion` until the user confirms (§8.1). |
 | `VersionUnsupported` | The status is `Unsupported`. The UI explains why, from `unsupportedReason` and `problems`, and offers nothing to change. |
+
+**`OldConfigFormat`.** Hyprland 0.56 still takes the old `hyprland.conf` when there is no
+`hyprland.lua`. That format cannot load `hyprconfig.lua`, so nothing saved in HyprConfig would have an
+effect. The core asks Hyprland which format it uses, together with the version, and refuses the old
+one before the user can change anything. The message of the issue says what to do, and that Hyprland
+ignores `hyprland.conf` as soon as a `hyprland.lua` exists: whoever creates an empty one loses their
+key bindings. When Hyprland does not say which format it uses, the core goes on. From 0.57 on, there
+is only the new format.
 
 ### 5.3 Pages, lookup and search
 
@@ -628,9 +641,10 @@ explain it once instead of on every option.
   value (schema contract §12, rule 1). With `NotSetHere` the other parts are the defaults, and
   they replace what is set outside. The UI shows the whole value before saving.
 
-**When the core asks:** once the target is `Ready`, and after every save or restore, when the
-reload has finished. It does not notice when the program reloads its configuration for another
-reason: Hyprland says so on a socket, and HyprConfig opens none (module contract,
+**When the core asks:** once the target is `Ready`, after every operation (§9.3), when the reload has
+finished, and each time the user comes back to the app's window, because they may have changed their
+own files meanwhile. Between those moments, it does not notice when the program reloads its
+configuration: Hyprland says so on a socket, and HyprConfig opens none (module contract,
 [`module-interface.md`](module-interface.md), §6, rule 3). Asking never delays `Ready` and never
 sets `busy`. New answers arrive through the change signals of the properties.
 
@@ -638,7 +652,7 @@ sets `busy`. New answers arrive through the change signals of the properties.
 untrusted:
 
 - It runs the module's fixed call with an argument list, never through a shell. The only
-  variable part is the option's name from the schema's `storage`, already validated.
+  variable parts are the names of options from the schema's `storage`, already validated.
 - Every call has a size limit and a time limit.
 - An answer counts only if it is strict JSON (a repeated name is refused), has exactly the
   expected members and names the option that was asked for. Its value is converted to the
@@ -862,7 +876,7 @@ The list can grow (§19). Codes are grouped here only for reading.
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
 | Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
-| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` and `NewFileAtRisk` (notices, §5.1), `FileReadOnly` (§6.4) |
+| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `OldConfigFormat`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` and `NewFileAtRisk` (notices, §5.1), `FileReadOnly` (§6.4) |
 | Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
 
 ---
@@ -974,6 +988,10 @@ Rules:
 
 ## 12. Text and translation
 
+- `Core.language` is the first language the user prefers, by the settings of their system, that the
+  UI's own texts are translated to: those with a file `qml/translations/hyprconfig_<locale>.ts` in
+  the build. With no such language, everything is in English. So a page never mixes two languages,
+  and a schema translation alone does not show yet.
 - At startup the core loads the schema translations for `Core.language`. Every text on
   `OptionPage`, `OptionSection`, `Option`, `ValueSchema` and `Migration` arrives translated,
   with English as the fallback (schema contract §10).
@@ -1197,7 +1215,19 @@ Both behave the same:
 - Strings are put into the JSON without escaping, so a quote in a value breaks the answer or adds
   members to it. Hence the strict reading. An unset string can read `[[EMPTY]]`.
 - Decimal numbers have six decimal places. Colors are whole numbers. Gaps are text
-  (`top right bottom left`), and so are gradients (`0xAARRGGBB … 45deg`).
+  (`top right bottom left`), and so are gradients: `ff33ccff … 45deg`, each color as `AARRGGBB`
+  in hexadecimal, without `0x` or leading zeros. For the weight of a font, Hyprland only answers
+  `invalid type (internal error)`, so it is always unknown.
+- An angle can come back one degree lower than it was set (46 as 45), because Hyprland keeps it in
+  radians and cuts off the fraction.
+- `hyprctl -j --batch "<request>;<request>"` sends several requests at once. Hyprland answers them in
+  one go, with three newlines between the answers, so nothing changes between two of them.
+- 0.56.2 reads a request in pieces of 1023 bytes, and waits for more after a full piece. With a length
+  that is an exact multiple of 1023, it waits for bytes that never come, and the whole desktop stands
+  still until `hyprctl` gives up after 5 seconds. Hence only short requests (module contract §5.3).
+- `hyprctl -j status` has `configProvider`: `lua`, or `hyprlang` for the old format, which only 0.56
+  still has. Hyprland chooses the format when it starts: `hyprland.lua` when there is one, and
+  `hyprland.conf` if not.
 
 Choices made with Nullzeiger before this draft: one object per option (instead of a model
 with roles, or methods with a change signal), edits by path, explicit save with undo by backup,

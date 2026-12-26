@@ -1,7 +1,6 @@
 #include "core/versiondetect.h"
 
 #include "core/json.h"
-#include "core/programrun.h"
 
 #include <algorithm>
 #include <QDir>
@@ -13,7 +12,8 @@ namespace hyprconfig::core::version {
 
 namespace {
 
-// The JSON of `hyprctl -j version` is one flat object with one array (`flags`).
+// The JSON of `hyprctl -j version` is one flat object with one array (`flags`). That of
+// `hyprctl -j status` has no array.
 constexpr json::Limits kHyprctlJsonLimits{.maxBytes = kMaxOutputBytes, .maxDepth = 4};
 
 constexpr std::string_view kCaelestiaProjectName = "caelestia-shell";
@@ -133,6 +133,14 @@ Result parseHyprctlVersion(std::string_view output)
     return resultFor(version->string());
 }
 
+bool saysOldConfigFormat(std::string_view output)
+{
+    const auto parsed = json::parse(output, kHyprctlJsonLimits);
+    const auto *root = std::get_if<json::Value>(&parsed);
+    const json::Value *provider = root != nullptr ? root->find("configProvider") : nullptr;
+    return provider != nullptr && provider->string() == "hyprlang";
+}
+
 Result parseCaelestiaVersion(std::string_view output)
 {
     const auto firstEnd = output.find('\n');
@@ -204,21 +212,39 @@ void Detector::start()
         return;
     }
 
+    run(argumentsFor(m_kind), [this](const ProgramResult &version) {
+        const Result found = fromProgram(m_kind, version);
+        if (m_kind != Kind::Hyprland || found.failure != Failure::None) {
+            finish(found);
+            return;
+        }
+        run({QStringLiteral("-j"), QStringLiteral("status")},
+            [this, found](const ProgramResult &status) {
+                Result result = found;
+                result.oldConfigFormat = saysOldConfigFormat(status.output);
+                finish(result);
+            });
+    });
+}
+
+void Detector::run(const QStringList &arguments,
+                   const std::function<void(const ProgramResult &)> &next)
+{
     // Owned by this object as its Qt parent until it has its result.
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-    auto *run = new ProgramRun(
+    auto *program = new ProgramRun(
         {
             .program = m_program,
-            .arguments = argumentsFor(m_kind),
+            .arguments = arguments,
             .timeout = m_timeout,
             .maxOutputBytes = kMaxOutputBytes,
         },
         this);
-    connect(run, &ProgramRun::finished, this, [this, run](const ProgramResult &result) {
-        run->deleteLater();
-        finish(fromProgram(m_kind, result));
+    connect(program, &ProgramRun::finished, this, [program, next](const ProgramResult &result) {
+        program->deleteLater();
+        next(result);
     });
-    run->start();
+    program->start();
 }
 
 std::optional<Result> Detector::readVersionFile() const

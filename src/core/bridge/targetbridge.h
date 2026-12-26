@@ -82,6 +82,7 @@ class TargetBridge : public QObject
         NotDetected,
         TooOld,
         NoSchema,
+        OldConfigFormat,
     };
     Q_ENUM(UnsupportedReason)
 
@@ -103,6 +104,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> problems READ problems NOTIFY problemsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> notices READ notices NOTIFY noticesChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool hasOutsideConfig READ hasOutsideConfig CONSTANT)
+    Q_PROPERTY(bool outsideConfigKnown READ outsideConfigKnown NOTIFY outsideConfigKnownChanged)
     Q_PROPERTY(VersionState versionState READ versionState NOTIFY versionStateChanged)
     Q_PROPERTY(QString detectedVersion READ detectedVersion NOTIFY detectedVersionChanged)
     Q_PROPERTY(QString reportedVersion READ reportedVersion NOTIFY reportedVersionChanged)
@@ -142,6 +145,10 @@ class TargetBridge : public QObject
     TargetBridge(TargetBridge &&) = delete;
     TargetBridge &operator=(TargetBridge &&) = delete;
 
+    // Whether its module has ModuleInfo::hasOutsideConfig. Before QML sees the target, and before
+    // the steps below.
+    void setHasOutsideConfig(bool has);
+
     // What the core finds out about the target. Each step tells QML what changed.
 
     // First, once: the installed version, and the schema files of the target or why they can't be
@@ -169,12 +176,18 @@ class TargetBridge : public QObject
     // Or why they can't be read. The target is Failed, and its options keep their values.
     void setUnreadable(const std::vector<UnreadableFile> &files);
 
+    // The user may have changed their own files: asks again what is set outside HyprConfig (§6.8).
+    // While an operation runs there is no need, because it asks at its end.
+    void askOutsideAgain();
+
     [[nodiscard]] QString id() const { return m_id; }
     [[nodiscard]] QString title() const { return m_state.title; }
     [[nodiscard]] Status status() const { return m_state.status; }
     [[nodiscard]] QList<IssueValue> problems() const { return m_state.problems; }
     [[nodiscard]] QList<IssueValue> notices() const { return m_state.notices; }
     [[nodiscard]] bool busy() const { return m_state.busy; }
+    [[nodiscard]] bool hasOutsideConfig() const { return m_hasOutsideConfig; }
+    [[nodiscard]] bool outsideConfigKnown() const { return m_state.outsideConfigKnown; }
     [[nodiscard]] VersionState versionState() const { return m_state.versionState; }
     [[nodiscard]] QString detectedVersion() const { return m_state.detectedVersion; }
     [[nodiscard]] QString reportedVersion() const { return m_state.reportedVersion; }
@@ -231,6 +244,7 @@ class TargetBridge : public QObject
     void problemsChanged();
     void noticesChanged();
     void busyChanged();
+    void outsideConfigKnownChanged();
     void versionStateChanged();
     void detectedVersionChanged();
     void reportedVersionChanged();
@@ -269,6 +283,7 @@ class TargetBridge : public QObject
         QString schemaMax;
         bool untestedConfirmed = false;
         bool busy = false;
+        bool outsideConfigKnown = true;
         bool changedOnDisk = false;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
@@ -324,6 +339,10 @@ class TargetBridge : public QObject
     void run(const std::string &backup);
     void finishApplied(const core::ApplyResult &answer);
     void finish(State next);
+    // Asks the module for the values that are set outside HyprConfig, when it has any and the
+    // target is Ready. The options show them once finishOutside() has the answer.
+    void askOutside();
+    void finishOutside(const core::OutsideAnswer &answer);
     // Reads the files that another program changed, but for those with unsaved changes. Later, when
     // an operation is running.
     void readChangedFiles();
@@ -341,6 +360,7 @@ class TargetBridge : public QObject
     std::unique_ptr<Loaded> m_loaded;     // null until setDetected() finds a schema
     std::unique_ptr<TargetFiles> m_files; // null until openFiles(). It reads from m_loaded
     bool m_wasReady = false;
+    bool m_hasOutsideConfig = false;
     QString m_scopeMonitor;
     QList<OptionBridge *> m_modifiedOptions;
     QList<ConflictBridge *> m_conflicts;        // children of this object

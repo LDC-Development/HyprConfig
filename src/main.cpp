@@ -64,7 +64,7 @@ int main(int argc, char *argv[])
     targets.push_back(std::make_unique<bridge::TargetBridge>(
         QString::fromStdString(hyprlandModule.info().id),
         QString::fromStdString(hyprlandModule.info().name), &confirmed));
-    const bridge::CoreBridge bridgeCore(std::move(targets));
+    bridge::CoreBridge bridgeCore(std::move(targets));
     std::vector<bridge::StartingTarget> starting;
     starting.push_back({
         .target = bridgeCore.targets().constFirst(),
@@ -80,6 +80,12 @@ int main(int argc, char *argv[])
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
 
     engine.loadFromModule(QStringLiteral("HyprConfig"), QStringLiteral("Main"));
+
+    // The user may have changed their own files elsewhere before they come back to the window.
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &bridgeCore,
+                     [&bridgeCore](Qt::ApplicationState state) {
+                         bridgeCore.setWindowActive(state == Qt::ApplicationActive);
+                     });
 
     return QGuiApplication::exec();
 }

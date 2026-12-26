@@ -1,6 +1,6 @@
 // Tests for starting a target (core/bridge/targetstart.h), with the schemas of Hyprland that the
-// app ships and the module of Hyprland. ctest passes the paths of two fake hyprctl, for the version
-// and for the reload: never the real one.
+// app ships and the module of Hyprland. ctest passes the paths of three fake hyprctl, for the
+// version, for the reload and for what is set outside HyprConfig: never the real one.
 
 #include "core/appplaces.h"
 #include "core/bridge/operationbridge.h"
@@ -12,9 +12,11 @@
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/hyprlandmodule.h"
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <QByteArray>
+#include <QByteArrayList>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -24,6 +26,7 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QVariant>
 #include <utility>
 #include <vector>
 
@@ -52,11 +55,13 @@ class TestTargetStart : public QObject
     void versions_data();
     void versions();
     void hyprlandIsNotThere();
+    void theOldConfiguration();
     void badSchema();
     void noSchemas();
     void targetThatIsGone();
     void aModuleThatBreaksARule();
     void aSave();
+    void whatTheUsersFilesSet();
 
   private:
     void write(const QString &name, const QByteArray &content);
@@ -82,6 +87,16 @@ class TestTargetStart : public QObject
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<none>");
     }
 
+    // How often Hyprland was asked to reload. It may also have been asked for its options, which
+    // that fake does not know, so nothing is known about what is set outside.
+    [[nodiscard]] qsizetype reloads() const
+    {
+        QByteArrayList calls = contentOf("fake_hyprctl_reload.calls").split('\n');
+        calls.removeIf([](const QByteArray &call) { return call.startsWith("-j\t--batch\t"); });
+        calls.removeAll("");
+        return calls.count("reload") == calls.size() ? calls.size() : -1;
+    }
+
     std::unique_ptr<QTemporaryDir> m_home;
     std::unique_ptr<hyprland::HyprlandModule> m_module;
     std::unique_ptr<TargetBridge> m_target;
@@ -89,7 +104,9 @@ class TestTargetStart : public QObject
 
 void TestTargetStart::init()
 {
-    QTest::failOnWarning(QRegularExpression(QStringLiteral(".")));
+    // Qt says that one when it stops hyprctl, which the next question or a save can do.
+    QTest::failOnWarning(
+        QRegularExpression(QStringLiteral("^(?!QProcess: Destroyed while process)")));
     m_home = std::make_unique<QTemporaryDir>();
     QVERIFY(m_home->isValid());
     qputenv("HOME", QFile::encodeName(m_home->path()));
@@ -163,10 +180,8 @@ void TestTargetStart::versions()
     QCOMPARE(m_target->option(QStringLiteral("decoration.wobble.enabled")) != nullptr,
              hasNewOption);
 
-    // hyprctl was asked once, and only for its version.
-    QFile calls(m_home->filePath(QStringLiteral("fake_hyprctl.calls")));
-    QVERIFY(calls.open(QIODevice::ReadOnly));
-    QCOMPARE(calls.readAll(), QByteArray("-j\tversion\n"));
+    // hyprctl was asked for its version and its configuration, and nothing else.
+    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n-j\tstatus\n"));
 }
 
 void TestTargetStart::hyprlandIsNotThere()
@@ -181,6 +196,25 @@ void TestTargetStart::hyprlandIsNotThere()
     startTargets(std::move(targets), placesWith(shippedSchemas()));
     QTRY_COMPARE(m_target->status(), TargetBridge::Unsupported);
     QCOMPARE(m_target->unsupportedReason(), TargetBridge::NotInstalled);
+}
+
+// Hyprland 0.56 with hyprland.conf would never load what the user saves, so there is nothing to
+// change, and nothing of it is read or written.
+void TestTargetStart::theOldConfiguration()
+{
+    write(QStringLiteral("fake_hyprctl.status"), R"({"configProvider": "hyprlang"})");
+    start(*m_target, "0.56.2", shippedSchemas());
+    QTRY_COMPARE(m_target->status(), TargetBridge::Unsupported);
+    QCOMPARE(m_target->unsupportedReason(), TargetBridge::OldConfigFormat);
+    QCOMPARE(m_target->detectedVersion(), QStringLiteral("0.56.2"));
+    QCOMPARE(m_target->problems().size(), 1);
+    QCOMPARE(m_target->problems().constFirst().code, IssueCodes::OldConfigFormat);
+    QVERIFY(m_target->problems().constFirst().message.contains(QStringLiteral("hyprland.lua")));
+    QVERIFY(m_target->pages().isEmpty());
+    QVERIFY(!m_target->save().ok());
+    QCOMPARE(contentOf("fake_hyprctl_reload.calls"), QByteArray("<none>"));
+    QVERIFY(!fs::exists(at("config")));
+    QVERIFY(!fs::exists(at("state")));
 }
 
 // A mistake in a schema is for whoever writes it, so the log says where it is.
@@ -210,9 +244,6 @@ void TestTargetStart::noSchemas()
 void TestTargetStart::targetThatIsGone()
 {
     start(*m_target, "0.57.2", shippedSchemas());
-    // Qt says this when it stops hyprctl.
-    QTest::ignoreMessage(QtWarningMsg,
-                         QRegularExpression(QStringLiteral("^QProcess: Destroyed while process")));
     m_target.reset();
     QTest::qWait(50);
 }
@@ -246,7 +277,7 @@ void TestTargetStart::aModuleThatBreaksARule()
     QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
 
     // Only the other target asked for the version.
-    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n"));
+    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n-j\tstatus\n"));
     QCOMPARE(other.status(), TargetBridge::Failed);
     QVERIFY(other.pages().isEmpty());
     QVERIFY(other.backups().isEmpty());
@@ -278,7 +309,7 @@ void TestTargetStart::aSave()
     const auto saved = finished.takeFirst().constFirst().value<OperationResultValue>();
     QCOMPARE(saved.outcome, Operations::Done);
     QCOMPARE(saved.reload, Operations::ReloadDone);
-    QCOMPARE(contentOf("fake_hyprctl_reload.calls"), QByteArray("reload\n"));
+    QCOMPARE(reloads(), 1);
     const QByteArray text = contentOf("config/hypr/hyprconfig.lua");
     QVERIFY(text.contains("border_size = 7"));
     QVERIFY(text.contains("rounding = 12"));
@@ -300,7 +331,45 @@ void TestTargetStart::aSave()
     // The user's own config loads the file, so it stays.
     QVERIFY(fs::exists(at("config/hypr/hyprconfig.lua")));
     QVERIFY(!contentOf("config/hypr/hyprconfig.lua").contains("border_size"));
-    QCOMPARE(contentOf("fake_hyprctl_reload.calls"), QByteArray("reload\nreload\n"));
+    QCOMPARE(reloads(), 2);
+}
+
+// From the text of hyprctl to the option that QML sees.
+void TestTargetStart::whatTheUsersFilesSet()
+{
+    write(QStringLiteral("query/configerrors"), "[\n\t\"\"\n]\n");
+    write(QStringLiteral("query/general.gaps_in"),
+          R"({"option": "general.gaps_in", "css": "1 2 3 4", "set": true })");
+    write(QStringLiteral("query/decoration.rounding"),
+          R"({"option": "decoration.rounding", "int": 0, "set": false })");
+    m_target.reset();
+    const QByteArray hyprctl = qgetenv("HYPRCONFIG_TEST_HYPRCTL_QUERY");
+    QVERIFY2(!hyprctl.isEmpty(), "run this test through ctest");
+    m_module = std::make_unique<hyprland::HyprlandModule>(at("config"), hyprctl.toStdString());
+    m_target = std::make_unique<TargetBridge>(QString::fromLatin1(hyprland::kId),
+                                              QString::fromLatin1(hyprland::kName));
+    start(*m_target, "0.57.2", shippedSchemas());
+    QVERIFY(m_target->hasOutsideConfig());
+    QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+    QVERIFY(!m_target->outsideConfigKnown()); // Ready does not wait for it
+    const OptionBridge *gaps = m_target->option(QStringLiteral("general.gaps_in"));
+    QCOMPARE(gaps->effectiveSource(), OptionBridge::NotSetHere);
+    constexpr std::chrono::milliseconds limit = hyprconfig::core::kOutsideTimeLimit;
+    QTRY_VERIFY_WITH_TIMEOUT(m_target->outsideConfigKnown(), static_cast<int>(limit.count()));
+    QCOMPARE(gaps->effectiveSource(), OptionBridge::FromOutside);
+    const QVariantMap expected{
+        {QStringLiteral("top"), 1},
+        {QStringLiteral("right"), 2},
+        {QStringLiteral("bottom"), 3},
+        {QStringLiteral("left"), 4},
+    };
+    QCOMPARE(gaps->outsideValue().toMap(), expected);
+    QCOMPARE(m_target->option(QStringLiteral("decoration.rounding"))->effectiveSource(),
+             OptionBridge::FromDefault);
+    // The fake does not have this one.
+    QCOMPARE(m_target->option(QStringLiteral("general.border_size"))->outside(),
+             OptionBridge::OutsideUnknown);
+    QVERIFY(m_target->notices().isEmpty());
 }
 
 } // namespace

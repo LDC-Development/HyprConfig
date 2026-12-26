@@ -1,12 +1,45 @@
 #!/bin/sh
 # Stands in for hyprctl when the app runs from the build tree, so it never reaches the Hyprland that
 # is running (src/core/appplaces.h). The build puts a copy next to the app; to see the app with
-# another version of Hyprland, or with a reload that fails, change it there.
+# another version of Hyprland, with its old configuration ("hyprlang"), or with a reload that fails,
+# change it there.
+#
+# Its Hyprland loads the hyprconfig.lua of the build tree, and the user has set the rounding of the
+# windows in a file of their own.
+
+# The answer to one request of a batch.
+answer() {
+    name="${1#getoption }"
+    case "$1" in
+    configerrors) printf '[""]' ;;
+    "getoption decoration.rounding") printf '{"option": "%s", "int": 15, "set": true}' "$name" ;;
+    "getoption "*)
+        case "$own" in
+        *" ${name##*.} = "*) set=true ;;
+        *) set=false ;;
+        esac
+        printf '{"option": "%s", "int": 0, "set": %s}' "$name" "$set"
+        ;;
+    *) printf 'unknown request' ;;
+    esac
+}
+
 case "$*" in
 "-j version") echo '{"version": "0.57.2"}' ;;
+"-j status") echo '{"configProvider": "lua", "backend": "wayland"}' ;;
+"-j --batch "*)
+    own="$(tr -s ' \n' ' ' 2>/dev/null <"$(dirname "$0")/config/hypr/hyprconfig.lua")"
+    requests="$3;"
+    while [ -n "$requests" ]; do
+        answer "${requests%%;*}"
+        requests="${requests#*;}"
+        [ -z "$requests" ] || printf '\n\n\n'
+    done
+    echo
+    ;;
 "reload") echo ok ;;
 *)
-    echo "fake-hyprctl: it only knows '-j version' and 'reload'" >&2
+    echo "fake-hyprctl: it only knows '-j version', '-j status', '-j --batch' and 'reload'" >&2
     exit 64
     ;;
 esac

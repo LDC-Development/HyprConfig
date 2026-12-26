@@ -1,13 +1,16 @@
 #pragma once
 
+#include "core/programrun.h"
 #include "core/schemasyntax.h"
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <string>
 #include <string_view>
 
@@ -54,6 +57,9 @@ struct Result
     // caelestia-shell-git)` tells a -git build from the release with the same version. Same
     // limits as `reported`. Never used for matching. Empty when the target does not say.
     std::string distributor;
+    // Whether the target says that it uses its old configuration format, which can't load the file
+    // that HyprConfig writes (ui-bridge §5.2, OldConfigFormat). Only Hyprland 0.56 does.
+    bool oldConfigFormat = false;
 };
 
 // Turns the version text a target reports into MAJOR.MINOR.PATCH (schema contract §11.1):
@@ -65,6 +71,11 @@ struct Result
 // Reads the output of `hyprctl -j version`: a JSON object whose `version` member is a string.
 // Hyprland sets that string from its VERSION file, e.g. `0.56.2`.
 [[nodiscard]] Result parseHyprctlVersion(std::string_view output);
+
+// Reads the output of `hyprctl -j status`: whether Hyprland uses hyprland.conf, and so a JSON
+// object whose `configProvider` is `hyprlang`. It is `lua` for hyprland.lua. Anything else, also
+// from a Hyprland that does not know the request, says nothing against it.
+[[nodiscard]] bool saysOldConfigFormat(std::string_view output);
 
 // Reads the output of Caelestia's version helper with `-t`: four lines, the project name
 // (`caelestia-shell`), the version, the git revision and the distributor. Only the first two
@@ -81,7 +92,7 @@ struct Result
 // which parser it uses.
 enum class Kind : std::uint8_t
 {
-    // hyprctl, arguments `-j version`; needs the running Hyprland.
+    // hyprctl, arguments `-j version` and then `-j status`; needs the running Hyprland.
     Hyprland,
     // The version file, /usr/share/caelestia/components/caelestia-shell.ini. Only when there is
     // none (2.6.0 and older): /usr/lib/caelestia/version, argument `-t`.
@@ -108,7 +119,7 @@ class Detector : public QObject
     Detector &operator=(Detector &&) = delete;
     ~Detector() override = default;
 
-    // The longest the program may run. Must be set before start(). For tests.
+    // The longest the program may run, each time. Must be set before start(). For tests.
     void setTimeout(std::chrono::milliseconds timeout);
 
     // Reads the file or starts the program. Does nothing while a run is in progress.
@@ -122,6 +133,7 @@ class Detector : public QObject
   private:
     // The result from the version file, or nothing when there is no file to read.
     [[nodiscard]] std::optional<Result> readVersionFile() const;
+    void run(const QStringList &arguments, const std::function<void(const ProgramResult &)> &next);
     void finish(const Result &result);
 
     Kind m_kind;

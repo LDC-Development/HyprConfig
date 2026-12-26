@@ -6,6 +6,10 @@ qt_add_library(hyprconfig_hyprland STATIC
     hyprland.h
     hyprlandmodule.cpp
     hyprlandmodule.h
+    optionanswer.cpp
+    optionanswer.h
+    optionquery.cpp
+    optionquery.h
 )
 target_link_libraries(hyprconfig_hyprland PUBLIC hyprconfig_core)
 hyprconfig_set_compile_options(hyprconfig_hyprland)

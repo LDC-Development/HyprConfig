@@ -110,6 +110,8 @@ std::string_view issueCodeName(IssueCode code)
         return "NoSuchConflict";
     case IssueCode::BadChoice:
         return "BadChoice";
+    case IssueCode::OldConfigFormat:
+        return "OldConfigFormat";
     }
     return {}; // Only reached for a value outside the enum.
 }

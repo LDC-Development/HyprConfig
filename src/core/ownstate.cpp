@@ -96,9 +96,7 @@ std::vector<StoredValue> valuesToRender(const schema::SchemaFile &schema,
         const schema::Binding &binding = schema.bindings[saved.option];
         const auto &place = saved.monitor.empty() ? binding.global : binding.monitor;
         if (!place.has_value() || !existsIn(option, version) ||
-            !schema::validateValue(option.value, saved.value).empty() ||
-            !hasOnlyKnownFields(option.value, saved.value) ||
-            !schema::sameCommands(option.value, nullptr, &saved.value)) {
+            !isRendered(option.value, saved.value)) {
             continue;
         }
         StoredValue stored{
@@ -113,6 +111,12 @@ std::vector<StoredValue> valuesToRender(const schema::SchemaFile &schema,
         result.push_back(std::move(stored));
     }
     return result;
+}
+
+bool isRendered(const schema::ValueSchema &schema, const json::Value &value)
+{
+    return schema::validateValue(schema, value).empty() && hasOnlyKnownFields(schema, value) &&
+           schema::sameCommands(schema, nullptr, &value);
 }
 
 } // namespace hyprconfig::core

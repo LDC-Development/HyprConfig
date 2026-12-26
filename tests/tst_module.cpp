@@ -6,6 +6,7 @@
 #include "core/module.h"
 #include "core/modulecall.h"
 #include "core/modulecheck.h"
+#include "core/outsidecall.h"
 #include "core/schemabindings.h"
 #include "core/versiondetect.h"
 #include "fakemodule.h"
@@ -144,6 +145,8 @@ class ModuleTest : public QObject
     void oneAnswerForEachCall();
     void anAnswerFromInsideApply();
     void noAnswer();
+    void outsideAnswers();
+    void noOutsideAnswer();
 };
 
 void ModuleTest::theFileOfAMonitor()
@@ -419,6 +422,60 @@ void ModuleTest::noAnswer()
     QCoreApplication::processEvents();
     QCOMPARE(finished.count(), 2);
     QCOMPARE(finished.at(1).at(0).value<ApplyResult>().reload, ReloadResult::NotNeeded);
+}
+
+void ModuleTest::outsideAnswers()
+{
+    FakeModule module(hyprlandLike());
+    OutsideCall call(module);
+    const QSignalSpy finished(&call, &OutsideCall::finished);
+    const auto say = [&module](std::uint64_t number, std::size_t values) {
+        OutsideAnswer answer{.number = number, .known = true, .values = {}};
+        answer.values.resize(values);
+        emit module.outsideAnswered(answer);
+    };
+    const auto last = [&finished] { return finished.last().at(0).value<OutsideAnswer>(); };
+
+    say(0, 0); // nothing was asked
+    call.ask({{.path = {"a"}}, {.path = {"b"}}});
+    call.ask({{.path = {"c"}}}); // takes the place of the first one
+    QCOMPARE(module.questions.size(), std::size_t{2});
+    QVERIFY(module.questions[0].number != module.questions[1].number);
+    say(module.questions[0].number, 2);
+    QCoreApplication::processEvents();
+    QCOMPARE(finished.count(), 0);
+    say(module.questions[1].number, 1);
+    say(module.questions[1].number, 1); // one too many
+    QCOMPARE(finished.count(), 0);      // never from inside outsideAnswered()
+    QCoreApplication::processEvents();
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(last().known);
+
+    // Not a value for each option: none of them counts.
+    call.ask({{.path = {"c"}}});
+    say(module.questions.back().number, 2);
+    QCoreApplication::processEvents();
+    QCOMPARE(finished.count(), 2);
+    QVERIFY(!last().known);
+    QVERIFY(last().values.empty());
+
+    call.ask({{.path = {"c"}}});
+    call.cancel();
+    say(module.questions.back().number, 1);
+    QCoreApplication::processEvents();
+    QCOMPARE(finished.count(), 2);
+}
+
+void ModuleTest::noOutsideAnswer()
+{
+    FakeModule module(hyprlandLike());
+    OutsideCall call(module);
+    call.setTimeout(std::chrono::milliseconds(1));
+    QSignalSpy finished(&call, &OutsideCall::finished);
+    call.ask({{.path = {"a"}}});
+    QVERIFY(finished.wait(10'000));
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(!finished.at(0).at(0).value<OutsideAnswer>().known);
 }
 
 } // namespace

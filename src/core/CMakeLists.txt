@@ -38,6 +38,10 @@ qt_add_library(hyprconfig_core STATIC
     optionvalues.h
     ownstate.cpp
     ownstate.h
+    outsidecall.cpp
+    outsidecall.h
+    outsidevalues.cpp
+    outsidevalues.h
     programrun.cpp
     programrun.h
     scalarcheck.cpp
