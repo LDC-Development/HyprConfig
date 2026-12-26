@@ -163,6 +163,7 @@ void TargetBridge::run(const std::string &backup)
     result.outcome = static_cast<Operations::Outcome>(done.outcome);
     result.issues = issuesOf(done);
     result.backupId = toQString(done.backupId);
+    m_files->changed = std::move(done.changed);
 
     State next = m_state;
     if (done.outcome == core::StoreOutcome::Done) {
@@ -172,10 +173,7 @@ void TargetBridge::run(const std::string &backup)
         next.changedOnDisk = false;
         showValues(next);
         for (const std::size_t index : done.needRestart) {
-            if (!next.restartOptions.contains(optionAt(index))) {
-                next.restartOptions.append(optionAt(index));
-                result.restartNeeded = true;
-            }
+            addRestart(next, index);
         }
     } else {
         if (mustReadAgain(done)) {
@@ -210,7 +208,22 @@ void TargetBridge::finishApplied(const core::ApplyResult &answer)
     for (const core::IssueCode notice : answer.notices) {
         next.notices.append(IssueValue::about(notice));
     }
+    // What changed in a file that the target only reads after a restart.
+    for (const core::ChangedOption &changed : m_files->changed) {
+        if (std::ranges::find(answer.needRestart, changed.file) != answer.needRestart.end()) {
+            addRestart(next, changed.option);
+        }
+    }
     finish(std::move(next));
+}
+
+void TargetBridge::addRestart(State &next, std::size_t option)
+{
+    OptionBridge *changed = optionAt(option);
+    if (!next.restartOptions.contains(changed)) {
+        next.restartOptions.append(changed);
+        m_files->result.restartNeeded = true;
+    }
 }
 
 void TargetBridge::finish(State next)

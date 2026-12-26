@@ -325,6 +325,8 @@ class TargetBridge : public QObject
     void readChangedFiles();
     // After a change of the user, when some files wait with unsaved changes in them.
     void lookAgain();
+    // The option has a saved value that the target only uses after a restart.
+    void addRestart(State &next, std::size_t option);
     // Puts in `next` and in the options what the store has: values or a problem.
     void showValues(State &next);
     void showBackups(State &next);

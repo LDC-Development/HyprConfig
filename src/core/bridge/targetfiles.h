@@ -11,6 +11,7 @@
 
 #include <filesystem>
 #include <utility>
+#include <vector>
 
 namespace hyprconfig::bridge {
 
@@ -29,6 +30,7 @@ struct TargetFiles
     core::ModuleCall call;
     core::FileWatch watch;
     OperationResultValue result; // of the operation that is running, as far as it is known
+    std::vector<core::ChangedOption> changed; // by that operation
 };
 
 } // namespace hyprconfig::bridge

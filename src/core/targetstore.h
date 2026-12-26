@@ -52,6 +52,15 @@ enum class StoreOutcome : std::uint8_t
     Failed,
 };
 
+// An option that a save or an undo changed, in one of the files.
+struct ChangedOption
+{
+    std::size_t option = 0;     // index in Catalog::options
+    std::filesystem::path file; // as it is in the report
+
+    friend bool operator==(const ChangedOption &, const ChangedOption &) = default;
+};
+
 struct StoreResult
 {
     StoreOutcome outcome = StoreOutcome::Failed;
@@ -66,6 +75,7 @@ struct StoreResult
     SaveReport report; // for ModuleCall. Without files when there was nothing to write
     std::vector<std::size_t> needRestart; // the options that changed and have `"x-apply":
                                           // "restart"`, as indexes in Catalog::options, sorted
+    std::vector<ChangedOption> changed;   // by file, for ApplyResult::needRestart
 };
 
 // What another program changed since the app read the files of the target.
@@ -195,6 +205,11 @@ class TargetStore
                                                            OutsideChanges &found) const;
     [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
                                                     const json::Value &values) const;
+    // What one file sets, as values() has it.
+    [[nodiscard]] std::vector<schema::SavedValue> valuesIn(const FileId &id) const;
+    // Adds the options that the file sets to something else than `before`.
+    void addChanged(StoreResult &result, const FileId &id,
+                    const std::vector<schema::SavedValue> &before) const;
 
     // The steps of a save. Each says why it stops, and then nothing was written, or it was put
     // back.

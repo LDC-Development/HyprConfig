@@ -689,6 +689,39 @@ class TestTargetStore : public QObject
         QCOMPARE(result.needRestart, std::vector<std::size_t>{indexOf("slow")});
     }
 
+    void whatChangedInEachFile()
+    {
+        put(m_main, R"({"old": true, "panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        using Changed = std::vector<ChangedOption>;
+        const std::size_t size = indexOf("size");
+        const std::size_t gap = indexOf("gap");
+        StoreResult result = save(files, {
+                                             change("gap", "2"),
+                                             change("size", "5", "DP-1"),
+                                             change("size", ""),
+                                             change("old", "true"), // as it was
+                                         });
+        QVERIFY(result.changed == (Changed{{size, m_main}, {size, m_monitor}, {gap, m_own}}));
+        // The paths are those of the report.
+        for (const ChangedOption &changed : result.changed) {
+            QVERIFY(std::ranges::find(result.report.files, changed.file, &WrittenFile::path) !=
+                    result.report.files.end());
+        }
+
+        // An undo, and the undo of it.
+        result = files.restore(result.backupId);
+        QCOMPARE(result.outcome, StoreOutcome::Done);
+        QVERIFY(result.changed == (Changed{{size, m_main}, {size, m_monitor}, {gap, m_own}}));
+        result = files.restore(result.backupId);
+        QCOMPARE(result.changed.size(), std::size_t{3});
+
+        // Nothing changes when nothing is written, or when it can't be.
+        QVERIFY(save(files, {change("gap", "2")}).changed.empty());
+        QVERIFY(save(files, {change("gap", "100")}).changed.empty());
+    }
+
     void aRefusedChangeStopsTheWholeSave()
     {
         TargetStore files = store();
