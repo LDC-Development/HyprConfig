@@ -83,6 +83,13 @@ A value the schema accepts must work in every version of its file.
   it refuses the very minimum it announces. For the shadow, the limit also changed between 0.57.1 and
   0.57.2. Look for this in every new limit that is not a whole number.
 
+## Hints
+
+Every option with an `x-when` has an `x-whenHint`: one sentence, "Only used when …", that names the
+other options by their titles and the choices by their labels, in quotes. The same condition always
+has the same sentence. When a title or a label changes, change the hints that name it too, also in
+the translations.
+
 ## Translations
 
 `i18n/pt_BR.json` has the texts of both files in Brazilian Portuguese. Where the two versions say
@@ -103,6 +110,7 @@ New texts should use the same words:
 | main window, stack (Master layout) | janela principal, pilha |
 | tab (of a group) | aba |
 | app, pointer | aplicativo, ponteiro |
+| Only used when … is on, is off, is set to … | Só vale quando … está ligado, está desligado, está em … |
 
 The names of layouts, commands and window rules stay as they are in Hyprland. Numbers have a decimal
 comma, as the window shows them, except in `scrolling.explicit_column_widths`: the user types that
