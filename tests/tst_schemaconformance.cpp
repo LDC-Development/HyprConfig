@@ -1,12 +1,17 @@
 #include "core/issue.h"
 #include "core/json.h"
+#include "core/migrate.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
+#include "core/targetedit.h"
+#include "core/targetfile.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <QByteArray>
 #include <QDir>
@@ -27,6 +32,7 @@
 // The conformance cases the core shares with tools/check_schemas.py
 // (tests/data/schemas/conformance/README.md): both must give the same answers.
 
+namespace core = hyprconfig::core;
 namespace json = hyprconfig::core::json;
 namespace schema = hyprconfig::core::schema;
 using hyprconfig::core::Issue;
@@ -100,6 +106,84 @@ bool defaultIsValid(const schema::ValueSchema &node)
                                                   ? node.scalar.defaultValue
                                                   : node.defaultValue;
     return !value || schema::validateValue(node, *value).empty();
+}
+
+// Files that hold the default of every option of `schema`, for the global scope.
+std::vector<core::FileTree> filesOf(const schema::SchemaFile &schema,
+                                    const schema::Locations &locations)
+{
+    std::vector<core::ValueChange> saved;
+    for (std::size_t i = 0; i < schema.catalog.options.size(); ++i) {
+        const schema::ValueSchema &node = schema.catalog.options[i].value;
+        const std::optional<json::Value> &value = node.kind == schema::ValueSchema::Kind::Scalar
+                                                      ? node.scalar.defaultValue
+                                                      : node.defaultValue;
+        if (value.has_value() && schema.bindings[i].global.has_value()) {
+            saved.push_back({
+                .option = i,
+                .monitor = {},
+                .value = std::make_shared<const json::Value>(value->clone()),
+            });
+        }
+    }
+
+    std::vector<core::FileTree> files;
+    for (const schema::Location &location : locations.all()) {
+        if (location.scope == schema::Scope::Global) {
+            auto file =
+                core::changeValues(schema, locations, location.pathRoot,
+                                   json::Value::fromMembers({}).value_or(json::Value()), {}, saved);
+            files.push_back({
+                .pathRoot = location.pathRoot,
+                .monitor = {},
+                .tree = std::move(std::get<json::Value>(file)),
+            });
+        }
+    }
+    return files;
+}
+
+// The options that would lose the value the user saved for `older` when the target is updated to
+// `newer`, the next of `schemas`: it is not valid there, and no migration makes it so (contract
+// §11.3). Their defaults stand for the saved values. By id, one per line.
+std::string lostInUpdate(std::span<const schema::SchemaFile> schemas,
+                         const schema::Locations &locations, const schema::SchemaFile &older,
+                         const schema::SchemaFile &newer)
+{
+    std::vector<core::FileTree> files = filesOf(older, locations);
+    const schema::Version version = newer.catalog.versions.min();
+    // A migration can make another one possible, so this goes on until none is left. The app would
+    // offer the user two that lead into each other forever.
+    constexpr int kMostRounds = 20;
+    for (int round = 0;; ++round) {
+        std::vector<core::ChosenMigration> all(
+            core::findMigrations(schemas, locations, version, files).size());
+        if (all.empty()) {
+            break;
+        }
+        if (round == kMostRounds) {
+            return "the migrations never end";
+        }
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            all[i].found = i;
+        }
+        auto changed = core::applyMigrations(schemas, locations, version, files, all);
+        for (core::FileTree &file : std::get<std::vector<core::FileTree>>(changed)) {
+            *std::ranges::find(files, file.pathRoot, &core::FileTree::pathRoot) = std::move(file);
+        }
+    }
+
+    std::string lost;
+    for (const core::FileTree &file : files) {
+        for (const schema::SavedValue &value :
+             core::readValues(newer, locations, file.pathRoot, file.tree, {}).values) {
+            const schema::Option &option = newer.catalog.options[value.option];
+            if (!schema::validateValue(option.value, value.value).empty()) {
+                lost += option.id + '\n';
+            }
+        }
+    }
+    return lost;
 }
 
 // "/a/2: WrongType", one per line: the issues as text, so a failure shows what differs.
@@ -506,6 +590,31 @@ class TestSchemaConformance : public QObject
             QVERIFY(!std::get<std::vector<schema::SchemaFile>>(loaded).empty());
             checkTranslations(root, target);
         }
+    }
+
+    // A new version of a target can store an option in another form. Without a migration, the app
+    // would leave the value out of the next file it writes.
+    void anUpdateLosesNoValue()
+    {
+        const std::filesystem::path source = HYPRCONFIG_SOURCE_DIR;
+        const std::filesystem::path root = source / "schemas";
+        std::size_t updates = 0;
+        for (const std::string &target : foldersIn(root)) {
+            const std::optional<schema::Locations> locations =
+                readLocations(source / "tools" / "schema-locations.json", target);
+            if (!locations) {
+                QFAIL(target.c_str());
+            }
+            const auto loaded = schema::loadSchemas(root, target, *locations);
+            const auto *files = std::get_if<std::vector<schema::SchemaFile>>(&loaded);
+            QVERIFY(files != nullptr);
+            for (std::size_t i = 1; i < files->size(); ++i, ++updates) {
+                const std::string lost =
+                    lostInUpdate(*files, *locations, (*files)[i - 1], (*files)[i]);
+                QVERIFY2(lost.empty(), lost.c_str());
+            }
+        }
+        QVERIFY(updates > 0);
     }
 };
 

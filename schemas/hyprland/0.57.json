@@ -5892,6 +5892,32 @@
       "ecosystem.enforce_permissions": {
         "global": {"location": "config", "path": ["ecosystem", "enforce_permissions"]}
       }
-    }
+    },
+    "migrations": [
+      {
+        "id": "scrolling_follow_focus_choices",
+        "in": "0.57.0",
+        "op": "retype",
+        "at": {"location": "config", "path": ["scrolling", "follow_focus"]},
+        "convert": {"name": "bool_to_int"},
+        "note": "This option has more than on and off now. On becomes \"Yes\" and off becomes \"No\", which work as before."
+      },
+      {
+        "id": "workspace_back_and_forth_choices",
+        "in": "0.57.0",
+        "op": "retype",
+        "at": {"location": "config", "path": ["binds", "workspace_back_and_forth"]},
+        "convert": {"name": "bool_to_int"},
+        "note": "This option has more than on and off now. On becomes \"On any monitor\" and off becomes \"No\", which work as before."
+      },
+      {
+        "id": "exit_window_fullscreen_choices",
+        "in": "0.57.0",
+        "op": "retype",
+        "at": {"location": "config", "path": ["misc", "exit_window_retains_fullscreen"]},
+        "convert": {"name": "bool_to_int"},
+        "note": "This option has more than on and off now. On becomes \"Yes\" and off becomes \"No\". Before, off did not count inside a group: to keep that, choose \"Only in a group\"."
+      }
+    ]
   }
 }
