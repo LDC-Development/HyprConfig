@@ -5,12 +5,10 @@
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <QObject>
 #include <QString>
-#include <QStringList>
 #include <string>
 #include <vector>
 
@@ -20,15 +18,20 @@ namespace hyprconfig::modules::hyprland {
 // not answering at all.
 inline constexpr std::chrono::milliseconds kQueryTimeout{2000};
 
+// The most that Hyprland gets in one call. Hyprland 0.56 reads 1023 bytes at a time, and after a
+// full piece it waits for more. With a request of exactly that size, or a multiple of it, the whole
+// desktop would stand still for 5 seconds.
+inline constexpr std::size_t kMaxRequestBytes = 1000;
+
 // Asks Hyprland which options are set, for one question of the core
-// (docs/contracts/module-interface.md §5.3). It starts `hyprctl` once for the errors of the
-// configuration, and then once for each option, one after the other:
+// (docs/contracts/module-interface.md §5.3). It starts `hyprctl` one time after the other, each for
+// as many options as fit in kMaxRequestBytes:
 //
-//     hyprctl -j configerrors
-//     hyprctl -j getoption <name>
+//     hyprctl -j --batch "configerrors;getoption <name>;getoption <name>"
 //
-// The name is the only part that is not fixed, and optionName() has checked it. Destroying this
-// object stops the program that runs.
+// The names are the only part that is not fixed, and optionName() has checked them. Hyprland
+// answers all the requests of a call in one go, so what it says about its configuration is true for
+// the options next to it. Destroying this object stops the program that runs.
 class OptionQuery : public QObject
 {
     Q_OBJECT
@@ -48,19 +51,25 @@ class OptionQuery : public QObject
   private:
     struct Option
     {
-        std::string name; // empty when Hyprland can't be asked about it
+        std::size_t index = 0; // in the question
+        std::string name;
         std::optional<AnswerForm> form;
     };
 
+    void askNext();
+    // Takes the answers about the next `count` options.
+    void read(const std::string &output, std::size_t count);
     // Runs `hyprctl` and hands over what it printed. When it does not end well, Hyprland does not
     // answer, and that is the end of the query.
-    void run(const QStringList &arguments, const std::function<void(const std::string &)> &next);
-    void askNext();
+    void run(const std::string &requests, const std::function<void(const std::string &)> &next);
+    void finish(bool known);
 
     QString m_hyprctl;
     std::chrono::milliseconds m_timeout;
-    std::vector<Option> m_options;
-    core::OutsideAnswer m_answer; // as far as it is known
+    std::vector<Option> m_options; // those that Hyprland can be asked about
+    std::size_t m_next = 0;        // the first of them without an answer
+    std::size_t m_alone = 0;       // how many, from there on, are asked about one by one
+    core::OutsideAnswer m_answer;  // as far as it is known
     bool m_started = false;
 };
 

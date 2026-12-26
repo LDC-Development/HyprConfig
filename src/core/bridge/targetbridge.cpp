@@ -44,6 +44,14 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
         return problem(core::IssueCode::TooOld,
                        TargetBridge::tr("%1 %2 is older than the versions that HyprConfig knows.")
                            .arg(title, version));
+    case version::UnsupportedReason::OldConfigFormat:
+        return problem(
+            core::IssueCode::OldConfigFormat,
+            TargetBridge::tr("%1 is using the old format of its configuration, hyprland.conf, and "
+                             "HyprConfig only works with the new one. Move your configuration to "
+                             "hyprland.lua and log in again. Move all of it: once there is a "
+                             "hyprland.lua, %1 ignores hyprland.conf.")
+                .arg(title));
     default:
         return problem(core::IssueCode::NoSchema,
                        TargetBridge::tr("HyprConfig has no options for %1.").arg(title));

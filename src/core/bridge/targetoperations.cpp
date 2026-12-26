@@ -75,6 +75,13 @@ void TargetBridge::askOutside()
     m_files->outside.ask(std::move(options.question));
 }
 
+void TargetBridge::askOutsideAgain()
+{
+    if (m_files != nullptr && !m_state.busy) {
+        askOutside();
+    }
+}
+
 void TargetBridge::finishOutside(const core::OutsideAnswer &answer)
 {
     core::OutsideReading reading =

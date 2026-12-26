@@ -82,6 +82,7 @@ class TargetBridge : public QObject
         NotDetected,
         TooOld,
         NoSchema,
+        OldConfigFormat,
     };
     Q_ENUM(UnsupportedReason)
 
@@ -174,6 +175,10 @@ class TargetBridge : public QObject
     void setSaved(std::vector<core::schema::SavedValue> saved);
     // Or why they can't be read. The target is Failed, and its options keep their values.
     void setUnreadable(const std::vector<UnreadableFile> &files);
+
+    // The user may have changed their own files: asks again what is set outside HyprConfig (§6.8).
+    // While an operation runs there is no need, because it asks at its end.
+    void askOutsideAgain();
 
     [[nodiscard]] QString id() const { return m_id; }
     [[nodiscard]] QString title() const { return m_state.title; }

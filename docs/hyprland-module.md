@@ -29,20 +29,25 @@ One, `hyprctl`:
 | Call | When | Limits |
 |---|---|---|
 | `hyprctl reload` | After a save, an undo or a migration that wrote the file | 4 seconds, 4 KiB of output |
-| `hyprctl -j configerrors` | Before the questions below | 2 seconds, 16 KiB of output |
-| `hyprctl -j getoption <name>` | Once for each option, when the app starts and after each operation (§5) | 2 seconds, 16 KiB of output |
+| `hyprctl -j --batch "configerrors;getoption <name>;…"` | When the app starts, after each operation, and when the user comes back to the window: as often as it takes to ask about every option, about 15 times (§5) | 2 seconds, 64 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
 - There is no shell, and nothing from the user or from their files goes into a call.
-- `<name>` is the only part that changes. It comes from the schema that the app ships: the path of
-  the option, joined with `.`. Each part of it may only have letters, digits and `_`, and does not
-  start with a digit, so it can't be read as a flag or as another request. An option with any other
-  path is not asked about.
+- The names are the only part that changes. Each comes from the schema that the app ships: the path
+  of the option, joined with `.`. Each part of it may only have letters, digits and `_`, and does not
+  start with a digit, so it can't be read as a flag, or as the end of a request and the start of
+  another. An option with any other path is not asked about.
 - The output of `reload` is only compared with `ok`. That of the others is read as data (§5). None
   of it is ever logged.
 
-The core also runs `hyprctl -j version` to find the version (`src/core/versiondetect.h`). Both go
-through `src/core/programrun.h`.
+The core also runs `hyprctl -j version` to find the version, and `hyprctl -j status` to find out which
+configuration Hyprland uses (`src/core/versiondetect.h`). All of them go through
+`src/core/programrun.h`.
+
+**The old configuration.** Hyprland 0.56 uses `hyprland.lua` when there is one, and `hyprland.conf` if
+not. With `hyprland.conf`, `status` says `"configProvider": "hyprlang"`, and Hyprland can't load
+`hyprconfig.lua`. So the app says what to do, and offers nothing to change (bridge contract §5.2,
+`OldConfigFormat`). 0.57 only knows `hyprland.lua`.
 
 ## 3. Why it asks for a reload every time
 
@@ -82,9 +87,8 @@ of §5, and adds the notice `OwnFileNotLoaded` (module contract §5.3).
 
 ## 5. What the user's own files set
 
-The app never opens the user's files, so it asks Hyprland, which has loaded them.
-`hyprctl -j getoption <name>` answers with the value in use and with `set`: whether any file sets
-the option.
+The app never opens the user's files, so it asks Hyprland, which has loaded them. `getoption <name>`
+answers with the value in use and with `set`: whether any file sets the option.
 
 ```json
 {"option": "decoration.rounding", "int": 15, "set": true }
@@ -92,10 +96,22 @@ the option.
 
 `optionquery.h` asks, one call after the other, and `optionanswer.h` reads the answers.
 
+**Several options in one call.** Starting `hyprctl` for each of the 374 options of 0.57 would take
+seconds on a slow computer. With `--batch`, it sends several requests at once, and Hyprland answers
+them in one go, with three newlines between the answers.
+
+- **A call never has more than 1000 bytes for Hyprland.** 0.56 reads 1023 bytes at a time, and after a
+  full piece it waits for more, with the whole desktop standing still. With a request of exactly that
+  size, or a multiple of it, that lasts until `hyprctl` gives up after 5 seconds.
+- **Hyprland does not escape text,** so one with empty lines in it looks like more answers. When the
+  number of answers is not that of the requests, the module asks about each option of that call
+  alone. Then only the one with that text stays unknown.
+- `hyprctl --batch` ends with 0 also when it can't reach Hyprland, so only the text counts.
+
 **All or nothing.** With an error in the user's config, Hyprland may still use values from before
-it. So the module asks for the errors first, and then nothing is known when there is one, when a
-call fails, or when one gets no answer in 2 seconds. The same goes when all of it takes longer than
-2 minutes, and then the module stops asking. A newer question or a save ends the one before.
+it. So each call asks for the errors too, and nothing is known when there is one, when a call fails,
+or when one gets no answer in 2 seconds. The same goes when all of it takes longer than 30 seconds,
+and then the module stops asking. A newer question or a save ends the one before.
 
 **One option that can't be read is unknown,** and the others still count. The answer must be the
 whole JSON object with just the three members above, for the option that was asked about, with the
@@ -131,8 +147,7 @@ exists. It never opens it.
   unknown when it is set.
 - **An old `hypr-user.lua`** that is left after removing Caelestia's dotfiles makes the notice name
   that file.
-- **(lab)**: how long the more than 300 calls take on a real system, and that they do not make
-  Hyprland stutter.
+- **(lab)**: how long the calls take on a real system, and that they do not make Hyprland stutter.
 
 ## 6. Where this is in Hyprland's source
 
@@ -144,4 +159,9 @@ exists. It never opens it.
   (0.57).
 - Values: `dispatchGetOption()` and `configErrorsRequest()`, in the same two files. The texts come
   from `src/config/values/types/`.
+- Several requests at once: `dispatchBatch()`, in `src/debug/HyprCtl.cpp` (0.56) and
+  `src/ipc/s1/S1.cpp` (0.57). How a request is read: `hyprCtlFDTick()` in the first, and
+  `src/ipc/s1/Unix.cpp`, which does not wait for more.
+- Which configuration: `getMainConfigPath()` in `src/config/supplementary/jeremy/Jeremy.cpp` chooses
+  the file, and `src/helpers/SystemInfo.cpp` answers `status`.
 - The program: `hyprctl/src/main.cpp`. It waits 5 seconds for an answer.

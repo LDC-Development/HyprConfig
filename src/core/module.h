@@ -117,9 +117,8 @@ struct ApplyResult
 };
 
 // How long the answer to an OutsideQuestion may take. Then the core goes on without it, and the
-// module stops its programs. It is long because a module may need one call for each option, and
-// nothing waits for the answer.
-inline constexpr std::chrono::minutes kOutsideTimeLimit{2};
+// module stops its programs. Nothing waits for the answer.
+inline constexpr std::chrono::seconds kOutsideTimeLimit{30};
 
 // What the core asks about the values that are set outside HyprConfig (§5.3).
 struct OutsideQuestion

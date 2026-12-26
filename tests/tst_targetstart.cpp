@@ -55,6 +55,7 @@ class TestTargetStart : public QObject
     void versions_data();
     void versions();
     void hyprlandIsNotThere();
+    void theOldConfiguration();
     void badSchema();
     void noSchemas();
     void targetThatIsGone();
@@ -86,12 +87,12 @@ class TestTargetStart : public QObject
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("<none>");
     }
 
-    // How often Hyprland was asked to reload. It may also have been asked for its errors, which
+    // How often Hyprland was asked to reload. It may also have been asked for its options, which
     // that fake does not know, so nothing is known about what is set outside.
     [[nodiscard]] qsizetype reloads() const
     {
         QByteArrayList calls = contentOf("fake_hyprctl_reload.calls").split('\n');
-        calls.removeAll("-j\tconfigerrors");
+        calls.removeIf([](const QByteArray &call) { return call.startsWith("-j\t--batch\t"); });
         calls.removeAll("");
         return calls.count("reload") == calls.size() ? calls.size() : -1;
     }
@@ -179,10 +180,8 @@ void TestTargetStart::versions()
     QCOMPARE(m_target->option(QStringLiteral("decoration.wobble.enabled")) != nullptr,
              hasNewOption);
 
-    // hyprctl was asked once, and only for its version.
-    QFile calls(m_home->filePath(QStringLiteral("fake_hyprctl.calls")));
-    QVERIFY(calls.open(QIODevice::ReadOnly));
-    QCOMPARE(calls.readAll(), QByteArray("-j\tversion\n"));
+    // hyprctl was asked for its version and its configuration, and nothing else.
+    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n-j\tstatus\n"));
 }
 
 void TestTargetStart::hyprlandIsNotThere()
@@ -197,6 +196,25 @@ void TestTargetStart::hyprlandIsNotThere()
     startTargets(std::move(targets), placesWith(shippedSchemas()));
     QTRY_COMPARE(m_target->status(), TargetBridge::Unsupported);
     QCOMPARE(m_target->unsupportedReason(), TargetBridge::NotInstalled);
+}
+
+// Hyprland 0.56 with hyprland.conf would never load what the user saves, so there is nothing to
+// change, and nothing of it is read or written.
+void TestTargetStart::theOldConfiguration()
+{
+    write(QStringLiteral("fake_hyprctl.status"), R"({"configProvider": "hyprlang"})");
+    start(*m_target, "0.56.2", shippedSchemas());
+    QTRY_COMPARE(m_target->status(), TargetBridge::Unsupported);
+    QCOMPARE(m_target->unsupportedReason(), TargetBridge::OldConfigFormat);
+    QCOMPARE(m_target->detectedVersion(), QStringLiteral("0.56.2"));
+    QCOMPARE(m_target->problems().size(), 1);
+    QCOMPARE(m_target->problems().constFirst().code, IssueCodes::OldConfigFormat);
+    QVERIFY(m_target->problems().constFirst().message.contains(QStringLiteral("hyprland.lua")));
+    QVERIFY(m_target->pages().isEmpty());
+    QVERIFY(!m_target->save().ok());
+    QCOMPARE(contentOf("fake_hyprctl_reload.calls"), QByteArray("<none>"));
+    QVERIFY(!fs::exists(at("config")));
+    QVERIFY(!fs::exists(at("state")));
 }
 
 // A mistake in a schema is for whoever writes it, so the log says where it is.
@@ -259,7 +277,7 @@ void TestTargetStart::aModuleThatBreaksARule()
     QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
 
     // Only the other target asked for the version.
-    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n"));
+    QCOMPARE(contentOf("fake_hyprctl.calls"), QByteArray("-j\tversion\n-j\tstatus\n"));
     QCOMPARE(other.status(), TargetBridge::Failed);
     QVERIFY(other.pages().isEmpty());
     QVERIFY(other.backups().isEmpty());

@@ -77,10 +77,13 @@ enum class IssueCode : std::uint8_t
     NoSuchMigration,
     NoSuchConflict,
     BadChoice,
+
+    // Added later: the target state once more
+    OldConfigFormat,
 };
 
 // The last code of the enum. Update it whenever a code is added at the end.
-inline constexpr IssueCode kLastIssueCode = IssueCode::BadChoice;
+inline constexpr IssueCode kLastIssueCode = IssueCode::OldConfigFormat;
 
 // The number of codes. Codes are numbered from 0 in declaration order, so tests and the bridge
 // can walk the whole list.

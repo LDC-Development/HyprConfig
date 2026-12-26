@@ -901,6 +901,45 @@ class TestTargetOperations : public QObject
         QCOMPARE(m_module->questions.size(), std::size_t{2});
     }
 
+    // The user can change their own files in another window.
+    void asksWhenTheUserComesBack()
+    {
+        const int longer = 2 * static_cast<int>(CoreBridge::kComeBackTime.count());
+        openOutside();
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        m_core->setWindowActive(true); // the window opens
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        m_core->setWindowActive(false);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{2});
+        // Until the answer comes, nothing changes.
+        QVERIFY(m_target->outsideConfigKnown());
+        QCOMPARE(option("gap")->outsideValue(), QVariant(7));
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "8", nullptr});
+        QCOMPARE(option("gap")->outsideValue(), QVariant(8));
+
+        // The focus can follow the pointer, and that one just passes by.
+        for (int i = 0; i < 5; ++i) {
+            m_core->setWindowActive(false);
+            m_core->setWindowActive(true);
+        }
+        m_core->setWindowActive(false);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+
+        // A save asks at its end.
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        m_core->setWindowActive(true);
+        QTest::qWait(longer);
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
+        m_module->answerLast(ReloadResult::Done);
+        QCOMPARE(m_module->questions.size(), std::size_t{3});
+    }
+
     // Nothing is asked while a file is broken.
     void asksOnceTheFileIsRepaired()
     {
@@ -973,6 +1012,43 @@ class TestTargetOperations : public QObject
         save();
         m_module->answerOutside({"?", nullptr, nullptr, nullptr, "?", nullptr});
         QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // The user adds the line, and comes back.
+    void theNoticeGoesAwayByItself()
+    {
+        const std::vector<const char *> none(6, nullptr);
+        openOutside();
+        QVERIFY(option("gap")->set(5).ok());
+        save();
+        m_module->answerOutside(none);
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        m_core->setWindowActive(false);
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{3});
+        QCOMPARE(codesOf(m_target->notices()), Codes{IssueCode::OwnFileNotLoaded});
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "5", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+    }
+
+    // One that the installed version does not take stays out of the file that Hyprland loads.
+    void aValueThatIsNotInTheFile()
+    {
+        put(m_main, R"({"panel": {"size": 100}, "slow": true})");
+        openOutside();
+        QVERIFY(option("size")->invalid());
+        m_module->answerOutside({nullptr, "true", nullptr, nullptr, "7", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+        // Nobody can tell for how long, so it is unknown like any other that is saved.
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown);
+        put(m_main, R"({"panel": {"size": 100}})");
+        QTRY_COMPARE(m_reloaded.size(), 1);
+        m_core->setWindowActive(false);
+        m_core->setWindowActive(true);
+        QTRY_COMPARE(m_module->questions.size(), std::size_t{2});
+        m_module->answerOutside(std::vector<const char *>(6, nullptr));
+        QVERIFY(m_target->notices().isEmpty());
+        QCOMPARE(option("size")->outside(), OptionBridge::OutsideUnknown);
     }
 
     // The answer is about the files of before, or about those of now. Nobody can tell which.

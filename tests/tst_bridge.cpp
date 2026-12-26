@@ -1379,7 +1379,8 @@ QString stateOfSmall(QQmlEngine &engine)
                    "(named => (t => [named(t.status, 'Detecting Loading Ready Unsupported Failed'),"
                    " named(t.versionState,"
                    "       'VersionUnknown VersionExact VersionUntested VersionUnsupported'),"
-                   " named(t.unsupportedReason, 'None NotInstalled NotDetected TooOld NoSchema'),"
+                   " named(t.unsupportedReason,"
+                   "       'None NotInstalled NotDetected TooOld NoSchema OldConfigFormat'),"
                    " t.detectedVersion, t.reportedVersion, t.schemaMin, t.schemaMax, t.title,"
                    " ids(t.pages), t.problems.map(p => p.message)])(Core.target('small')))"
                    "((value, names) => names.split(' ').find(name => Target[name] === value))"));
@@ -1445,6 +1446,12 @@ void TestBridge::detectedVersions_data()
         R"(["Unsupported","VersionUnsupported","TooOld","1.3.0","as reported","","",)"
         R"("The program","",)"
         R"(["The program 1.3.0 is older than the versions that HyprConfig knows."]])");
+    row("the old configuration", Failure::None, 4, "old",
+        R"(["Unsupported","VersionUnsupported","OldConfigFormat","1.4.0","as reported","","",)"
+        R"("The program","",["The program is using the old format of its configuration, )"
+        R"(hyprland.conf, and HyprConfig only works with the new one. Move your configuration to )"
+        R"(hyprland.lua and log in again. Move all of it: once there is a hyprland.lua, )"
+        R"(The program ignores hyprland.conf."]])");
     row("a bad schema", Failure::None, 1, "bad",
         R"(["Failed","VersionUnknown","None","1.1.0","as reported","","","The program","",)"
         R"(["HyprConfig's own file small/1.0.json is not valid."]])");
@@ -1474,10 +1481,11 @@ void TestBridge::detectedVersions()
     if (result.failure == core::version::Failure::NotInstalled) {
         result.reported.clear();
     }
+    result.oldConfigFormat = files == u"old";
     std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> schemas;
     if (files == u"bad") {
         schemas = core::schema::LoadError{.file = "1.0.json", .error = {}};
-    } else if (files == u"two") {
+    } else if (files == u"two" || files == u"old") {
         schemas = smallSchemas({kOldRange, kNewRange});
     } else if (files == u"new") {
         schemas = smallSchemas({kNewRange});

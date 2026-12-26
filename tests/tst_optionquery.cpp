@@ -125,6 +125,21 @@ class TestOptionQuery : public QObject
         return question;
     }
 
+    // One about every option of a schema. All of them have an answer: a number that nobody set.
+    [[nodiscard]] core::OutsideQuestion questionAboutAll(const schema::SchemaFile &file) const
+    {
+        core::OutsideQuestion question{.number = 5, .options = {}};
+        for (std::size_t i = 0; i < file.catalog.options.size(); ++i) {
+            if (const auto &place = file.bindings[i].global) {
+                question.options.push_back(
+                    {.path = place->path, .schema = &file.catalog.options[i].value});
+                const auto name = QByteArray::fromStdString(optionName(place->path).value_or(""));
+                reply(name.constData(), answer(name, R"("int": 0)", "false"));
+            }
+        }
+        return question;
+    }
+
     // The one answer to a question.
     static OutsideAnswer ask(core::Module &module, const core::OutsideQuestion &question)
     {
@@ -306,7 +321,7 @@ class TestOptionQuery : public QObject
         QVERIFY(!saysNoErrors("{}"));
     }
 
-    void oneAfterTheOther()
+    void severalInOneCall()
     {
         HyprlandModule module(m_config, m_hyprctl);
         QVERIFY(module.info().hasOutsideConfig);
@@ -326,10 +341,99 @@ class TestOptionQuery : public QObject
         QCOMPARE(said.values[1].state, State::Unknown);
         QCOMPARE(said.values[2].state, State::NotSet);
         QCOMPARE(said.values[3].state, State::Unknown); // Hyprland has no such option
-        QCOMPARE(calls(), QByteArray("-j configerrors\n"
-                                     "-j getoption decoration.rounding\n"
-                                     "-j getoption general.border_size\n"
-                                     "-j getoption input.kb_layout\n"));
+        QCOMPARE(calls(), QByteArray("-j --batch configerrors;getoption decoration.rounding;"
+                                     "getoption general.border_size;getoption input.kb_layout\n"));
+    }
+
+    void everyOptionInShortCalls_data()
+    {
+        QTest::addColumn<int>("file");
+        QTest::newRow("0.56") << 0;
+        QTest::newRow("0.57") << 1;
+    }
+
+    // The fake answers no call that is too long for Hyprland 0.56.
+    void everyOptionInShortCalls()
+    {
+        QFETCH(const int, file);
+        HyprlandModule module(m_config, m_hyprctl);
+        const core::OutsideQuestion question =
+            questionAboutAll(schemas()[static_cast<std::size_t>(file)]);
+        const OutsideAnswer said = ask(module, question);
+        QVERIFY(said.known);
+        QCOMPARE(said.values.size(), question.options.size());
+        QVERIFY(std::ranges::all_of(said.values, [](const OutsideAnswer::Value &value) {
+            return value.state == State::NotSet;
+        }));
+        // Each option once, and the errors in every call.
+        const QByteArray all = calls();
+        QCOMPARE(all.count("getoption "), static_cast<qsizetype>(question.options.size()));
+        QCOMPARE(all.count("configerrors"), all.count('\n'));
+        QVERIFY(all.count('\n') < 25);
+    }
+
+    // Hyprland puts a text in its answer as it is. With empty lines in it, that text looks like
+    // more answers, even like those that come next.
+    void aTextWithEmptyLines_data()
+    {
+        QTest::addColumn<QByteArray>("text");
+        QTest::newRow("only lines") << QByteArray("a\n\n\nb");
+        QTest::newRow("another answer") << QByteArray(
+            "a\", \"set\": true }\n\n\n" + answer("decoration.rounding", R"("int": 99)") + "\n\n");
+    }
+    void aTextWithEmptyLines()
+    {
+        QFETCH(const QByteArray, text);
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("general.border_size", answer("general.border_size", R"("int": 3)"));
+        reply("input.kb_layout", answer("input.kb_layout", "\"str\": \"" + text + "\""));
+        reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
+        const OutsideAnswer said =
+            ask(module,
+                questionAbout({"general.border_size", "input.kb_layout", "decoration.rounding"}));
+        QVERIFY(said.known);
+        QCOMPARE(said.values.size(), std::size_t{3});
+        QCOMPARE(said.values[0].state, State::Set);
+        QVERIFY(*said.values[0].value == parsed("3"));
+        QCOMPARE(said.values[1].state, State::Unknown);
+        QCOMPARE(said.values[2].state, State::Set);
+        QVERIFY(*said.values[2].value == parsed("15"));
+        // All together, and then one by one.
+        QCOMPARE(calls().count('\n'), 4);
+    }
+
+    // Only the options of the call with that text are asked about one by one.
+    void aTextWithEmptyLinesAmongMany()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        const core::OutsideQuestion question = questionAboutAll(schemas().back());
+        ask(module, question);
+        const qsizetype without = calls().count('\n');
+        QVERIFY(QFile::remove(place(QStringLiteral("calls"))));
+        const QByteArray text = "\"str\": \"a" + QByteArray("\n\n\n") + "b\"";
+        reply("input.kb_layout", answer("input.kb_layout", text, "false"));
+        const OutsideAnswer said = ask(module, question);
+        QVERIFY(said.known);
+        QCOMPARE(std::ranges::count(said.values, State::Unknown, &OutsideAnswer::Value::state), 1);
+        QCOMPARE(std::ranges::count(said.values, State::NotSet, &OutsideAnswer::Value::state),
+                 static_cast<std::ptrdiff_t>(question.options.size()) - 1);
+        QVERIFY(calls().count('\n') > without);
+        QVERIFY(calls().count('\n') < without + 40);
+    }
+
+    // The configuration can break between two calls.
+    void errorsInALaterCall()
+    {
+        const core::OutsideQuestion question = questionAboutAll(schemas().back());
+        OptionQuery query(question, QString::fromStdString(m_hyprctl.string()), kQueryTimeout);
+        QSignalSpy finished(&query, &OptionQuery::finished);
+        query.start();
+        QTRY_VERIFY(calls().count('\n') >= 2);
+        reply("configerrors", "[\n\t\"oops\"\n]\n");
+        QVERIFY(finished.wait(15000));
+        const auto said = finished.front().front().value<OutsideAnswer>();
+        QVERIFY(!said.known);
+        QVERIFY(said.values.empty());
     }
 
     void withErrorsNothingIsKnown()
@@ -340,7 +444,16 @@ class TestOptionQuery : public QObject
         QCOMPARE(said.number, std::uint64_t{5});
         QVERIFY(!said.known);
         QVERIFY(said.values.empty());
-        QCOMPARE(calls(), QByteArray("-j configerrors\n"));
+        QCOMPARE(calls().count('\n'), 1);
+    }
+
+    // `hyprctl --batch` ends with 0 also when it can't reach Hyprland.
+    void noAnswerFromHyprland()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("configerrors", "Couldn't connect to /run/user/1000/hypr/x/.socket.sock. (4)");
+        QVERIFY(!ask(module, questionAbout({"decoration.rounding"})).known);
+        QCOMPARE(calls().count('\n'), 1);
     }
 
     void withoutHyprlandNothingIsKnown()
@@ -353,10 +466,9 @@ class TestOptionQuery : public QObject
     // It stops at the first call that gets no answer.
     void oneThatHangs()
     {
-        reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
-        reply("general.border_size", "");
-        const core::OutsideQuestion question =
-            questionAbout({"decoration.rounding", "general.border_size", "input.kb_layout"});
+        const core::OutsideQuestion question = questionAboutAll(schemas().back());
+        const std::string last = optionName(question.options[40].path).value_or("");
+        reply(last.c_str(), "");
         OptionQuery query(question, QString::fromStdString(m_hyprctl.string()), 300ms);
         QSignalSpy finished(&query, &OptionQuery::finished);
         query.start();
@@ -367,7 +479,11 @@ class TestOptionQuery : public QObject
         QVERIFY(said.values.empty());
         QTest::qWait(30);
         QCOMPARE(finished.size(), 1);
-        QCOMPARE(calls().count('\n'), 3);
+        QVERIFY(calls().endsWith('\n'));
+        const QByteArray all = calls();
+        const qsizetype start = all.lastIndexOf('\n', -2) + 1;
+        QVERIFY(start > 0);
+        QVERIFY(all.sliced(start).contains(last.c_str()));
     }
 
     // The question before gets no answer, and neither does one that a save ends.
@@ -379,7 +495,7 @@ class TestOptionQuery : public QObject
         QSignalSpy answered(&module, &core::Module::outsideAnswered);
         core::OutsideQuestion question = questionAbout({"general.border_size"});
         module.askOutside(question);
-        QTRY_COMPARE(calls().count('\n'), 2);
+        QTRY_COMPARE(calls().count('\n'), 1);
         question = questionAbout({"decoration.rounding"});
         question.number = 6;
         module.askOutside(question);
@@ -396,19 +512,16 @@ class TestOptionQuery : public QObject
     void itStopsAtTheLimit()
     {
         HyprlandModule module(m_config, m_hyprctl);
-        for (const char *id : {"decoration.rounding", "general.border_size"}) {
-            reply(id, answer(id, R"("int": 15)"));
-        }
-        const core::OutsideQuestion question =
-            questionAbout({"decoration.rounding", "general.border_size"});
+        const core::OutsideQuestion question = questionAboutAll(schemas().back());
         QSignalSpy answered(&module, &core::Module::outsideAnswered);
-        module.setOutsideTimeLimit(1ms); // less than the three programs need
+        module.setOutsideTimeLimit(1ms); // less than all the calls need
         module.askOutside(question);
         QVERIFY(!answered.wait(1000));
-        QVERIFY(calls().count('\n') < 3);
+        const qsizetype some = calls().count('\n');
 
         module.setOutsideTimeLimit(core::kOutsideTimeLimit);
         QVERIFY(ask(module, question).known);
+        QVERIFY(some < calls().count('\n') - some);
     }
 
     // Also when the question before still runs.

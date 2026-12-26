@@ -16,7 +16,9 @@ namespace hyprconfig::core {
 struct AskedOption
 {
     std::size_t index = 0; // in Catalog::options
-    bool wasSaved = false; // whether the files set it at the time of the question
+    // At the time of the question:
+    bool wasSaved = false;  // whether HyprConfig had a value for it
+    bool wasInFile = false; // and wrote it: a value that is not valid stays out of the file
 };
 
 // The options to ask about: those that `version` has and that can be set for the global scope.

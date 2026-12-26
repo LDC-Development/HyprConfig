@@ -76,6 +76,7 @@ enum Code : std::uint8_t
     NoSuchMigration,
     NoSuchConflict,
     BadChoice,
+    OldConfigFormat,
 };
 Q_ENUM_NS(Code)
 } // namespace IssueCodes

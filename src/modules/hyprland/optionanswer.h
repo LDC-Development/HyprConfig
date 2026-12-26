@@ -16,8 +16,9 @@
 // unknown.
 namespace hyprconfig::modules::hyprland {
 
-// The most that is read from one call.
+// The most that is read from one answer, and from one call with several.
 inline constexpr std::size_t kMaxAnswerBytes = std::size_t{16} * 1024;
+inline constexpr std::size_t kMaxCallBytes = std::size_t{64} * 1024;
 
 // The form that Hyprland gives a value in, and that HyprConfig's schema asks for.
 enum class AnswerForm : std::uint8_t
@@ -36,17 +37,17 @@ enum class AnswerForm : std::uint8_t
 // The form of an option, or nothing when Hyprland has none like it.
 [[nodiscard]] std::optional<AnswerForm> answerForm(const core::schema::ValueSchema &schema);
 
-// The name of an option for `hyprctl getoption`, from its path: the keys with a `.` between them.
-// Nothing for a path that holds anything but names (isLuaPathSegment()), so the program can't take
-// the name for an option of its own or for a second request.
+// The name of an option for `getoption`, from its path: the keys with a `.` between them. Nothing
+// for a path that holds anything but names (isLuaPathSegment()), so neither `hyprctl` nor Hyprland
+// can take the name for a flag, or for the end of a request and the start of another.
 [[nodiscard]] std::optional<std::string> optionName(std::span<const std::string> path);
 
-// The answer to `hyprctl -j getoption <name>`. Without a form, it only says whether the option is
+// The answer to `getoption <name>`, as JSON. Without a form, it only says whether the option is
 // set: one that is stays unknown.
 [[nodiscard]] core::OutsideAnswer::Value
 readOptionAnswer(std::string_view output, std::string_view name, std::optional<AnswerForm> form);
 
-// Whether the answer to `hyprctl -j configerrors` says that there are none.
+// Whether the answer to `configerrors`, as JSON, says that there are none.
 [[nodiscard]] bool saysNoErrors(std::string_view output);
 
 } // namespace hyprconfig::modules::hyprland

@@ -62,4 +62,7 @@ valuesToRender(const schema::SchemaFile &schema, const schema::Locations &locati
                schema::Version version, std::string_view pathRoot, const json::Value &values,
                std::string_view monitor);
 
+// Whether valuesToRender() takes this value of an option that the version has.
+[[nodiscard]] bool isRendered(const schema::ValueSchema &schema, const json::Value &value);
+
 } // namespace hyprconfig::core
