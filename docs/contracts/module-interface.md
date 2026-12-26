@@ -242,7 +242,7 @@ with `askOutside(question)`. The module asks the running program and answers wit
 - **Several options in one call.** Starting a program for each of about 375 options would take
   seconds on a slow computer, so a module asks about as many as the program can take at once. When it
   cannot tell for sure which answer belongs to which option, it asks about each of them alone, and
-  never guesses. For Hyprland, each call has less than 1000 bytes of requests, and the first of them
+  never guesses. For Hyprland, each call has at most 1000 bytes of requests, and the first of them
   is about the errors of the configuration (bridge contract §17 says why).
 - Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
 
