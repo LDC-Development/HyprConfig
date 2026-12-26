@@ -85,6 +85,12 @@ QByteArray answer(const QByteArray &name, const QByteArray &value, const char *s
     return R"({"option": ")" + name + R"(", )" + value + R"(, "set": )" + set + " }\n";
 }
 
+// The value of an option that is a text. Hyprland does not escape it.
+QByteArray textValue(const QByteArray &text)
+{
+    return R"("str": ")" + text + R"(")";
+}
+
 class TestOptionQuery : public QObject
 {
     Q_OBJECT
@@ -386,7 +392,7 @@ class TestOptionQuery : public QObject
         QFETCH(const QByteArray, text);
         HyprlandModule module(m_config, m_hyprctl);
         reply("general.border_size", answer("general.border_size", R"("int": 3)"));
-        reply("input.kb_layout", answer("input.kb_layout", "\"str\": \"" + text + "\""));
+        reply("input.kb_layout", answer("input.kb_layout", textValue(text)));
         reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
         const OutsideAnswer said =
             ask(module,
@@ -410,8 +416,7 @@ class TestOptionQuery : public QObject
         ask(module, question);
         const qsizetype without = calls().count('\n');
         QVERIFY(QFile::remove(place(QStringLiteral("calls"))));
-        const QByteArray text = "\"str\": \"a" + QByteArray("\n\n\n") + "b\"";
-        reply("input.kb_layout", answer("input.kb_layout", text, "false"));
+        reply("input.kb_layout", answer("input.kb_layout", textValue("a\n\n\nb"), "false"));
         const OutsideAnswer said = ask(module, question);
         QVERIFY(said.known);
         QCOMPARE(std::ranges::count(said.values, State::Unknown, &OutsideAnswer::Value::state), 1);

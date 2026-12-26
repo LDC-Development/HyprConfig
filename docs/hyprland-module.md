@@ -120,7 +120,7 @@ value in the member that the type of the schema expects:
 | In the schema | Member | Example |
 |---|---|---|
 | boolean | `bool` | `true` |
-| integer | `int`, or `font_weight` as text | `15`, `"700"` |
+| integer | `int` | `15` |
 | number | `float` | `0.350000` |
 | color | `int`, as `0xAARRGGBB` | `4281584895` is `#33CCFFFF` |
 | other text | `str` | `"master"` |
@@ -145,6 +145,10 @@ exists. It never opens it.
   comes back as 45.
 - **`decoration.blur.variant`** (0.57) is text in the config and a number in the answer. It is
   unknown when it is set.
+- **The weight of a font** (`group.groupbar.font_weight_active` and `font_weight_inactive`) is always
+  unknown. Hyprland only answers `invalid type (internal error)`: `CLuaConfigFontWeight::underlying()`
+  names a type that `dispatchGetOption()` does not look for. Once that is fixed, the answer has a
+  `font_weight` with the number as text, and the module reads it.
 - **An old `hypr-user.lua`** that is left after removing Caelestia's dotfiles makes the notice name
   that file.
 - **(lab)**: how long the calls take on a real system, and that they do not make Hyprland stutter.

@@ -1066,14 +1066,21 @@ class TestTargetOperations : public QObject
         QCOMPARE(option("gap")->outside(), OptionBridge::SetOutside);
         QVERIFY(m_target->notices().isEmpty());
 
+        // One that they do not set any more says nothing about the file, set or not.
+        m_target->askOutsideAgain();
+        put(m_main, "{}");
+        QTRY_COMPARE(m_reloaded.size(), 2);
+        m_module->answerOutside({nullptr, nullptr, nullptr, nullptr, "7", nullptr});
+        QVERIFY(m_target->notices().isEmpty());
+
         // What is known stays when the files change later, but for what they set now.
         put(m_main, R"({"slow": true})");
-        QTRY_COMPARE(m_reloaded.size(), 2);
+        QTRY_COMPARE(m_reloaded.size(), 3);
         QCOMPARE(option("slow")->outside(), OptionBridge::OutsideUnknown);
         QCOMPARE(option("old")->outside(), OptionBridge::OutsideUnknown);
         QCOMPARE(option("slower")->outside(), OptionBridge::NotSetOutside);
         QCOMPARE(option("gap")->outside(), OptionBridge::SetOutside);
-        QCOMPARE(m_module->questions.size(), std::size_t{1});
+        QCOMPARE(m_module->questions.size(), std::size_t{2});
     }
 
     void optionsThatNeedARestart()
