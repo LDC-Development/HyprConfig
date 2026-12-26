@@ -31,6 +31,8 @@ OptionBridge::LockReason toLockReason(std::optional<core::IssueCode> lock)
         return OptionBridge::Command;
     case core::IssueCode::ReadOnly:
         return OptionBridge::ReadOnly;
+    case core::IssueCode::FileReadOnly:
+        return OptionBridge::FileReadOnly;
     default: // the target never takes the name of an unsupported monitor as its scope
         return OptionBridge::NotInScope;
     }

@@ -97,6 +97,8 @@ QString IssueValue::messageOf(IssueCode code, const QString &file)
         return tr("%1 is too large to be read.").arg(file);
     case IssueCode::WriteFailed:
         return tr("%1 can't be written, so nothing was changed.").arg(file);
+    case IssueCode::FileReadOnly:
+        return tr("%1 is read-only, so nothing was changed.").arg(file);
     case IssueCode::ChangedOnDisk:
         return tr("Another program changed %1, so nothing was saved yet. Check your changes and "
                   "save again.")
@@ -168,6 +170,11 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
         return tr("This is a command. It can only be changed in the program's own file.");
     case IssueCode::CommandInside:
         return tr("This holds a command, which can only be changed in the program's own file.");
+    case IssueCode::FileReadOnly: // that of an operation has the name of the file
+        return tr("The file that this option goes in is read-only.");
+    case IssueCode::NewFileAtRisk:
+        return tr("Restart the program before you change anything in it. It does not know the file "
+                  "that HyprConfig made, and would write over it.");
     case IssueCode::NotInScope:
         return tr("This option can't be set here.");
     case IssueCode::NotAvailable:

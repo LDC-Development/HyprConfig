@@ -11,6 +11,7 @@
 #include <QTest>
 #include <string>
 #include <system_error>
+#include <unistd.h>
 #include <variant>
 #include <vector>
 
@@ -179,6 +180,37 @@ class TestAtomicFile : public QObject
         QVERIFY(created.empty());
         QVERIFY(!fs::exists(home() / "nowhere"));
         QCOMPARE(contentOf(home() / "file"), std::string("x"));
+    }
+
+    void saysWhatCanBeReplaced()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        const fs::path folder = home() / "folder";
+        const fs::path file = folder / "file";
+        fs::create_directory(folder);
+        QVERIFY(writeFileAtomically(file, "x"));
+        fs::create_symlink("folder/file", home() / "link");
+        fs::create_symlink("folder/later", home() / "broken");
+        fs::create_symlink("circle", home() / "circle");
+        QVERIFY(canReplaceFile(file) && canReplaceFile(home() / "link"));
+        QVERIFY(canReplaceFile(home() / "broken") && canReplaceFile(folder / "a/b/file"));
+        // Nobody forbids these. They fail for another reason.
+        QVERIFY(canReplaceFile(home() / "circle") && canReplaceFile(file / "file"));
+
+        fs::permissions(file, fs::perms::owner_read);
+        QVERIFY(!canReplaceFile(file) && !canReplaceFile(home() / "link"));
+        QVERIFY(canReplaceFile(home() / "broken"));
+
+        fs::permissions(file, fs::perms::owner_all);
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        const bool any = canReplaceFile(file) || canReplaceFile(home() / "link") ||
+                         canReplaceFile(home() / "broken") || canReplaceFile(folder / "a/b/file");
+        fs::permissions(folder, fs::perms::none);
+        const bool hidden = canReplaceFile(folder / "a/b/file");
+        fs::permissions(folder, fs::perms::owner_all);
+        QVERIFY(!any && !hidden);
     }
 
     void leavesNoTemporaryFiles()

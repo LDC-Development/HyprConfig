@@ -348,6 +348,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
+    tell(&State::readOnlyFiles, &TargetBridge::readOnlyFilesChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
     tell(&State::migrations, &TargetBridge::migrationsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);

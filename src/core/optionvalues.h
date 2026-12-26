@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // The values of a target's options: what the user's files hold, and what the user changed since,
@@ -92,8 +93,14 @@ class OptionValues
     // The options that are modified in some scope, in the order of the pages.
     [[nodiscard]] std::vector<std::size_t> modifiedOptions() const;
 
+    // Asked by lockOf(): whether the file that has the option in a scope can't be written.
+    void setReadOnly(std::function<bool(std::size_t, std::string_view)> isReadOnly)
+    {
+        m_isReadOnly = std::move(isReadOnly);
+    }
     // Why no part of the option can be changed in a scope, or nothing. What holds in every scope
-    // comes first: NotAvailable, Command, ReadOnly, then NotInScope and UnsupportedMonitor.
+    // comes first: NotAvailable, Command, ReadOnly, then NotInScope, UnsupportedMonitor and
+    // FileReadOnly.
     [[nodiscard]] std::optional<IssueCode> lockOf(std::size_t option,
                                                   std::string_view monitor) const;
     // Whether there is a value in the scope, and reset() removes it.
@@ -149,7 +156,8 @@ class OptionValues
 
     const Catalog &m_catalog;
     Version m_version;
-    std::vector<Scopes> m_options; // as in Catalog::options
+    std::vector<Scopes> m_options;                                   // as in Catalog::options
+    std::function<bool(std::size_t, std::string_view)> m_isReadOnly; // may be empty
 };
 
 } // namespace hyprconfig::core::schema
