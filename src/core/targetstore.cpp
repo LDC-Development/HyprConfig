@@ -413,6 +413,25 @@ TargetValues TargetStore::values() const
     return result;
 }
 
+std::vector<schema::SavedValue> TargetStore::valuesIn(const FileId &id) const
+{
+    const auto known = m_files.find(id);
+    if (known == m_files.end()) {
+        return {};
+    }
+    return readValues(m_schema, m_module.info().locations, m_groups[id.group].pathRoot,
+                      known->second.values, id.monitor)
+        .values;
+}
+
+void TargetStore::addChanged(StoreResult &result, const FileId &id,
+                             const std::vector<schema::SavedValue> &before) const
+{
+    for (const std::size_t option : differences(before, valuesIn(id))) {
+        result.changed.push_back({.option = option, .file = pathForModule(id)});
+    }
+}
+
 // ---- saving ------------------------------------------------------------------------------------
 
 StoreResult TargetStore::save(std::span<const ValueChange> changes)
@@ -632,7 +651,9 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         }
         m_backups.prune();
         for (auto &[id, known] : plan.after) {
-            m_files.insert_or_assign(std::move(id), std::move(known));
+            const std::vector<schema::SavedValue> before = valuesIn(id);
+            const auto file = m_files.insert_or_assign(std::move(id), std::move(known)).first;
+            addChanged(result, file->first, before);
         }
         m_accepted = false;
         result.backupId = std::move(backup.id);
@@ -668,6 +689,7 @@ StoreResult TargetStore::restore(std::string_view id)
     {
         FileId id;
         bool existed = false;
+        std::vector<schema::SavedValue> before;
     };
     std::vector<fs::path> ours; // the store refuses a backup that names anything else
     std::vector<Restored> files;
@@ -684,7 +706,7 @@ StoreResult TargetStore::restore(std::string_view id)
         if (pathOfState(*found) == file.path) {
             continue;
         }
-        files.push_back({.id = *found, .existed = isThere(file.path)});
+        files.push_back({.id = *found, .existed = isThere(file.path), .before = valuesIn(*found)});
         if (file.existed || !m_groups[found->group].state.has_value()) {
             continue;
         }
@@ -735,6 +757,9 @@ StoreResult TargetStore::restore(std::string_view id)
     m_accepted = false;
     load();
     addApply(result, m_schema.catalog, differences(before.values, values().values));
+    for (const Restored &file : files) {
+        addChanged(result, file.id, file.before);
+    }
     return result;
 }
 
