@@ -30,6 +30,7 @@ class TestConfirmedVersions : public QObject
     void unreadable_data();
     void unreadable();
     void folderThatCannotBeMade();
+    void relativePath();
 
   private:
     [[nodiscard]] std::filesystem::path path(const char *name) const;
@@ -123,6 +124,28 @@ void TestConfirmedVersions::folderThatCannotBeMade()
     ConfirmedVersions versions(path("file/confirmed.json"));
     QVERIFY(!versions.add("hyprland", kOne));
     QVERIFY(versions.contains("hyprland", kOne)); // until the app quits
+}
+
+// The folder that the app was started in has nothing to do with it.
+void TestConfirmedVersions::relativePath()
+{
+    QFile file(m_folder.filePath(QStringLiteral("confirmed.json")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray text = R"({"hyprland": ["0.58.0"]})";
+    QCOMPARE(file.write(text), text.size());
+    file.close();
+    QVERIFY(ConfirmedVersions(path("confirmed.json")).contains("hyprland", kOne));
+
+    const QString before = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(m_folder.path()));
+    ConfirmedVersions versions("confirmed.json");
+    const bool wasRead = versions.contains("hyprland", kOne);
+    const bool wasWritten = versions.add("hyprland", kTwo);
+    QVERIFY(QDir::setCurrent(before));
+    QVERIFY(!wasRead);
+    QVERIFY(!wasWritten);
+    QVERIFY(versions.contains("hyprland", kTwo));
+    QCOMPARE(contentOf("confirmed.json"), text);
 }
 
 } // namespace

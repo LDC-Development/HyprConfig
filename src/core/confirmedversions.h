@@ -16,7 +16,8 @@ class ConfirmedVersions
 {
   public:
     // `file` is where they are kept, in the app's state folder. What can't be read there is left
-    // out: at worst, the user is asked again.
+    // out: at worst, the user is asked again. A relative path, as when nobody knows where that
+    // folder is, is never read or written: it would lead into the folder the app was started in.
     explicit ConfirmedVersions(std::filesystem::path file);
 
     [[nodiscard]] bool contains(std::string_view target, schema::Version version) const;

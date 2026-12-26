@@ -22,6 +22,9 @@ constexpr json::Limits kLimits{.maxBytes = std::size_t{64} * 1024, .maxDepth = 2
 
 ConfirmedVersions::ConfirmedVersions(std::filesystem::path file) : m_file(std::move(file))
 {
+    if (!m_file.is_absolute()) {
+        return;
+    }
     const auto bytes = json::readFile(m_file, kLimits.maxBytes);
     if (!std::holds_alternative<std::string>(bytes)) {
         return;
@@ -62,7 +65,8 @@ bool ConfirmedVersions::add(std::string_view target, schema::Version version)
     const std::optional<json::Value> root = json::Value::fromMembers(std::move(members));
     const std::optional<std::string> bytes = root ? json::write(*root, kLimits) : std::nullopt;
     std::vector<std::filesystem::path> created;
-    return bytes && createParentFolders(m_file, created) && writeFileAtomically(m_file, *bytes);
+    return bytes && m_file.is_absolute() && createParentFolders(m_file, created) &&
+           writeFileAtomically(m_file, *bytes);
 }
 
 } // namespace hyprconfig::core::version
