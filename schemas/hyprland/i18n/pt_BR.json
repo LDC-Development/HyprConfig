@@ -1822,6 +1822,9 @@
       "privacidade",
       "compartilhar tela"
     ],
-    "scrolling.follow_focus:description": "A visão se move até a janela que recebe o foco. Quando desligado, ela só se move em poucos casos, como quando uma janela abre."
+    "scrolling.follow_focus:description": "A visão se move até a janela que recebe o foco. Quando desligado, ela só se move em poucos casos, como quando uma janela abre.",
+    "migration/scrolling_follow_focus_choices:note": "Esta opção agora tem mais do que ligado e desligado. Ligado vira \"Sim\" e desligado vira \"Não\", que funcionam como antes.",
+    "migration/workspace_back_and_forth_choices:note": "Esta opção agora tem mais do que ligado e desligado. Ligado vira \"Em qualquer monitor\" e desligado vira \"Não\", que funcionam como antes.",
+    "migration/exit_window_fullscreen_choices:note": "Esta opção agora tem mais do que ligado e desligado. Ligado vira \"Sim\" e desligado vira \"Não\". Antes, desligado não valia dentro de um grupo: para continuar assim, escolha \"Só em um grupo\"."
   }
 }
