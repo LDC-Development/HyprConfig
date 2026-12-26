@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), and what Hyprland's source says about all of this (§17). It only adds enum values, so the bridge version stays 1 (§19). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -988,6 +988,10 @@ Rules:
 
 ## 12. Text and translation
 
+- `Core.language` is the first language the user prefers, by the settings of their system, that the
+  UI's own texts are translated to: those with a file `qml/translations/hyprconfig_<locale>.ts` in
+  the build. With no such language, everything is in English. So a page never mixes two languages,
+  and a schema translation alone does not show yet.
 - At startup the core loads the schema translations for `Core.language`. Every text on
   `OptionPage`, `OptionSection`, `Option`, `ValueSchema` and `Migration` arrives translated,
   with English as the fallback (schema contract §10).
@@ -1212,7 +1216,8 @@ Both behave the same:
   members to it. Hence the strict reading. An unset string can read `[[EMPTY]]`.
 - Decimal numbers have six decimal places. Colors are whole numbers. Gaps are text
   (`top right bottom left`), and so are gradients: `ff33ccff … 45deg`, each color as `AARRGGBB`
-  in hexadecimal, without `0x` or leading zeros. The weight of a font is a number written as text.
+  in hexadecimal, without `0x` or leading zeros. For the weight of a font, Hyprland only answers
+  `invalid type (internal error)`, so it is always unknown.
 - An angle can come back one degree lower than it was set (46 as 45), because Hyprland keeps it in
   radians and cuts off the fraction.
 - `hyprctl -j --batch "<request>;<request>"` sends several requests at once. Hyprland answers them in
