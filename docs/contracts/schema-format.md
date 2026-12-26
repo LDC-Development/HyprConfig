@@ -270,9 +270,9 @@ not fit this check and are not supported in format version 1.
 - One to 8 segments, separated by `:`, at most 128 characters in total.
 - Each segment starts with a lowercase ASCII letter, followed by lowercase ASCII letters,
   digits, `_`, `.` or `-`.
-- A segment MUST NOT contain `--` or `..`. Why: a target may paste the segments into Lua code
-  without escaping them (Caelestia does, §16), and in Lua `--` starts a comment and `..` joins
-  strings, so either one could change the code the target builds.
+- A segment MUST NOT contain `--` or `..`. Why: a target may use the segments in Lua code, where
+  `--` starts a comment and `..` joins strings, so either one could change the code the target
+  builds.
 - A segment MUST NOT end in `.` or `-`. Otherwise a target that joins the segments with one of
   these characters would make the same thing: `a.:b` would become `a..b`.
 - Examples: `general:gaps_in`, `decoration:shadow:enabled`, `general:col.active_border`,
@@ -514,9 +514,8 @@ a closed list of type names, instead of `oneOf`:
 - `x-when` (§8) cannot refer to an option that uses `x-anyType`.
 
 Example: a map whose keys are Hyprland option names and whose values are booleans or numbers,
-like Caelestia's game mode options. That target pastes each value into Lua code without
-escaping it (§16), so the schema leaves out `string`: a string there would become code
-(§13, rule 4).
+like Caelestia's game mode options. The target passes them on to Hyprland, so the schema leaves
+out `string` (§13, rule 4).
 
 ```json
 "game_mode.options": {
@@ -1462,12 +1461,11 @@ This contract was designed from public sources only, read on 2026-12-17:
   shows: commands inside lists of groups (`launcher.actions[].command`,
   `utilities.vpn.provider[].connectCmd`, `general.idle.timeouts[].idleAction`); values that
   are a string or a list of strings (`unionTypes<QString, QStringList>`); a map keyed by
-  Hyprland option names (`utilities.gameMode.options`), whose keys and values
-  `HyprExtras::applyOptions` in `Services/hyprextras.cpp` pastes into a Lua `eval` request
-  without escaping; an ordered bar list with `spacer` twice; regex-valued fields (`IconRule`
-  in `Config/common.hpp`); paths with its own `root:/` prefix (`Config/userpaths.hpp`); enums
-  read without regard to case (`EnumCodec::decode` in `Settings/codecs.cpp`); and a file
-  watcher that writes `shell.json` back (`Settings/settingsfile.hpp`).
+  Hyprland option names (`utilities.gameMode.options`); an ordered bar list with `spacer`
+  twice; regex-valued fields (`IconRule` in `Config/common.hpp`); paths with its own `root:/`
+  prefix (`Config/userpaths.hpp`); enums read without regard to case (`EnumCodec::decode` in
+  `Settings/codecs.cpp`); and a file watcher that writes `shell.json` back
+  (`Settings/settingsfile.hpp`).
 - **Noctalia.** [`widget_schema.h`](https://github.com/noctalia-dev/noctalia/blob/eb5fdb2fbfef/src/config/schema/widget_schema.h)
   and [`config_migrations.cpp`](https://github.com/noctalia-dev/noctalia/blob/eb5fdb2fbfef/src/config/config_migrations.cpp)
   (commit `eb5fdb2fbfef`): TOML config, a schema that describes what a setting is apart from
