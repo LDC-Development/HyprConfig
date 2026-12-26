@@ -7,6 +7,8 @@
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetstart.h"
+#include "core/schemaloader.h"
+#include "core/schematranslation.h"
 #include "core/versiondetect.h"
 #include "fakemodule.h"
 #include "modules/hyprland/hyprland.h"
@@ -24,7 +26,9 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QTest>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace hyprconfig::bridge;
@@ -56,12 +60,15 @@ class TestTargetStart : public QObject
     void noSchemas();
     void targetThatIsGone();
     void aModuleThatBreaksARule();
+    void inTheLanguageOfTheUser();
+    void aBadTranslation();
     void aSave();
 
   private:
     void write(const QString &name, const QByteArray &content);
     // Starts `target` with the fake, which answers as Hyprland `version`.
-    void start(TargetBridge &target, const QByteArray &version, const fs::path &schemas);
+    void start(TargetBridge &target, const QByteArray &version, const fs::path &schemas,
+               const QString &language = {});
 
     // Asks the fake for the version.
     [[nodiscard]] static StartingTarget starting(TargetBridge &target, Module &module);
@@ -111,13 +118,13 @@ void TestTargetStart::write(const QString &name, const QByteArray &content)
 }
 
 void TestTargetStart::start(TargetBridge &target, const QByteArray &version,
-                            const fs::path &schemas)
+                            const fs::path &schemas, const QString &language)
 {
     QVERIFY2(qEnvironmentVariableIsSet("HYPRCONFIG_TEST_HYPRCTL"), "run this test through ctest");
     write(QStringLiteral("fake_hyprctl.reply"), R"({"version": ")" + version + R"("})");
     std::vector<StartingTarget> targets;
     targets.push_back(starting(target, *m_module));
-    startTargets(std::move(targets), placesWith(schemas));
+    startTargets(std::move(targets), placesWith(schemas), language);
     QCOMPARE(target.status(), TargetBridge::Detecting); // it does not wait
 }
 
@@ -257,6 +264,42 @@ void TestTargetStart::aModuleThatBreaksARule()
     }
     QCOMPARE(contentOf("elsewhere/hyprconfig.lua"), mine);
     QVERIFY(!fs::exists(at("state")));
+}
+
+void TestTargetStart::inTheLanguageOfTheUser()
+{
+    using namespace hyprconfig::core::schema;
+    const auto read = loadTranslation(shippedSchemas(), hyprland::kId, "pt_BR");
+    const auto *portuguese = std::get_if<Translation>(&read);
+    QVERIFY(portuguese != nullptr);
+    const std::string_view title = portuguese->text("general.border_size", "title", "none");
+    QVERIFY(title != "none");
+
+    start(*m_target, "0.57.2", shippedSchemas(), QStringLiteral("pt_BR"));
+    QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+    const OptionBridge *border = m_target->option(QStringLiteral("general.border_size"));
+    QCOMPARE(border->title(), QString::fromUtf8(title));
+
+    // Nobody has written this one.
+    TargetBridge other(QString::fromLatin1(hyprland::kId), QString::fromLatin1(hyprland::kName));
+    start(other, "0.57.2", shippedSchemas(), QStringLiteral("xx"));
+    QTRY_COMPARE(other.status(), TargetBridge::Ready);
+    const QString english = other.option(QStringLiteral("general.border_size"))->title();
+    QVERIFY(!english.isEmpty() && english != border->title());
+}
+
+// The options still work, in English.
+void TestTargetStart::aBadTranslation()
+{
+    write(QStringLiteral("schemas/hyprland/i18n/pt_BR.json"), "{\n  \"locale\" }");
+    const fs::path schemas = at("schemas");
+    fs::copy_file(shippedSchemas() / "hyprland" / "0.57.json", schemas / "hyprland" / "0.57.json");
+    QTest::ignoreMessage(
+        QtWarningMsg, "HyprConfig: the translation \"i18n/pt_BR.json\" of hyprland is not valid, "
+                      "at line 2. Its texts are in English.");
+    start(*m_target, "0.57.2", schemas, QStringLiteral("pt_BR"));
+    QTRY_COMPARE(m_target->status(), TargetBridge::Ready);
+    QVERIFY(!m_target->option(QStringLiteral("general.border_size"))->title().isEmpty());
 }
 
 // From the first start to the next one: Hyprland's options go to the file that it loads, Hyprland

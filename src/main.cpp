@@ -1,3 +1,4 @@
+#include "core/applanguage.h"
 #include "core/appplaces.h"
 #include "core/bridge/corebridge.h"
 #include "core/bridge/targetbridge.h"
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <memory>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QtQml/qqmlextensionplugin.h>
@@ -46,6 +48,19 @@ int main(int argc, char *argv[])
         qWarning("The English plurals are missing from the app.");
     }
 
+    // On top of them, the language of the user, once the window's own texts are translated to it.
+    // The options are then in that language too.
+    QString language = core::chooseLanguage(QLocale::system().uiLanguages(),
+                                            core::windowLocales(QStringLiteral(":/i18n")));
+    QTranslator translated;
+    if (!language.isEmpty()) {
+        if (translated.load(QStringLiteral(":/i18n/hyprconfig_%1.qm").arg(language))) {
+            QCoreApplication::installTranslator(&translated);
+        } else {
+            language.clear();
+        }
+    }
+
     // The kernel says where the program is.
     std::error_code error;
     const core::AppPlaces places =
@@ -64,7 +79,7 @@ int main(int argc, char *argv[])
     targets.push_back(std::make_unique<bridge::TargetBridge>(
         QString::fromStdString(hyprlandModule.info().id),
         QString::fromStdString(hyprlandModule.info().name), &confirmed));
-    const bridge::CoreBridge bridgeCore(std::move(targets));
+    const bridge::CoreBridge bridgeCore(std::move(targets), language);
     std::vector<bridge::StartingTarget> starting;
     starting.push_back({
         .target = bridgeCore.targets().constFirst(),
@@ -72,7 +87,7 @@ int main(int argc, char *argv[])
         .detector = std::make_unique<core::version::Detector>(
             core::version::Kind::Hyprland, QString::fromStdString(places.hyprctl.string())),
     });
-    bridge::startTargets(std::move(starting), places);
+    bridge::startTargets(std::move(starting), places, language);
 
     QQmlApplicationEngine engine;
     QObject::connect(
