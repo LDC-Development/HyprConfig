@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
@@ -47,7 +47,7 @@ All of this is constant while the app runs.
 |---|---|
 | `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups, so it has at most 32 characters: a lowercase letter, then lowercase letters, digits and `_`. |
 | `name` | The name to show before the schema is loaded (bridge contract §5.1). |
-| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
+| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. That of Hyprland also finds out which configuration format is in use (bridge contract §5.2). |
 | `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
 | `files` | The file of each location (§3). |
 | `hasOutsideConfig` | The target's options can also be set in places HyprConfig does not read (bridge contract §6.8). The module then answers the question of §5.3. `true` for Hyprland, `false` for Caelestia, and `false` when a module says nothing. |
@@ -225,7 +225,8 @@ with `askOutside(question)`. The module asks the running program and answers wit
   the core never shows it (`OutsideUnknown`). It only looks at whether they are set. When `known`
   is `true`, at least one of them is not set and none is set, the user's config does not load the
   file. The core then adds the notice `OwnFileNotLoaded` (bridge contract §5.1). Each answer
-  decides again, and with `known` `false` there is no notice.
+  decides again, and with `known` `false` there is no notice. A saved value that is not in the file
+  (§4) does not count: whether its option is set says nothing about the file.
 - **When another program changes that file** after the question, the answer can be about the file
   from before or the one from after. So an option that either of them sets is unknown, and only
   those that both set count for the notice.
@@ -235,10 +236,14 @@ with `askOutside(question)`. The module asks the running program and answers wit
 - The core never asks while an operation runs, and a save does not wait for an answer. A new
   question or a call of `apply()` ends the one before: the module stops its programs and never
   answers it. The core also ignores an answer whose `number` is not that of its last question.
-- The answer comes later, never from inside `askOutside()`. After 2 minutes without one, the core
-  goes on as if `known` were `false`, and the module stops its programs. The limit is this long
-  because one call for each option takes a while on a slow computer, and nothing waits for the
+- The answer comes later, never from inside `askOutside()`. After 30 seconds without one, the core
+  goes on as if `known` were `false`, and the module stops its programs. Nothing waits for the
   answer.
+- **Several options in one call.** Starting a program for each of about 375 options would take
+  seconds on a slow computer, so a module asks about as many as the program can take at once. When it
+  cannot tell for sure which answer belongs to which option, it asks about each of them alone, and
+  never guesses. For Hyprland, each call has less than 1000 bytes of requests, and the first of them
+  is about the errors of the configuration (bridge contract §17 says why).
 - Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
 
 ---
@@ -255,9 +260,10 @@ These rules come on top of `CLAUDE.md`. Reviewers check them on every PR that to
    of the program.
 
    The only exception is the call that asks for the values set outside HyprConfig (bridge contract
-   §6.8). One of its arguments is the name of an option, made from the path of its binding (schema
-   contract §9.2): ASCII letters, digits, `_` and `-`, with one `:` or `.` between the parts, and a
-   letter or `_` at the start. So the program can never take it for anything but a name.
+   §6.8). One of its arguments has the names of options, with fixed text of the module around them.
+   A name is made from the path of the option's binding (schema contract §9.2): ASCII letters, digits,
+   `_` and `-`, with one `:` or `.` between the parts, and a letter or `_` at the start. So the program
+   can never take it for anything but a name, and a name can never end a request or start another.
 3. It never opens a connection: no network, no socket and no D-Bus. Hyprland's own socket can run
    commands.
 4. It never logs a value.
@@ -280,7 +286,7 @@ program there.
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
 | `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
-| `askOutside` | Runs `hyprctl -j configerrors`, then `hyprctl -j getoption <name>` for each option (#75) | Not needed |
+| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75) | Not needed |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
 is the one above.
