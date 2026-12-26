@@ -1044,14 +1044,16 @@
       "default": 15,
       "title": "Extra grab area",
       "description": "How far from the border a drag still counts.",
-      "x-when": {"option": "general.resize_on_border", "equals": true}
+      "x-when": {"option": "general.resize_on_border", "equals": true},
+      "x-whenHint": "Only used when \"Resize by dragging the border\" is on."
     },
     "general.hover_icon_on_border": {
       "type": "boolean",
       "default": true,
       "title": "Resize pointer over borders",
       "description": "Change the pointer when it is over a border that can be dragged.",
-      "x-when": {"option": "general.resize_on_border", "equals": true}
+      "x-when": {"option": "general.resize_on_border", "equals": true},
+      "x-whenHint": "Only used when \"Resize by dragging the border\" is on."
     },
     "general.resize_corner": {
       "type": "integer",
@@ -1083,7 +1085,8 @@
       "default": 10,
       "title": "Distance to other windows",
       "description": "How close a window has to be to another one to snap to it.",
-      "x-when": {"option": "general.snap.enabled", "equals": true}
+      "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Snap floating windows\" is on."
     },
     "general.snap.monitor_gap": {
       "type": "integer",
@@ -1093,7 +1096,8 @@
       "default": 10,
       "title": "Distance to the monitor edges",
       "description": "How close a window has to be to an edge to snap to it.",
-      "x-when": {"option": "general.snap.enabled", "equals": true}
+      "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Snap floating windows\" is on."
     },
     "general.snap.border_overlap": {
       "type": "boolean",
@@ -1101,6 +1105,7 @@
       "title": "Share one border",
       "description": "Snapped windows have only one border's width between them.",
       "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Snap floating windows\" is on.",
       "x-advanced": true
     },
     "general.snap.respect_gaps": {
@@ -1109,6 +1114,7 @@
       "title": "Keep the gaps",
       "description": "Snapped windows keep the gap set between windows.",
       "x-when": {"option": "general.snap.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Snap floating windows\" is on.",
       "x-advanced": true
     },
     "general.allow_tearing": {
@@ -1138,6 +1144,7 @@
           {"option": "dwindle.precise_mouse_move", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Choose the side with the pointer\" and \"Drop windows on the closest side\" are off.",
       "x-keywords": ["togglesplit"]
     },
     "dwindle.force_split": {
@@ -1147,7 +1154,8 @@
       "default": 0,
       "title": "Side of new windows",
       "description": "Where a new window goes when it splits the space of another one.",
-      "x-when": {"option": "dwindle.smart_split", "equals": false}
+      "x-when": {"option": "dwindle.smart_split", "equals": false},
+      "x-whenHint": "Only used when \"Choose the side with the pointer\" is off."
     },
     "dwindle.smart_split": {
       "type": "boolean",
@@ -1179,6 +1187,7 @@
       "title": "Window the split ratio is for",
       "description": "The other window gets the rest.",
       "x-when": {"option": "dwindle.default_split_ratio", "notEquals": 1},
+      "x-whenHint": "Only used when \"Split ratio\" is not 1.",
       "x-advanced": true
     },
     "dwindle.split_width_multiplier": {
@@ -1190,6 +1199,7 @@
       "title": "Width needed to split side by side",
       "description": "A space is split side by side when it is wider than its height times this number. Otherwise the windows are stacked.",
       "x-when": {"option": "dwindle.smart_split", "equals": false},
+      "x-whenHint": "Only used when \"Choose the side with the pointer\" is off.",
       "x-advanced": true,
       "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one."
     },
@@ -1206,6 +1216,7 @@
       "title": "Drop windows on the closest side",
       "description": "A window dragged onto another one goes to the side the pointer is closest to: left, right, top or bottom. Splits then keep their direction.",
       "x-when": {"option": "dwindle.smart_split", "equals": false},
+      "x-whenHint": "Only used when \"Choose the side with the pointer\" is off.",
       "x-advanced": true
     },
     "dwindle.permanent_direction_override": {
@@ -1263,6 +1274,7 @@
       "default": "none",
       "title": "Position of new windows in the stack",
       "x-when": {"option": "master.new_status", "notEquals": "master"},
+      "x-whenHint": "Only used when \"Where new windows go\" is not set to \"As the main window\".",
       "x-advanced": true
     },
     "master.slave_count_for_center_master": {
@@ -1272,7 +1284,8 @@
       "default": 2,
       "title": "Windows needed to center the main one",
       "description": "With fewer windows in the stack, the main window goes to one side.",
-      "x-when": {"option": "master.orientation", "equals": "center"}
+      "x-when": {"option": "master.orientation", "equals": "center"},
+      "x-whenHint": "Only used when \"Place of the main window\" is set to \"Center\"."
     },
     "master.center_master_fallback": {
       "type": "string",
@@ -1282,6 +1295,7 @@
       "title": "Place with too few windows to center",
       "description": "Where the main window goes until the stack has enough windows. With Right, the stack also starts on the right side of a centered window.",
       "x-when": {"option": "master.orientation", "equals": "center"},
+      "x-whenHint": "Only used when \"Place of the main window\" is set to \"Center\".",
       "x-advanced": true
     },
     "master.center_ignores_reserved": {
@@ -1290,6 +1304,7 @@
       "title": "Center on the whole screen",
       "description": "The main window is centered without counting the space that bars take on the left and right.",
       "x-when": {"option": "master.orientation", "equals": "center"},
+      "x-whenHint": "Only used when \"Place of the main window\" is set to \"Center\".",
       "x-advanced": true
     },
     "master.always_keep_position": {
@@ -1387,6 +1402,7 @@
       "title": "Visible part needed to follow the mouse",
       "description": "The view only follows the mouse to a window that already covers this much of the screen. 0 always follows.",
       "x-when": {"option": "scrolling.follow_focus", "notEquals": 0},
+      "x-whenHint": "Only used when \"The view follows the focus\" is not set to \"No\".",
       "x-advanced": true
     },
     "scrolling.wrap_focus": {
@@ -1395,6 +1411,7 @@
       "title": "Go around when changing the focus",
       "description": "After the last column, the focus command of this layout goes to the first one, and the other way round.",
       "x-when": {"option": "general.no_focus_fallback", "equals": false},
+      "x-whenHint": "Only used when \"Stay when there is no window in that direction\" is off.",
       "x-advanced": true
     },
     "scrolling.wrap_swapcol": {
@@ -1463,7 +1480,8 @@
       "default": true,
       "title": "Join two groups",
       "description": "A group dropped on another one adds all its windows to it.",
-      "x-when": {"option": "group.drag_into_group", "notEquals": 0}
+      "x-when": {"option": "group.drag_into_group", "notEquals": 0},
+      "x-whenHint": "Only used when \"Add windows dropped on a group\" is not set to \"Never\"."
     },
     "group.merge_groups_on_groupbar": {
       "type": "boolean",
@@ -1477,6 +1495,7 @@
           {"option": "group.groupbar.enabled", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Join two groups\" and \"Show tabs\" are on and \"Add windows dropped on a group\" is not set to \"Never\".",
       "x-advanced": true
     },
     "group.merge_floated_into_tiled_on_groupbar": {
@@ -1490,6 +1509,7 @@
           {"option": "group.groupbar.enabled", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" is on and \"Add windows dropped on a group\" is not set to \"Never\".",
       "x-advanced": true
     },
     "group.col.border_active": {
@@ -1534,7 +1554,8 @@
       "default": false,
       "title": "Hide the tab of a single window",
       "description": "The bar only appears when the group has two windows or more.",
-      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on."
     },
     "group.groupbar.stacked": {
       "type": "boolean",
@@ -1542,6 +1563,7 @@
       "title": "One tab above the other",
       "description": "When off, the tabs are side by side.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["vertical"]
     },
     "group.groupbar.height": {
@@ -1562,7 +1584,8 @@
             ]
           }
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Show tabs\" is on, together with \"Show titles\" or \"Fill the tabs with color\"."
     },
     "group.groupbar.gaps_in": {
       "type": "integer",
@@ -1577,7 +1600,8 @@
           {"option": "group.groupbar.enabled", "equals": true},
           {"option": "group.groupbar.stacked", "equals": false}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Show tabs\" is on and \"One tab above the other\" is off."
     },
     "group.groupbar.gaps_out": {
       "type": "integer",
@@ -1586,7 +1610,8 @@
       "x-unit": "px",
       "default": 2,
       "title": "Distance to the window",
-      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on."
     },
     "group.groupbar.keep_upper_gap": {
       "type": "boolean",
@@ -1599,6 +1624,7 @@
           {"option": "group.groupbar.gaps_out", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" is on and \"Distance to the window\" is not 0.",
       "x-advanced": true
     },
     "group.groupbar.scrolling": {
@@ -1606,14 +1632,16 @@
       "default": true,
       "title": "Change window with the mouse wheel",
       "description": "Scrolling over the tabs goes through the windows of the group.",
-      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on."
     },
     "group.groupbar.middle_click_close": {
       "type": "boolean",
       "default": true,
       "title": "Close with the middle button",
       "description": "A middle click on a tab closes its window.",
-      "x-when": {"option": "group.groupbar.enabled", "equals": true}
+      "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on."
     },
     "group.groupbar.col.active": {
       "$ref": "#/$defs/tab_colors",
@@ -1621,6 +1649,7 @@
       "title": "Window in use",
       "description": "The line of the tab has the first color. The background has all of them, as a gradient.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["color", "focus"]
     },
     "group.groupbar.col.inactive": {
@@ -1629,6 +1658,7 @@
       "title": "Other windows",
       "description": "Color of the tabs of every other window.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["color"]
     },
     "group.groupbar.col.locked_active": {
@@ -1637,6 +1667,7 @@
       "title": "Window in use, locked group",
       "description": "A locked group takes no more windows.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["color"],
       "x-advanced": true
     },
@@ -1646,6 +1677,7 @@
       "title": "Other windows, locked group",
       "description": "A locked group takes no more windows.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["color"],
       "x-advanced": true
     },
@@ -1655,6 +1687,7 @@
       "title": "Blur behind the tabs",
       "description": "Only seen through colors that are not solid.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["glass", "transparency"],
       "x-advanced": true
     },
@@ -1667,6 +1700,7 @@
       "title": "Thickness",
       "description": "The line below each title. 0 removes it.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["indicator"]
     },
     "group.groupbar.indicator_gap": {
@@ -1677,6 +1711,7 @@
       "default": 0,
       "title": "Distance to the title",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-advanced": true
     },
     "group.groupbar.rounding": {
@@ -1693,6 +1728,7 @@
           {"option": "group.groupbar.indicator_height", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" is on and the \"Thickness\" of the colored line is not 0.",
       "x-keywords": ["rounded"]
     },
     "group.groupbar.rounding_power": {
@@ -1710,6 +1746,7 @@
           {"option": "group.groupbar.rounding", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" is on and the \"Thickness\" and \"Corner radius\" of the colored line are not 0.",
       "x-advanced": true
     },
     "group.groupbar.round_only_edges": {
@@ -1724,6 +1761,7 @@
           {"option": "group.groupbar.rounding", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" is on and the \"Thickness\" and \"Corner radius\" of the colored line are not 0.",
       "x-advanced": true
     },
     "group.groupbar.gradients": {
@@ -1732,6 +1770,7 @@
       "title": "Fill the tabs with color",
       "description": "The background of each tab has its color too, not only the line.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["gradient"]
     },
     "group.groupbar.gradient_rounding": {
@@ -1748,6 +1787,7 @@
           {"option": "group.groupbar.gradients", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Fill the tabs with color\" are on.",
       "x-keywords": ["rounded"]
     },
     "group.groupbar.gradient_rounding_power": {
@@ -1765,6 +1805,7 @@
           {"option": "group.groupbar.gradient_rounding", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Fill the tabs with color\" are on and the \"Corner radius\" of the background is not 0.",
       "x-advanced": true
     },
     "group.groupbar.gradient_round_only_edges": {
@@ -1779,6 +1820,7 @@
           {"option": "group.groupbar.gradient_rounding", "notEquals": 0}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Fill the tabs with color\" are on and the \"Corner radius\" of the background is not 0.",
       "x-advanced": true
     },
     "group.groupbar.render_titles": {
@@ -1787,6 +1829,7 @@
       "title": "Show titles",
       "description": "The title of the window on its tab.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Show tabs\" is on.",
       "x-keywords": ["text"]
     },
     "group.groupbar.font_size": {
@@ -1802,6 +1845,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-keywords": ["font"]
     },
     "group.groupbar.font_family": {
@@ -1818,6 +1862,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-defaultFromTarget": true,
       "x-keywords": ["typeface"]
     },
@@ -1846,6 +1891,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true
     },
     "group.groupbar.font_weight_inactive": {
@@ -1873,6 +1919,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true
     },
     "group.groupbar.text_color": {
@@ -1886,7 +1933,8 @@
           {"option": "group.groupbar.enabled", "equals": true},
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on."
     },
     "group.groupbar.text_color_inactive": {
       "type": "string",
@@ -1900,6 +1948,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-defaultFromTarget": true
     },
     "group.groupbar.text_color_locked_active": {
@@ -1914,6 +1963,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true,
       "x-defaultFromTarget": true
     },
@@ -1929,6 +1979,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true,
       "x-defaultFromTarget": true
     },
@@ -1946,6 +1997,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true
     },
     "group.groupbar.text_padding": {
@@ -1962,6 +2014,7 @@
           {"option": "group.groupbar.render_titles", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Show tabs\" and \"Show titles\" are on.",
       "x-advanced": true
     },
     "decoration.rounding": {
@@ -2068,6 +2121,7 @@
       "title": "Blur style",
       "description": "Every style but the plain one uses more of the graphics card, above all the ones that move. Each has settings of its own on the Blur styles page.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-keywords": ["glass", "effect"]
     },
     "decoration.blur.size": {
@@ -2077,7 +2131,8 @@
       "default": 8,
       "title": "Blur size",
       "description": "How far the blur spreads.",
-      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on."
     },
     "decoration.blur.passes": {
       "type": "integer",
@@ -2086,7 +2141,8 @@
       "default": 1,
       "title": "Blur passes",
       "description": "More passes look smoother and use more of the graphics card.",
-      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on."
     },
     "decoration.blur.new_optimizations": {
       "type": "boolean",
@@ -2094,6 +2150,7 @@
       "title": "Faster blur",
       "description": "Reuses the blurred background between frames. Best left on.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.xray": {
@@ -2107,6 +2164,7 @@
           {"option": "decoration.blur.new_optimizations", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" and \"Faster blur\" are on.",
       "x-advanced": true
     },
     "decoration.blur.ignore_opacity": {
@@ -2115,6 +2173,7 @@
       "title": "Ignore window opacity",
       "description": "The blur keeps its full strength on windows made transparent by Hyprland.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.proportional": {
@@ -2128,6 +2187,7 @@
           {"option": "render.use_shader_blur_blend", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" and \"Newer way to mix blur\" are on.",
       "x-advanced": true
     },
     "decoration.blur.noise": {
@@ -2139,6 +2199,7 @@
       "title": "Noise",
       "description": "Fine grain added to the blur, which hides color bands.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.contrast": {
@@ -2149,6 +2210,7 @@
       "default": 0.8916,
       "title": "Contrast",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.brightness": {
@@ -2159,6 +2221,7 @@
       "default": 1,
       "title": "Brightness",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.vibrancy": {
@@ -2170,6 +2233,7 @@
       "title": "Vibrancy",
       "description": "Makes the blurred colors stronger.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true,
       "x-keywords": ["saturation"]
     },
@@ -2182,6 +2246,7 @@
       "title": "Vibrancy in dark areas",
       "description": "How much the vibrancy changes dark colors.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.special": {
@@ -2190,6 +2255,7 @@
       "title": "Blur behind the special workspace",
       "description": "Uses a lot of the graphics card.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true,
       "x-keywords": ["scratchpad"]
     },
@@ -2198,7 +2264,8 @@
       "default": false,
       "title": "Blur behind menus",
       "description": "Also blurs behind popups, such as right-click menus.",
-      "x-when": {"option": "decoration.blur.enabled", "equals": true}
+      "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on."
     },
     "decoration.blur.popups_ignorealpha": {
       "type": "number",
@@ -2214,6 +2281,7 @@
           {"option": "decoration.blur.popups", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" and \"Blur behind menus\" are on.",
       "x-advanced": true
     },
     "decoration.blur.input_methods": {
@@ -2222,6 +2290,7 @@
       "title": "Blur behind input methods",
       "description": "Also blurs behind the windows of input methods, such as fcitx5.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Blur behind windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.input_methods_ignorealpha": {
@@ -2238,6 +2307,7 @@
           {"option": "decoration.blur.input_methods", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" and \"Blur behind input methods\" are on.",
       "x-advanced": true
     },
     "decoration.shadow.enabled": {
@@ -2253,7 +2323,8 @@
       "x-unit": "px",
       "default": 4,
       "title": "Shadow size",
-      "x-when": {"option": "decoration.shadow.enabled", "equals": true}
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on."
     },
     "decoration.shadow.render_power": {
       "type": "integer",
@@ -2263,6 +2334,7 @@
       "title": "Shadow falloff",
       "description": "How fast it fades out. A higher number fades faster.",
       "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on.",
       "x-advanced": true
     },
     "decoration.shadow.sharp": {
@@ -2271,6 +2343,7 @@
       "title": "Sharp shadow",
       "description": "The shadow has a hard edge and does not fade out.",
       "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on.",
       "x-advanced": true
     },
     "decoration.shadow.color": {
@@ -2278,7 +2351,8 @@
       "default": {"colors": ["#1A1A1AEE"], "angle": 0},
       "title": "Shadow color",
       "description": "The alpha of the color sets how strong the shadow is.",
-      "x-when": {"option": "decoration.shadow.enabled", "equals": true}
+      "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on."
     },
     "decoration.shadow.color_inactive": {
       "$ref": "#/$defs/gradient",
@@ -2286,6 +2360,7 @@
       "title": "Shadow color of other windows",
       "description": "Same as the shadow color until it is set.",
       "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on.",
       "x-advanced": true,
       "x-defaultFromTarget": true
     },
@@ -2299,6 +2374,7 @@
       "title": "Shadow offset",
       "description": "How far the shadow is moved: first to the right, then down.",
       "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on.",
       "x-advanced": true
     },
     "decoration.shadow.scale": {
@@ -2310,6 +2386,7 @@
       "title": "Shadow scale",
       "description": "Size of the shadow compared to its window.",
       "x-when": {"option": "decoration.shadow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Shadows\" is on.",
       "x-advanced": true,
       "$comment": "Hyprland 0.57.0 and 0.57.1 say 0.05 and refuse that very number, because they compare it with a rounded one. 0.57.2 says 0.01."
     },
@@ -2326,7 +2403,8 @@
       "x-unit": "px",
       "default": 10,
       "title": "Glow size",
-      "x-when": {"option": "decoration.glow.enabled", "equals": true}
+      "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Inner glow\" is on."
     },
     "decoration.glow.render_power": {
       "type": "integer",
@@ -2336,6 +2414,7 @@
       "title": "Glow falloff",
       "description": "How fast it fades out. A higher number fades faster.",
       "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Inner glow\" is on.",
       "x-advanced": true
     },
     "decoration.glow.color": {
@@ -2343,7 +2422,8 @@
       "default": {"colors": ["#33CCFFEE"], "angle": 0},
       "title": "Glow color",
       "description": "The alpha of the color sets how strong the glow is.",
-      "x-when": {"option": "decoration.glow.enabled", "equals": true}
+      "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Inner glow\" is on."
     },
     "decoration.glow.color_inactive": {
       "$ref": "#/$defs/gradient",
@@ -2351,6 +2431,7 @@
       "title": "Glow color of other windows",
       "description": "Same as the glow color until it is set.",
       "x-when": {"option": "decoration.glow.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Inner glow\" is on.",
       "x-advanced": true,
       "x-defaultFromTarget": true
     },
@@ -2368,7 +2449,8 @@
       "default": 0.5,
       "title": "Dimming strength",
       "description": "0 changes nothing and 1 is black.",
-      "x-when": {"option": "decoration.dim_inactive", "equals": true}
+      "x-when": {"option": "decoration.dim_inactive", "equals": true},
+      "x-whenHint": "Only used when \"Dim other windows\" is on."
     },
     "decoration.dim_modal": {
       "type": "boolean",
@@ -2411,6 +2493,7 @@
       "title": "Motion blur samples",
       "description": "More samples look smoother and use more of the graphics card.",
       "x-when": {"option": "decoration.motion_blur.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Motion blur\" is on.",
       "x-advanced": true
     },
     "decoration.border_part_of_window": {
@@ -2435,7 +2518,8 @@
       "default": 0.2,
       "title": "Strength",
       "description": "How much a movement bends the window.",
-      "x-when": {"option": "decoration.wobble.enabled", "equals": true}
+      "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on."
     },
     "decoration.wobble.stiffness": {
       "type": "number",
@@ -2446,6 +2530,7 @@
       "title": "Stiffness",
       "description": "A higher number brings the window back to its shape faster.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.wobble.damping": {
@@ -2457,6 +2542,7 @@
       "title": "Damping",
       "description": "A higher number stops the wobble sooner.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.wobble.mass": {
@@ -2468,6 +2554,7 @@
       "title": "Mass",
       "description": "A higher number makes the wobble slower.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.wobble.mesh": {
@@ -2478,6 +2565,7 @@
       "title": "Detail",
       "description": "Points along each edge that can bend. More points look smoother.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.wobble.value_epsilon": {
@@ -2489,6 +2577,7 @@
       "title": "Distance that counts as still",
       "description": "The wobble ends when the window is this close to its shape and slow enough.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.wobble.velocity_epsilon": {
@@ -2500,6 +2589,7 @@
       "title": "Speed that counts as still",
       "description": "The wobble ends when the window is this slow and close enough to its shape.",
       "x-when": {"option": "decoration.wobble.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Wobbly windows\" is on.",
       "x-advanced": true
     },
     "decoration.blur.glass.refraction": {
@@ -2519,7 +2609,8 @@
             "in": ["frost", "drops", "prism", "heat_shimmer", "aurora"]
           }
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Frost\", \"Drops\", \"Prism\", \"Heat shimmer\" or \"Aurora\"."
     },
     "decoration.blur.glass.size": {
       "type": "number",
@@ -2538,7 +2629,8 @@
             "in": ["frost", "drops", "prism", "heat_shimmer", "aurora"]
           }
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Frost\", \"Drops\", \"Prism\", \"Heat shimmer\" or \"Aurora\"."
     },
     "decoration.blur.glass.roughness": {
       "type": "number",
@@ -2556,7 +2648,8 @@
             "in": ["frost", "drops", "prism", "heat_shimmer", "aurora"]
           }
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Frost\", \"Drops\", \"Prism\", \"Heat shimmer\" or \"Aurora\"."
     },
     "decoration.blur.drops.speed": {
       "type": "number",
@@ -2572,6 +2665,7 @@
           {"option": "decoration.blur.variant", "equals": "drops"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Drops\".",
       "x-keywords": ["animation", "rain"]
     },
     "decoration.blur.heat_shimmer.speed": {
@@ -2588,6 +2682,7 @@
           {"option": "decoration.blur.variant", "equals": "heat_shimmer"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Heat shimmer\".",
       "x-keywords": ["animation"]
     },
     "decoration.blur.aurora.speed": {
@@ -2604,6 +2699,7 @@
           {"option": "decoration.blur.variant", "equals": "aurora"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Aurora\".",
       "x-keywords": ["animation"]
     },
     "decoration.blur.aurora.intensity": {
@@ -2618,7 +2714,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "aurora"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Aurora\"."
     },
     "decoration.blur.aurora.color1": {
       "type": "string",
@@ -2631,7 +2728,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "aurora"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Aurora\"."
     },
     "decoration.blur.aurora.color2": {
       "type": "string",
@@ -2644,7 +2742,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "aurora"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Aurora\"."
     },
     "decoration.blur.acrylic.refraction": {
       "type": "number",
@@ -2660,7 +2759,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "acrylic"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Acrylic\"."
     },
     "decoration.blur.acrylic.bulb": {
       "type": "number",
@@ -2676,7 +2776,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "acrylic"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Acrylic\"."
     },
     "decoration.blur.acrylic.clarity": {
       "type": "number",
@@ -2691,7 +2792,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "acrylic"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Acrylic\"."
     },
     "decoration.blur.acrylic.aberration": {
       "type": "number",
@@ -2706,7 +2808,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "acrylic"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Acrylic\"."
     },
     "decoration.blur.acrylic.tint": {
       "type": "string",
@@ -2719,7 +2822,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "acrylic"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Acrylic\"."
     },
     "decoration.blur.haze.intensity": {
       "type": "number",
@@ -2734,7 +2838,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "haze"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Haze\"."
     },
     "decoration.blur.haze.iridescence": {
       "type": "number",
@@ -2749,7 +2854,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "haze"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Haze\"."
     },
     "decoration.blur.ripple.strength": {
       "type": "number",
@@ -2765,7 +2871,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "ripple"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Ripple\"."
     },
     "decoration.blur.ripple.radius": {
       "type": "number",
@@ -2781,7 +2888,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "ripple"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Ripple\"."
     },
     "decoration.blur.ripple.width": {
       "type": "number",
@@ -2796,7 +2904,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "ripple"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Ripple\"."
     },
     "decoration.blur.ripple.duration": {
       "type": "number",
@@ -2813,6 +2922,7 @@
           {"option": "decoration.blur.variant", "equals": "ripple"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Ripple\".",
       "$comment": "Hyprland says 0.05 and refuses that very number, because it compares it with a rounded one."
     },
     "decoration.blur.water.strength": {
@@ -2829,7 +2939,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "water"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Water\"."
     },
     "decoration.blur.water.radius": {
       "type": "number",
@@ -2845,7 +2956,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "water"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Water\"."
     },
     "decoration.blur.water.speed": {
       "type": "number",
@@ -2859,7 +2971,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "water"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Water\"."
     },
     "decoration.blur.water.damping": {
       "type": "number",
@@ -2875,6 +2988,7 @@
           {"option": "decoration.blur.variant", "equals": "water"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Water\".",
       "x-keywords": ["damping", "decay"]
     },
     "decoration.blur.water.duration": {
@@ -2891,7 +3005,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "water"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Water\"."
     },
     "decoration.blur.fluid_jar.color": {
       "type": "string",
@@ -2903,7 +3018,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\"."
     },
     "decoration.blur.fluid_jar.fill_amount": {
       "type": "number",
@@ -2918,7 +3034,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\"."
     },
     "decoration.blur.fluid_jar.speed": {
       "type": "number",
@@ -2933,6 +3050,7 @@
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\".",
       "x-keywords": ["animation"]
     },
     "decoration.blur.fluid_jar.mass": {
@@ -2949,6 +3067,7 @@
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\".",
       "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one."
     },
     "decoration.blur.fluid_jar.turbulence": {
@@ -2964,7 +3083,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\"."
     },
     "decoration.blur.fluid_jar.distortion": {
       "type": "number",
@@ -2979,7 +3099,8 @@
           {"option": "decoration.blur.enabled", "equals": true},
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
-      }
+      },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\"."
     },
     "decoration.blur.fluid_jar.precision": {
       "type": "number",
@@ -2995,6 +3116,7 @@
           {"option": "decoration.blur.variant", "equals": "fluid_jar"}
         ]
       },
+      "x-whenHint": "Only used when \"Blur behind windows\" is on and \"Blur style\" is set to \"Fluid jar\".",
       "x-advanced": true
     },
     "animations.enabled": {
@@ -3009,6 +3131,7 @@
       "title": "Wrap around workspaces",
       "description": "Going from the last workspace to the first slides as if they were side by side.",
       "x-when": {"option": "animations.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Animations\" is on.",
       "x-advanced": true
     },
     "input.kb_layout": {
@@ -3233,6 +3356,7 @@
       "default": "lrm",
       "title": "Buttons for two and three finger taps",
       "x-when": {"option": "input.touchpad.tap_to_click", "equals": true},
+      "x-whenHint": "Only used when \"Tap to click\" is on.",
       "x-advanced": true
     },
     "input.touchpad.middle_button_emulation": {
@@ -3247,7 +3371,8 @@
       "default": true,
       "title": "Tap and drag",
       "description": "Tap, then touch again and move to drag.",
-      "x-when": {"option": "input.touchpad.tap_to_click", "equals": true}
+      "x-when": {"option": "input.touchpad.tap_to_click", "equals": true},
+      "x-whenHint": "Only used when \"Tap to click\" is on."
     },
     "input.touchpad.drag_lock": {
       "type": "integer",
@@ -3261,6 +3386,7 @@
           {"option": "input.touchpad.tap_and_drag", "equals": true}
         ]
       },
+      "x-whenHint": "Only used when \"Tap to click\" and \"Tap and drag\" are on.",
       "x-advanced": true
     },
     "input.touchpad.drag_3fg": {
@@ -3306,6 +3432,7 @@
       "title": "Distance before the focus changes",
       "description": "How far the pointer has to move for the window under it to get the focus.",
       "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-whenHint": "Only used when \"Focus follows the mouse\" is set to \"Always\".",
       "x-advanced": true,
       "$comment": "Hyprland sets no limits. A negative distance means nothing."
     },
@@ -3318,6 +3445,7 @@
       "title": "Dead zone between windows",
       "description": "Makes the area of other windows smaller, so the focus does not change right at their edges.",
       "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-whenHint": "Only used when \"Focus follows the mouse\" is set to \"Always\".",
       "x-advanced": true
     },
     "input.mouse_refocus": {
@@ -3326,6 +3454,7 @@
       "title": "Focus again without crossing an edge",
       "description": "When off, the focus only changes when the pointer crosses the edge of a window.",
       "x-when": {"option": "input.follow_mouse", "equals": 1},
+      "x-whenHint": "Only used when \"Focus follows the mouse\" is set to \"Always\".",
       "x-advanced": true
     },
     "input.swallow_focus_click": {
@@ -3411,6 +3540,7 @@
       "description": "Until it is set, touches go to the monitor in use.",
       "x-defaultFromTarget": true,
       "x-when": {"option": "input.touchdevice.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the touch screen\" is on.",
       "x-keywords": ["touchscreen"]
     },
     "input.touchdevice.transform": {
@@ -3429,6 +3559,7 @@
       "title": "Rotation of the touch screen",
       "description": "Choose the same rotation as the monitor.",
       "x-when": {"option": "input.touchdevice.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the touch screen\" is on.",
       "x-keywords": ["touchscreen", "transform"],
       "x-advanced": true
     },
@@ -3452,6 +3583,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "x-keywords": ["pen", "stylus"]
     },
     "input.tablet.relative_input": {
@@ -3460,6 +3592,7 @@
       "title": "Move the pointer like a mouse",
       "description": "The pointer moves from where it is. When off, each point of the tablet is a point of the screen.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["pen", "stylus"]
     },
     "input.tablet.left_handed": {
@@ -3468,6 +3601,7 @@
       "title": "Left-handed tablet",
       "description": "Turns the tablet upside down, so its buttons are on the other side.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["pen", "stylus"]
     },
     "input.tablet.transform": {
@@ -3486,6 +3620,7 @@
       "title": "Rotation of the tablet",
       "description": "How the tablet is turned.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["pen", "stylus", "transform"],
       "x-advanced": true
     },
@@ -3504,6 +3639,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "$comment": "0.57.1 raised the limit to 5000. The limits here are the ones that every 0.57 version accepts.",
       "x-keywords": ["pen", "stylus", "active area"],
       "x-advanced": true
@@ -3523,6 +3659,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "$comment": "0.57.1 raised the limit to 5000. The limits here are the ones that every 0.57 version accepts.",
       "x-keywords": ["pen", "stylus", "active area"],
       "x-advanced": true
@@ -3543,6 +3680,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "$comment": "Hyprland's default is 0 by 0, which means not set. 0.57.0 takes up to 4000, and from 0.57.1 on the limits are 1 to 100000.",
       "x-keywords": ["pen", "stylus", "region"],
       "x-advanced": true
@@ -3562,6 +3700,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "$comment": "0.57.1 raised the limit to 100000. The limits here are the ones that every 0.57 version accepts.",
       "x-keywords": ["pen", "stylus", "region"],
       "x-advanced": true
@@ -3577,6 +3716,7 @@
           {"option": "input.tablet.relative_input", "equals": false}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Move the pointer like a mouse\" is off.",
       "x-keywords": ["pen", "stylus", "region"],
       "x-advanced": true
     },
@@ -3589,6 +3729,7 @@
       "title": "Pressure where it starts to draw",
       "description": "0.1 is a tenth of what the pen can measure. A number below 0 uses the default of the pen.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["stylus", "tablet"],
       "x-advanced": true
     },
@@ -3601,6 +3742,7 @@
       "title": "Pressure that counts as full",
       "description": "It must be higher than the one where it starts to draw. A number below 0 uses the default of the pen.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["stylus", "tablet"],
       "x-advanced": true
     },
@@ -3612,6 +3754,7 @@
       "title": "Eraser button",
       "description": "On most pens, holding this button turns the pen into an eraser.",
       "x-when": {"option": "input.tablet.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Use the tablet\" is on.",
       "x-keywords": ["stylus", "tablet"],
       "x-advanced": true
     },
@@ -3628,6 +3771,7 @@
           {"option": "input.tablettool.eraser_button_mode", "equals": 1}
         ]
       },
+      "x-whenHint": "Only used when \"Use the tablet\" is on and \"Eraser button\" is set to \"Normal button\".",
       "$comment": "The codes of BTN_STYLUS, BTN_STYLUS2 and BTN_STYLUS3 in Linux.",
       "x-keywords": ["stylus", "tablet"],
       "x-advanced": true
@@ -3726,6 +3870,7 @@
       "title": "Distance that sets the direction",
       "description": "How far the fingers move until the direction is kept.",
       "x-when": {"option": "gestures.workspace_swipe_direction_lock", "equals": true},
+      "x-whenHint": "Only used when \"Keep the direction of the swipe\" is on.",
       "x-keywords": ["swipe"],
       "x-advanced": true
     },
@@ -3742,6 +3887,7 @@
       "title": "Opposite direction on a touch screen",
       "description": "Swiping from the right edge then shows the previous workspace.",
       "x-when": {"option": "gestures.workspace_swipe_touch", "equals": true},
+      "x-whenHint": "Only used when \"Swipe from the edge of the screen\" is on.",
       "x-keywords": ["touchscreen", "swipe", "invert"],
       "x-advanced": true
     },
@@ -3784,6 +3930,7 @@
       "title": "Return to the last place in the window",
       "description": "A jump goes to where the pointer was the last time in that window, not to the middle.",
       "x-when": {"option": "cursor.no_warps", "equals": false},
+      "x-whenHint": "Only used when \"Never move the pointer on its own\" is off.",
       "x-keywords": ["cursor", "warp"]
     },
     "cursor.warp_on_change_workspace": {
@@ -3808,6 +3955,7 @@
       "title": "Pointer after changing to a workspace on another monitor",
       "description": "The pointer goes to that monitor.",
       "x-when": {"option": "cursor.no_warps", "equals": false},
+      "x-whenHint": "Only used when \"Never move the pointer on its own\" is off.",
       "x-keywords": ["cursor"],
       "x-advanced": true
     },
@@ -3986,6 +4134,7 @@
       "title": "Prepare the pointer on the processor",
       "description": "How the image of the pointer gets to the graphics card.",
       "x-when": {"option": "cursor.no_hardware_cursors", "notEquals": 1},
+      "x-whenHint": "Only used when \"Let the graphics card draw the pointer\" is not set to \"No\".",
       "x-keywords": ["hardware cursor", "nvidia"],
       "x-advanced": true
     },
@@ -4163,6 +4312,7 @@
       "title": "Focus follows the mouse while dragging files",
       "description": "Also for text and anything else dragged between apps.",
       "x-when": {"option": "input.follow_mouse", "notEquals": 1},
+      "x-whenHint": "Only used when \"Focus follows the mouse\" is not set to \"Always\".",
       "x-keywords": ["drag and drop"],
       "x-advanced": true
     },
@@ -4188,6 +4338,7 @@
       "title": "Time for the first window to open",
       "description": "An app that takes longer opens on the workspace in use.",
       "x-when": {"option": "misc.initial_workspace_tracking", "equals": 1},
+      "x-whenHint": "Only used when \"Open apps on the workspace they were started from\" is set to \"First window\".",
       "x-advanced": true
     },
     "misc.close_special_on_empty": {
@@ -4212,6 +4363,7 @@
       "title": "Windows that can be replaced",
       "description": "A regular expression for the whole class of the window, such as kitty|foot. Nothing is replaced until it is set.",
       "x-when": {"option": "misc.enable_swallow", "equals": true},
+      "x-whenHint": "Only used when \"Replace the window an app was started from\" is on.",
       "x-keywords": ["swallow", "terminal"]
     },
     "misc.swallow_exception_regex": {
@@ -4222,6 +4374,7 @@
       "title": "Except windows with this title",
       "description": "A regular expression for the whole title. A window that matches it is never replaced.",
       "x-when": {"option": "misc.enable_swallow", "equals": true},
+      "x-whenHint": "Only used when \"Replace the window an app was started from\" is on.",
       "x-keywords": ["swallow"],
       "x-advanced": true
     },
@@ -4274,6 +4427,7 @@
       "description": "Which of the three to show.",
       "x-apply": "restart",
       "x-when": {"option": "misc.disable_hyprland_logo", "equals": false},
+      "x-whenHint": "Only used when \"Hide Hyprland's wallpaper\" is off.",
       "x-keywords": ["logo", "anime"]
     },
     "misc.background_color": {
@@ -4300,6 +4454,7 @@
       "description": "The alpha of the color sets how much of it is seen.",
       "x-apply": "restart",
       "x-when": {"option": "misc.disable_splash_rendering", "equals": false},
+      "x-whenHint": "Only used when \"Hide the phrase on the background\" is off.",
       "x-keywords": ["splash"],
       "x-advanced": true
     },
@@ -4314,6 +4469,7 @@
       "x-defaultFromTarget": true,
       "x-apply": "restart",
       "x-when": {"option": "misc.disable_splash_rendering", "equals": false},
+      "x-whenHint": "Only used when \"Hide the phrase on the background\" is off.",
       "x-keywords": ["splash"],
       "x-advanced": true
     },
@@ -4377,6 +4533,7 @@
       "title": "Blur what is behind the lock screen",
       "description": "Only seen with a see-through lock screen.",
       "x-when": {"option": "misc.session_lock_xray", "equals": true},
+      "x-whenHint": "Only used when \"Keep windows behind the lock screen\" is on.",
       "x-keywords": ["lock"],
       "x-advanced": true
     },
@@ -4415,6 +4572,7 @@
       "title": "Checks without an answer",
       "description": "How many in a row until the message shows. There is one every 1.5 seconds.",
       "x-when": {"option": "misc.enable_anr_dialog", "equals": true},
+      "x-whenHint": "Only used when \"Ask what to do with the app\" is on.",
       "x-keywords": ["anr"],
       "x-advanced": true
     },
@@ -4512,6 +4670,7 @@
       "title": "Turn HDR on for full-screen HDR apps",
       "description": "Only on monitors that have HDR.",
       "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-whenHint": "Only used when \"Color management\" is on.",
       "x-keywords": ["hdr"]
     },
     "render.cm_sdr_eotf": {
@@ -4529,6 +4688,7 @@
       "description": "Dark tones look lighter with one curve and darker with the other. For apps without HDR.",
       "x-apply": "restart",
       "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-whenHint": "Only used when \"Color management\" is on.",
       "$comment": "Part of the change is seen at once, but the monitors only follow it when they are set up again.",
       "x-keywords": ["sdr", "gamma", "eotf"],
       "x-advanced": true
@@ -4578,6 +4738,7 @@
       "title": "Night light in full screen",
       "description": "For full-screen windows whose colors the graphics card converts.",
       "x-when": {"option": "render.non_shader_cm", "notEquals": 3},
+      "x-whenHint": "Only used when \"Let the graphics card convert colors\" is not set to \"No, and ignore differences\".",
       "x-keywords": ["hyprsunset"],
       "x-advanced": true
     },
@@ -4737,6 +4898,7 @@
       "description": "Hyprland calls it experimental. When off, apps get the first version.",
       "x-apply": "restart",
       "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-whenHint": "Only used when \"Color management\" is on.",
       "x-keywords": ["wayland", "protocol"],
       "x-advanced": true
     },
@@ -4753,6 +4915,7 @@
       "title": "Tell apps that HDR is preferred",
       "description": "For apps that only use HDR when the monitor is already in HDR.",
       "x-when": {"option": "render.cm_enabled", "equals": true},
+      "x-whenHint": "Only used when \"Color management\" is on.",
       "x-keywords": ["hdr", "games"],
       "x-advanced": true
     },
@@ -4779,6 +4942,7 @@
       "title": "Do not scale X11 apps",
       "description": "On monitors with a scale, they become sharp but small, unless the app has a scale of its own.",
       "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Run X11 apps\" is on.",
       "x-keywords": ["xwayland", "hidpi", "blurry"]
     },
     "xwayland.use_nearest_neighbor": {
@@ -4787,6 +4951,7 @@
       "title": "Sharp pixels in scaled X11 apps",
       "description": "When off, they look blurry instead of pixelated.",
       "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Run X11 apps\" is on.",
       "x-keywords": ["xwayland", "hidpi", "blurry"]
     },
     "xwayland.create_abstract_socket": {
@@ -4796,6 +4961,7 @@
       "description": "A second way for apps to connect. Sandboxes such as Flatpak have more trouble blocking it.",
       "x-apply": "restart",
       "x-when": {"option": "xwayland.enabled", "equals": true},
+      "x-whenHint": "Only used when \"Run X11 apps\" is on.",
       "x-keywords": ["xwayland", "flatpak"],
       "x-advanced": true
     },
