@@ -574,10 +574,18 @@ class TestTargetStore : public QObject
     {
         const TargetStore files = store();
         const fs::path monitors = m_config / "monitors";
-        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors}));
+        std::vector<fs::path> places = files.placesToWatch();
+        const auto isThere = [&places](const fs::path &place) {
+            return std::ranges::find(places, place) != places.end();
+        };
+        QCOMPARE(places.size(), std::size_t{4});
+        QVERIFY(isThere(m_main) && isThere(monitors) && isThere(m_own));
+        QVERIFY(!isThere(m_monitor));
         fs::create_directories(monitors / "DP-1");
         fs::create_directories(monitors / "bad name");
-        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors, m_monitor}));
+        places = files.placesToWatch();
+        QCOMPARE(places.size(), std::size_t{5});
+        QVERIFY(isThere(m_monitor));
     }
 
     // ---- saving --------------------------------------------------------------------------------

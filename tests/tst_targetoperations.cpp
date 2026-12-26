@@ -967,6 +967,38 @@ class TestTargetOperations : public QObject
         QVERIFY(m_target->readOnlyFiles().isEmpty());
     }
 
+    // HyprConfig never reads the file it owns again, but whether it can write it counts at once
+    // too.
+    void anOwnFileThatCanBeWrittenAgain()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        const fs::path folder = m_own.parent_path();
+        fs::create_directories(folder);
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        open();
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_target->readOnlyFiles(),
+                 QStringList{QStringLiteral("~/config/hypr/hyprconfig.lua")});
+        QCOMPARE(option("gap")->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(option("size")->editable());
+
+        fs::permissions(folder, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("gap")->set(2).ok());
+        save();
+        QVERIFY(fs::exists(m_own));
+
+        // And the other way round, now that the file is there.
+        fs::permissions(m_own, fs::perms::owner_read);
+        QTRY_VERIFY(!option("gap")->editable());
+        QVERIFY(m_reloaded.isEmpty());
+        fs::permissions(m_own, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
+    }
+
     void aFileThatWaitsIsReadOnceNothingIsUnsaved_data()
     {
         QTest::addColumn<bool>("discard");

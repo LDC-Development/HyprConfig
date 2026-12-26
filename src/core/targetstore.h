@@ -135,7 +135,8 @@ class TargetStore
     //
     // A file that HyprConfig owns is never read, so a change of it is for save() to find.
     [[nodiscard]] OutsideChanges readChanged(std::span<const ValueChange> unsaved);
-    // Where another program can change something that readChanged() finds, for FileWatch.
+    // Where another program can change something that readChanged() finds, for FileWatch. Also the
+    // files that HyprConfig owns, for whether they can be written.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
     // Writes the changes, each made from what values() has. Before that:

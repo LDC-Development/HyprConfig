@@ -416,9 +416,6 @@ std::vector<fs::path> TargetStore::placesToWatch() const
 {
     std::vector<fs::path> places;
     for (const Group &group : m_groups) {
-        if (group.state.has_value()) {
-            continue;
-        }
         places.push_back(group.file.path);
         if (group.file.fileName.empty()) {
             continue;
