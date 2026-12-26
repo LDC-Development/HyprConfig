@@ -152,14 +152,25 @@ std::string lostInUpdate(std::span<const schema::SchemaFile> schemas,
 {
     std::vector<core::FileTree> files = filesOf(older, locations);
     const schema::Version version = newer.catalog.versions.min();
-    std::vector<core::ChosenMigration> all(
-        core::findMigrations(schemas, locations, version, files).size());
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        all[i].found = i;
-    }
-    auto changed = core::applyMigrations(schemas, locations, version, files, all);
-    for (core::FileTree &file : std::get<std::vector<core::FileTree>>(changed)) {
-        *std::ranges::find(files, file.pathRoot, &core::FileTree::pathRoot) = std::move(file);
+    // A migration can make another one possible, so this goes on until none is left. The app would
+    // offer the user two that lead into each other forever.
+    constexpr int kMostRounds = 20;
+    for (int round = 0;; ++round) {
+        std::vector<core::ChosenMigration> all(
+            core::findMigrations(schemas, locations, version, files).size());
+        if (all.empty()) {
+            break;
+        }
+        if (round == kMostRounds) {
+            return "the migrations never end";
+        }
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            all[i].found = i;
+        }
+        auto changed = core::applyMigrations(schemas, locations, version, files, all);
+        for (core::FileTree &file : std::get<std::vector<core::FileTree>>(changed)) {
+            *std::ranges::find(files, file.pathRoot, &core::FileTree::pathRoot) = std::move(file);
+        }
     }
 
     std::string lost;
