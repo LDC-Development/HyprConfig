@@ -1792,6 +1792,7 @@
       "x-itemKey": "name",
       "title": "Rules for windows",
       "description": "What happens with certain windows. A later rule wins over an earlier one, and all of them over the ones in your own files.",
+      "x-advanced": true,
       "x-keywords": ["window rule", "float", "opacity", "class"]
     },
     "workspace_rules": {
@@ -1864,6 +1865,7 @@
       "x-uniqueBy": ["workspace"],
       "title": "Rules for workspaces",
       "description": "Where a workspace is and how it looks, instead of the settings for all of them.",
+      "x-advanced": true,
       "x-keywords": ["workspace rule", "monitor", "layout"]
     },
     "variables": {
@@ -1945,6 +1947,7 @@
       "title": "Environment variables",
       "description": "Hints for the apps that Hyprland starts. An app reads them when it opens, and one that you take away here stays until you log out.",
       "x-apply": "restart",
+      "x-advanced": true,
       "x-keywords": ["env", "environment", "nvidia", "cursor", "qt", "gtk"]
     },
     "general.gaps_in": {
