@@ -3,6 +3,7 @@
 #include "core/luawriter.h"
 #include "core/module.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -26,6 +27,17 @@ class FakeModule : public hyprconfig::core::Module
            std::span<const hyprconfig::core::StoredValue> values) const override
     {
         return "return " + std::to_string(values.size()) + "\n";
+    }
+
+    // Line 1 is for the first item of the first value, line 2 for the second one, and so on.
+    [[nodiscard]] std::optional<hyprconfig::core::RenderedItem>
+    itemAt(const std::filesystem::path & /*path*/,
+           std::span<const hyprconfig::core::StoredValue> values, std::size_t line) const override
+    {
+        if (values.empty() || line == 0 || line > values.front().value.items().size()) {
+            return std::nullopt;
+        }
+        return hyprconfig::core::RenderedItem{.value = 0, .item = line - 1};
     }
 
     void apply(const hyprconfig::core::SaveReport &report) override

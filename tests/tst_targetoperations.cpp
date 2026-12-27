@@ -168,7 +168,9 @@ class TestModule : public FakeModule
                        core::OutsideAnswer::UserConfig userConfig = {})
     {
         using Value = core::OutsideAnswer::Value;
-        core::OutsideAnswer answer{.number = questions.back().number, .known = known, .values = {}};
+        core::OutsideAnswer answer;
+        answer.number = questions.back().number;
+        answer.known = known;
         answer.userConfig = userConfig;
         for (const char *text : values) {
             Value value{.state = Value::State::NotSet, .value = {}};

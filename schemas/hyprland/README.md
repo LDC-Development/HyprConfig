@@ -75,6 +75,8 @@ A value the schema accepts must work in every version of its file.
   Linux. Hyprland takes the number of any button.
 - **`render.cm_sdr_eotf`:** four of the five names. `auto` is left out, because it ends up the same
   as `gamma22`, and so are the numbers from 0 to 3, which are other names for the same four.
+- **`touchpad_gestures`, `speed`:** from 0.2. Hyprland announces 0.1 and refuses it, for the reason of
+  the last point here.
 - **`quirks.skip_non_kms_dmabuf_formats` (0.57):** on in 0.57.0 and off from 0.57.1 on. It uses
   `x-defaultFromTarget`.
 - **`input.accel_profile`, `input.scroll_method`, the inactive shadow and glow colors:** Hyprland's

@@ -40,7 +40,7 @@ const json::Value *member(const json::Value &object, std::string_view name, json
 // The modifiers that a key combination can have, in its order, with the bit of each in Hyprland.
 struct Modifier
 {
-    std::int64_t bit;
+    std::uint32_t bit;
     std::string_view name;
 };
 
@@ -52,9 +52,12 @@ constexpr auto kModifiers = std::to_array<Modifier>({
 });
 
 // The keys of a shortcut, as `key-combination` has them. Nothing when that can't say them.
-std::optional<std::string> keysOf(std::int64_t modifiers, std::string_view key,
-                                  std::int64_t keycode)
+std::optional<std::string> keysOf(std::int64_t modmask, std::string_view key, std::int64_t keycode)
 {
+    if (!std::in_range<std::uint32_t>(modmask)) {
+        return std::nullopt;
+    }
+    auto modifiers = static_cast<std::uint32_t>(modmask);
     std::string keys;
     for (const auto &[bit, name] : kModifiers) {
         if ((modifiers & bit) != 0) {

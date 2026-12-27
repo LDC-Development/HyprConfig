@@ -25,7 +25,7 @@ using MadeValue = std::optional<core::json::Value>;
 struct CallField
 {
     core::LuaCode name = "";
-    std::string_view field = {}; // the field of the item that has the value as Hyprland takes it
+    std::string_view field = ""; // the field of the item that has the value as Hyprland takes it
     // Or what makes the value from the item, when Hyprland wants another one.
     MadeValue (*make)(const core::json::Value &item) = nullptr;
 };
