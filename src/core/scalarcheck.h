@@ -35,6 +35,9 @@ inline constexpr std::size_t kMaxInputDeviceLength = 128;
 inline constexpr std::size_t kMaxGlobalShortcutLength = 256;
 inline constexpr std::size_t kMaxEnvironmentValueLength = 256;
 
+// §5.3: the longest code of a keyboard layout, of a variant and of an option.
+inline constexpr std::size_t kMaxXkbCodeLength = 64;
+
 // §5.3: the limits of a `hyprland-option` name.
 inline constexpr std::size_t kMaxHyprlandOptionLength = 128;
 inline constexpr std::size_t kMaxHyprlandOptionSegments = 8;
@@ -57,6 +60,9 @@ enum class Format : std::uint8_t
     InputDevice,
     GlobalShortcut,
     EnvironmentValue,
+    XkbLayouts,
+    XkbVariants,
+    XkbOptions,
 };
 
 // The format named `name` exactly as the contract writes it (`color`, `font-family`, …), or
@@ -110,6 +116,17 @@ enum class Format : std::uint8_t
 
 // §5.3 `environment-value`: no `/`, so it never names a file, and no control character.
 [[nodiscard]] bool isEnvironmentValue(std::string_view text);
+
+// §5.3 `xkb-layouts`, `xkb-variants` and `xkb-options`: codes of keyboard layouts such as `br`, of
+// a variant for each of them, or empty for none, and of options such as `grp:alt_shift_toggle`,
+// with a
+// `,` between them. An empty text is none. Syntax only: the system may not know a code.
+[[nodiscard]] bool isXkbLayouts(std::string_view text);
+[[nodiscard]] bool isXkbVariants(std::string_view text);
+[[nodiscard]] bool isXkbOptions(std::string_view text);
+
+// Whether `text` is strict UTF-8 of 1 to `most` code points, none of them a control character.
+[[nodiscard]] bool isLine(std::string_view text, std::size_t most);
 
 // Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name`, `workspace` and
 // `regex` have no syntax of their own (only the string rules apply), so they always match.

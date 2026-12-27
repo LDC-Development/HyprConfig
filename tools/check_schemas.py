@@ -499,6 +499,12 @@ MONITOR_MODE_RE = re.compile(
 MONITOR_POSITION_RE = re.compile(r"auto(-(left|right|up|down))?|-?[0-9]{1,6}x-?[0-9]{1,6}")
 KEY_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
 KEY_NUMBER_RE = re.compile(r"(code|mouse):([1-9][0-9]{0,4})")
+# Codes of the keyboard's settings, with a `,` between them. A variant can be empty.
+XKB_RES = {
+    "xkb-layouts": re.compile(r"([A-Za-z0-9_-]{1,64}(,[A-Za-z0-9_-]{1,64})*)?"),
+    "xkb-variants": re.compile(r"[A-Za-z0-9_-]{0,64}(,[A-Za-z0-9_-]{0,64})*"),
+    "xkb-options": re.compile(r"([A-Za-z0-9_:+.-]{1,64}(,[A-Za-z0-9_:+.-]{1,64})*)?"),
+}
 
 # The modifiers of a key combination, in the one order they can have, and every word that Hyprland
 # takes for a modifier.
@@ -562,6 +568,8 @@ def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
         return bool(MONITOR_MODE_RE.fullmatch(text))
     if name == "monitor-position":
         return bool(MONITOR_POSITION_RE.fullmatch(text))
+    if name in XKB_RES:
+        return bool(XKB_RES[name].fullmatch(text))
     checks = {
         "hyprland-option": is_hyprland_option,
         "key-combination": is_key_combination,
@@ -572,6 +580,17 @@ def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
     if name in checks:
         return checks[name](text)
     return True  # the other formats have no syntax of their own
+
+
+def wrong_xkb_format(formats: list[str | None]) -> tuple[int, str] | None:
+    """Which of the nodes that are together, the fields of a group or the options of a section,
+    breaks the rule about the `xkb-` formats (section 5.3), and why."""
+    for i, name in enumerate(formats):
+        if name in XKB_RES and name in formats[:i]:
+            return i, f"another one here has the format {name}"
+    if "xkb-variants" in formats and "xkb-layouts" not in formats:
+        return formats.index("xkb-variants"), "needs one with the format xkb-layouts next to it"
+    return None
 
 
 def fold(text: str) -> str:
@@ -654,6 +673,9 @@ class Values:
 
     def resolve(self, node: dict[str, Any]) -> dict[str, Any]:
         return self.defs[node["$ref"].removeprefix("#/$defs/")] if "$ref" in node else node
+
+    def format_of(self, node: dict[str, Any]) -> str | None:
+        return self.resolve(node).get("format") if self.can_resolve(node) else None
 
     def issues(self, node: dict[str, Any], value: Any, at: Path_ = (), *,
                is_default: bool = False) -> Iterator[Issue]:
@@ -1020,6 +1042,9 @@ class Nodes:
             if "x-when" in child:
                 yield from self._field_condition(
                     node, name, step(step(step(where, "properties"), name), "x-when"))
+        formats = [self.values.format_of(child) for child in node["properties"].values()]
+        if wrong := wrong_xkb_format(formats):
+            yield Problem(step(step(where, "properties"), list(names)[wrong[0]]), wrong[1])
         for key in ("required", "x-order"):
             listed = node.get(key, [])
             if len(set(listed)) != len(listed):
@@ -1224,6 +1249,10 @@ class DocumentChecker:
                     elif option in placed:
                         yield Problem(entry, f"option {option} is already in a section")
                     placed.add(option)
+                formats = [self.nodes.values.format_of(self.options.get(option, {}))
+                           for option in section["options"]]
+                if wrong := wrong_xkb_format(formats):
+                    yield Problem(step(step(place, "options"), wrong[0]), wrong[1])
         for option in sorted(self.options.keys() - placed):
             yield Problem(step("/options", option), "is in no section")
 

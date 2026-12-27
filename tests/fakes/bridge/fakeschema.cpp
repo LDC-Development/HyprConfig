@@ -109,6 +109,12 @@ FakeValueSchema::Format toFormat(std::optional<schema::Format> format)
         return FakeValueSchema::GlobalShortcut;
     case schema::Format::EnvironmentValue:
         return FakeValueSchema::EnvironmentValue;
+    case schema::Format::XkbLayouts:
+        return FakeValueSchema::XkbLayouts;
+    case schema::Format::XkbVariants:
+        return FakeValueSchema::XkbVariants;
+    case schema::Format::XkbOptions:
+        return FakeValueSchema::XkbOptions;
     }
     return FakeValueSchema::NoFormat;
 }

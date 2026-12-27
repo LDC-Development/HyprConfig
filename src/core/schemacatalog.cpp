@@ -448,6 +448,14 @@ ParsedSection parseSection(const json::Value &node, const Catalog &catalog,
         placed[*index] = true;
         section.options.push_back(*index);
     }
+    std::vector<const ValueSchema *> values;
+    values.reserve(section.options.size());
+    for (const std::size_t option : section.options) {
+        values.push_back(&catalog.options[option].value);
+    }
+    if (const std::optional<WrongXkbFormat> wrong = checkXkbFormats(values)) {
+        return inChild(error(wrong->code, wrong->node), at);
+    }
     return section;
 }
 

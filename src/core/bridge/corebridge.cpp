@@ -72,6 +72,32 @@ QList<TargetBridge *> CoreBridge::targets() const
     return targets;
 }
 
+const core::KeyboardNames &CoreBridge::keyboardNames()
+{
+    if (!m_keyboard) {
+        m_keyboard = core::readKeyboardNames(core::keyboardFolders(), toText(m_language));
+    }
+    return *m_keyboard;
+}
+
+QList<KeyboardLayoutValue> CoreBridge::keyboardLayouts()
+{
+    QList<KeyboardLayoutValue> all;
+    for (const core::KeyboardLayout &layout : keyboardNames().layouts) {
+        all.append(KeyboardLayoutValue::from(layout));
+    }
+    return all;
+}
+
+QList<KeyboardOptionGroupValue> CoreBridge::keyboardOptions()
+{
+    QList<KeyboardOptionGroupValue> all;
+    for (const core::KeyboardOptionGroup &group : keyboardNames().options) {
+        all.append(KeyboardOptionGroupValue::from(group));
+    }
+    return all;
+}
+
 TargetBridge *CoreBridge::target(const QString &id) const
 {
     const auto found = std::ranges::find(m_targets, id, &TargetBridge::id);
