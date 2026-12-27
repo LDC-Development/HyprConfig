@@ -239,6 +239,12 @@ class TestTargetTrial : public QObject
             };
             answer.globalShortcuts.push_back({.name = "app:it", .description = "Does it"});
             answer.globalShortcuts.push_back({.name = "no name", .description = ""});
+            using Kind = core::InputDevice::Kind;
+            answer.inputDevices = {
+                {.name = "a", .kind = Kind::Mouse},
+                {.name = "b", .kind = Kind::Touchpad},
+                {.name = "c", .kind = Kind::Keyboard},
+            };
         }
         emit m_module->outsideAnswered(answer);
         QCoreApplication::processEvents();
@@ -347,6 +353,7 @@ class TestTargetTrial : public QObject
         const OptionBridge *screens = option("screens");
         const QSignalSpy items(screens, &OptionBridge::itemsOutsideChanged);
         const QSignalSpy offers(m_target.get(), &TargetBridge::globalShortcutsChanged);
+        const QSignalSpy devices(m_target.get(), &TargetBridge::inputDevicesChanged);
         QVERIFY(!screens->itemsOutsideKnown());
         QVERIFY(screens->itemsOutside().isEmpty());
 
@@ -360,6 +367,13 @@ class TestTargetTrial : public QObject
             {.name = QStringLiteral("app:it"), .description = QStringLiteral("Does it")},
         };
         QCOMPARE(m_target->globalShortcuts(), offered);
+        QCOMPARE(devices.count(), 1);
+        const QList<InputDeviceValue> connected = {
+            {.name = QStringLiteral("a"), .kind = QStringLiteral("mouse")},
+            {.name = QStringLiteral("b"), .kind = QStringLiteral("touchpad")},
+            {.name = QStringLiteral("c"), .kind = QStringLiteral("keyboard")},
+        };
+        QCOMPARE(m_target->inputDevices(), connected);
 
         // Unsaved changes do not change what is set elsewhere.
         QVERIFY(setScreens({screen("DP-9", 1)}));
@@ -375,6 +389,7 @@ class TestTargetTrial : public QObject
         answerOutside(nullptr);
         QVERIFY(!screens->itemsOutsideKnown());
         QVERIFY(m_target->globalShortcuts().isEmpty());
+        QVERIFY(m_target->inputDevices().isEmpty());
         QCOMPARE(items.count(), 3);
     }
 

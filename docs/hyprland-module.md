@@ -33,6 +33,12 @@ not know is left out. A test checks that it knows all that the schemas offer.
 - **Environment variables** come first in the file, before `hl.config`. Every program that Hyprland
   starts gets them, so their names are a closed list in the schema. A test has the same list, so a new
   name is always a change of both. The module also leaves out any name that starts with `LD_`.
+- **Devices** (`devicecalls.h`): only the settings that count for the kind of device, and none that the
+  user did not set.
+- **Animations** (`animationcalls.h`): the speed of all of them is 5 curves and 31 animations, those of
+  Hyprland's example and the ones that follow them. A spring has no duration in Hyprland, so it gets
+  another stiffness and damping instead. The names of our curves start with `hyprconfig_`, so none of
+  the user's own changes.
 
 The user's own config loads it with `require("hyprconfig")`. The app shows that line and never
 opens the user's files (`CLAUDE.md`).
@@ -45,7 +51,7 @@ One, `hyprctl`:
 |---|---|---|
 | `hyprctl reload` | After a save, an undo or a migration that wrote the file, and to take back a change that was tried (§6) | 4 seconds, 4 KiB of output |
 | `hyprctl eval <calls>` | When the user tries a change of the monitors (§6) | 4 seconds, 4 KiB of output |
-| `hyprctl -j binds` and `hyprctl -j globalshortcuts` | After the questions about options (§5) | 2 seconds, 1 MiB of output |
+| `hyprctl -j binds`, `hyprctl -j globalshortcuts` and `hyprctl -j devices` | After the questions about options (§5) | 2 seconds, 1 MiB of output |
 | `hyprctl -j --batch "configerrors;getoption <name>;…"` | When the app starts, after each operation, and when the user comes back to the window: as often as it takes to ask about every option, about 15 times (§5) | 2 seconds, 64 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
@@ -143,6 +149,11 @@ after the options, the module asks for the things themselves, where Hyprland can
   `catchall`. For keys held together that are no modifiers, Hyprland only tells the last one, so
   `SUPER + A + B` looks like `SUPER + B`.
 - `globalshortcuts` has what running programs offer.
+- `devices` has the connected mice, touchpads and keyboards. Hyprland lists touchpads as mice, so the
+  module goes by the name: with `touchpad` or `trackpad` in it. For a keyboard without a layout it
+  answers with something that is no JSON (`none`), and then the app has no devices to offer.
+- Nobody asks for the animations. Hyprland does not tell which file set one, and only the last one
+  counts, so there is no clash to warn about.
 - Gestures can't be listed. When the user's own files have the same one, Hyprland keeps that one and
   reports an error for the line of `hyprconfig.lua`. The module knows this error by its text, and the
   core tells the user which gesture it is.

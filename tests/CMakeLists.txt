@@ -355,6 +355,34 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_devicecalls tst_devicecalls.cpp listcallstext.h luarunner.h)
+target_link_libraries(tst_devicecalls PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_devicecalls PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_devicecalls)
+
+add_test(NAME devicecalls COMMAND tst_devicecalls)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(devicecalls PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
+
+qt_add_executable(tst_animationcalls tst_animationcalls.cpp listcallstext.h luarunner.h)
+target_link_libraries(tst_animationcalls PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_animationcalls PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_animationcalls)
+
+add_test(NAME animationcalls COMMAND tst_animationcalls)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(animationcalls PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
+
 qt_add_executable(tst_storedcolor tst_storedcolor.cpp)
 target_link_libraries(tst_storedcolor PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_storedcolor)

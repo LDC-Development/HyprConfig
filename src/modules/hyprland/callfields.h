@@ -16,7 +16,7 @@ namespace hyprconfig::modules::hyprland {
 struct ItemCall
 {
     core::LuaText text;
-    std::size_t item = 0; // index in the list
+    std::optional<std::size_t> item = std::nullopt; // index in the list. None for one number
 };
 
 using MadeValue = std::optional<core::json::Value>;

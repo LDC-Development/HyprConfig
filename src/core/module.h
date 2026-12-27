@@ -154,6 +154,22 @@ struct GlobalShortcut
     friend bool operator==(const GlobalShortcut &, const GlobalShortcut &) = default;
 };
 
+// A connected device that has settings of its own, for the format `input-device`.
+struct InputDevice
+{
+    enum class Kind : std::uint8_t
+    {
+        Mouse,
+        Touchpad,
+        Keyboard,
+    };
+
+    std::string name; // as the program calls it
+    Kind kind = Kind::Mouse;
+
+    friend bool operator==(const InputDevice &, const InputDevice &) = default;
+};
+
 // The answer of a module (§5.3).
 struct OutsideAnswer
 {
@@ -202,6 +218,7 @@ struct OutsideAnswer
     bool known = false;
     std::vector<Value> values;    // one for each option of the question, in the same order
     std::vector<Refused> refused; // also when `known` is false
+    std::vector<InputDevice> inputDevices;
     std::vector<GlobalShortcut> globalShortcuts;
     UserConfig userConfig = UserConfig::Own;
 };

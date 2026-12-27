@@ -379,6 +379,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
         emit restartNeededChanged();
     }
+    tell(&State::inputDevices, &TargetBridge::inputDevicesChanged);
     tell(&State::globalShortcuts, &TargetBridge::globalShortcutsChanged);
     tell(&State::trying, &TargetBridge::tryingChanged);
     tell(&State::trySecondsLeft, &TargetBridge::trySecondsLeftChanged);

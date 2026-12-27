@@ -19,8 +19,9 @@ namespace hyprconfig::modules::hyprland {
 
 struct ListCall
 {
-    std::string text;        // one line of Lua
-    core::RenderedItem from; // the item that it is for
+    std::string text; // one line of Lua
+    // The item that it is for. None when the value is no list.
+    std::optional<core::RenderedItem> from = std::nullopt;
 };
 
 // All the calls for one list.

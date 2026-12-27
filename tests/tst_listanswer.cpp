@@ -63,6 +63,8 @@ class ListAnswerTest : public QObject
     void shortcuts();
     void whatIsNoListOfShortcuts();
     void globalShortcuts();
+    void devices();
+    void whatIsNoListOfDevices();
     void errorsInOurFile_data();
     void errorsInOurFile();
 };
@@ -150,6 +152,63 @@ void ListAnswerTest::globalShortcuts()
     QVERIFY(!readGlobalShortcuts("none").has_value());
     QVERIFY(!readGlobalShortcuts(R"([{"name": "a:b"}])").has_value());
     QVERIFY(!readGlobalShortcuts(R"([{"name": 1, "description": ""}])").has_value());
+}
+
+// As Hyprland prints it, but for the fields that nobody reads.
+void ListAnswerTest::devices()
+{
+    using Kind = core::InputDevice::Kind;
+    const std::vector<core::InputDevice> found = readDevices(R"({
+"mice": [
+    {
+        "address": "0x5581", "name": "logitech-g502-1",
+        "defaultSpeed": 0.00000, "scrollFactor": -1.00
+    },    {
+        "address": "0x5582", "name": "elan1200:00-04f3:3022-touchpad",
+        "defaultSpeed": 0.00000, "scrollFactor": -1.00
+    },    {"address": "0x5583", "name": "apple-inc.-magic-trackpad-2"}
+],
+"keyboards": [
+    {"address": "0x5584", "name": "at-translated-set-2-keyboard", "main": true},
+    {"address": "0x5585", "name": "keyboard-with-a-touchpad"}
+],
+"tablets": [
+    {"address": "0x5586", "type": "tabletPad", "belongsTo": {"address": "0x0", "name": "wacom"}}
+],
+"touch": [
+
+],
+"switches": [
+    {"address": "0x5587", "name": "Lid Switch"}
+]
+}
+)");
+    const std::vector<core::InputDevice> expected = {
+        {.name = "logitech-g502-1", .kind = Kind::Mouse},
+        {.name = "elan1200:00-04f3:3022-touchpad", .kind = Kind::Touchpad},
+        {.name = "apple-inc.-magic-trackpad-2", .kind = Kind::Touchpad},
+        {.name = "at-translated-set-2-keyboard", .kind = Kind::Keyboard},
+        {.name = "keyboard-with-a-touchpad", .kind = Kind::Keyboard},
+    };
+    QCOMPARE(found, expected);
+}
+
+void ListAnswerTest::whatIsNoListOfDevices()
+{
+    QCOMPARE(readDevices(R"({"mice": [{"name": "a"}], "keyboards": []})").size(), std::size_t{1});
+    for (
+        const char *output : {
+            "",
+            "unknown request",
+            "[]",
+            R"({"mice": [{"name": "a"}]})",
+            R"({"mice": {"name": "a"}, "keyboards": []})",
+            R"({"mice": [{"name": "a"}], "keyboards": [{"name": 5}]})",
+            R"({"mice": [{"name": "a"}], "keyboards": ["b"]})",
+            R"({"mice": [{"name": "a"}], "keyboards": [{"name": "b", "active_layout_index": none}]})",
+        }) {
+        QVERIFY2(readDevices(output).empty(), output);
+    }
 }
 
 void ListAnswerTest::errorsInOurFile_data()

@@ -25,6 +25,15 @@ answer() {
 }
 
 case "$*" in
+"-j binds")
+    printf '[{"modmask": 64, "submap": "", "key": "Q", "keycode": 0, "catch_all": false, '
+    printf '"description": "", "dispatcher": "HL.Dispatcher(window.close)"}]\n'
+    ;;
+"-j globalshortcuts") echo '[{"name": "example:launcher", "description": "Open the launcher"}]' ;;
+"-j devices")
+    printf '{"mice": [{"name": "example-mouse"}, {"name": "example-touchpad"}], '
+    printf '"keyboards": [{"name": "example-keyboard"}]}\n'
+    ;;
 "-j version") echo '{"version": "0.57.2"}' ;;
 "-j status") echo '{"configProvider": "lua", "backend": "wayland"}' ;;
 "-j --batch "*)
@@ -39,7 +48,7 @@ case "$*" in
     ;;
 "reload" | "eval "*) echo ok ;;
 *)
-    echo "fake-hyprctl: it only knows '-j version', '-j status', '-j --batch', 'reload' and 'eval'" >&2
+    echo "fake-hyprctl: it does not know this call" >&2
     exit 64
     ;;
 esac

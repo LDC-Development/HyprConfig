@@ -1,9 +1,13 @@
 # The Hyprland module (docs/hyprland-module.md).
 qt_add_library(hyprconfig_hyprland STATIC
+    animationcalls.cpp
+    animationcalls.h
     callfields.cpp
     callfields.h
     configtext.cpp
     configtext.h
+    devicecalls.cpp
+    devicecalls.h
     gesturecalls.cpp
     gesturecalls.h
     hyprland.cpp
