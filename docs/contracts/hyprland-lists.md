@@ -247,8 +247,8 @@ Hyprland's own example, and 2 is twice as fast.
 - Hyprland has no single speed. It keeps one for each animation, and most configurations set about 17
   of them. So with this option the module writes the animations of Hyprland's example configuration,
   with their curves and styles, and each duration divided by the number.
-- Hyprland does not use the duration of an animation with a spring. There, the number changes the spring
-  itself: its square times the stiffness, and it times the damping.
+- Hyprland does not use the duration of an animation with a spring. There, the spring itself changes:
+  its damping is multiplied by the number, and its stiffness by the square of the number.
 - An animation that the example leaves out follows another one in Hyprland, such as `windowsMove`, which
   follows `windows`. The module writes it like that one, or it would keep the speed that the user's own
   files give it. Only `borderangle`, `shadowangle` and `glowangle` are never written: they turn colors
