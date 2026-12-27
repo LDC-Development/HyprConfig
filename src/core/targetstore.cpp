@@ -415,20 +415,16 @@ TargetValues TargetStore::values() const
 
 // ---- saving ------------------------------------------------------------------------------------
 
-StoreResult TargetStore::save(std::span<const ValueChange> changes)
+TargetStore::Changed TargetStore::change(std::span<const ValueChange> changes) const
 {
-    if (!m_loaded) {
-        return failed(IssueCode::TargetNotReady);
-    }
-
+    Changed result;
     // Each change goes to one file.
     std::map<FileId, std::vector<ValueChange>> byFile;
-    std::vector<Issue> issues;
     for (const ValueChange &change : changes) {
         if (auto id = fileOf(change)) {
             byFile[*std::move(id)].push_back(change);
         } else {
-            issues.push_back({
+            result.issues.push_back({
                 .code = IssueCode::NotInScope,
                 .path = {},
                 .optionId = m_schema.catalog.options[change.option].id,
@@ -436,8 +432,6 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         }
     }
 
-    std::vector<NewFile> files;
-    std::set<std::size_t> changed;
     for (const auto &[id, own] : byFile) {
         const auto known = m_files.find(id);
         const json::Value none = emptyObject();
@@ -445,7 +439,7 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         auto made = changeValues(m_schema, m_module.info().locations, m_groups[id.group].pathRoot,
                                  before, id.monitor, own);
         if (auto *refused = std::get_if<std::vector<Issue>>(&made)) {
-            std::ranges::move(*refused, std::back_inserter(issues));
+            std::ranges::move(*refused, std::back_inserter(result.issues));
             continue;
         }
         auto &after = std::get<json::Value>(made);
@@ -453,22 +447,57 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
             continue;
         }
         if (m_groups[id.group].state.has_value()) {
-            addWrongParts(issues, m_schema.catalog, own);
+            addWrongParts(result.issues, m_schema.catalog, own);
         }
-        files.push_back({.id = id, .values = std::move(after)});
+        result.files.push_back({.id = id, .values = std::move(after)});
         for (const ValueChange &change : own) {
-            changed.insert(change.option);
+            result.options.insert(change.option);
         }
     }
-    if (!issues.empty()) {
+    return result;
+}
+
+StoreResult TargetStore::save(std::span<const ValueChange> changes)
+{
+    if (!m_loaded) {
+        return failed(IssueCode::TargetNotReady);
+    }
+    Changed changed = change(changes);
+    if (!changed.issues.empty()) {
         StoreResult result;
-        result.issues = std::move(issues);
+        result.issues = std::move(changed.issues);
         return result;
     }
-
-    StoreResult result = write(std::move(files), BackupReason::Save);
+    StoreResult result = write(std::move(changed.files), BackupReason::Save);
     if (result.outcome == StoreOutcome::Done) {
-        addApply(result, m_schema.catalog, {changed.begin(), changed.end()});
+        addApply(result, m_schema.catalog, {changed.options.begin(), changed.options.end()});
+    }
+    return result;
+}
+
+std::variant<std::vector<StoredValue>, std::vector<Issue>>
+TargetStore::valuesToTry(std::span<const ValueChange> changes) const
+{
+    const auto isTried = [this](std::size_t option) {
+        return m_schema.catalog.options[option].tryFirst;
+    };
+    std::vector<ValueChange> own;
+    std::ranges::copy_if(changes, std::back_inserter(own),
+                         [&isTried](const ValueChange &change) { return isTried(change.option); });
+    const Changed changed = change(own);
+    if (!changed.issues.empty()) {
+        return changed.issues;
+    }
+    std::vector<StoredValue> result;
+    for (const NewFile &file : changed.files) {
+        RenderedValues made =
+            valuesToRender(m_schema, m_module.info().locations, m_version,
+                           m_groups[file.id.group].pathRoot, file.values, file.id.monitor);
+        for (std::size_t i = 0; i < made.values.size(); ++i) {
+            if (isTried(made.options[i])) {
+                result.push_back(std::move(made.values[i]));
+            }
+        }
     }
     return result;
 }
@@ -481,7 +510,8 @@ std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Val
     }
     return m_module.render(pathForModule(id),
                            valuesToRender(m_schema, m_module.info().locations, m_version,
-                                          group.pathRoot, values, id.monitor));
+                                          group.pathRoot, values, id.monitor)
+                               .values);
 }
 
 std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change) const

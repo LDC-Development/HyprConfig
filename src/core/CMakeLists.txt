@@ -20,6 +20,8 @@ qt_add_library(hyprconfig_core STATIC
     json.h
     jsonwriter.cpp
     jsonwriter.h
+    luacall.cpp
+    luacall.h
     luaescape.cpp
     luaescape.h
     migrate.cpp
@@ -80,6 +82,8 @@ qt_add_library(hyprconfig_core STATIC
     targetfile.h
     targetstore.cpp
     targetstore.h
+    trialcall.cpp
+    trialcall.h
     valuecheck.cpp
     valuecheck.h
     valueedit.cpp

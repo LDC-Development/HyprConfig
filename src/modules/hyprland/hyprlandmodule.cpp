@@ -4,6 +4,7 @@
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/optionquery.h"
+#include "modules/hyprland/trialrequest.h"
 
 #include <cstdint>
 #include <QFile>
@@ -21,6 +22,11 @@ namespace {
 core::ModuleInfo makeInfo(const std::filesystem::path &configFolder,
                           const std::filesystem::path &hyprctl)
 {
+    const core::LocationFile file{
+        .path = configFolder / "hypr" / "hyprconfig.lua",
+        .fileName = {},
+        .owner = core::FileOwner::HyprConfig,
+    };
     return {
         .id = kId,
         .name = kName,
@@ -31,21 +37,15 @@ core::ModuleInfo makeInfo(const std::filesystem::path &configFolder,
                 .versionFile = {},
             },
         .locations = locations(),
-        .files =
-            {
-                {
-                    .path = configFolder / "hypr" / "hyprconfig.lua",
-                    .fileName = {},
-                    .owner = core::FileOwner::HyprConfig,
-                },
-            },
+        // One for each location: the same file.
+        .files = {file, file},
         .hasOutsideConfig = true,
     };
 }
 
-// Whether Hyprland said that it reloaded. The exit code is not enough: `hyprctl` also ends with 0
-// when Hyprland answers that it does not know the request.
-bool isReloaded(const core::ProgramResult &result)
+// Whether Hyprland said that it did what it was asked to. The exit code is not enough: `hyprctl`
+// also ends with 0 when Hyprland answers that something is wrong.
+bool saysDone(const core::ProgramResult &result)
 {
     std::string_view answer = result.output;
     while (answer.ends_with('\n')) {
@@ -102,23 +102,51 @@ void HyprlandModule::apply(const core::SaveReport &report)
         return;
     }
 
-    // One for each report, so each gets its own answer, whatever happened to the one before. Owned
-    // by this object as its Qt parent until then.
+    ask({QStringLiteral("reload")}, [answer](bool done) {
+        answer(done ? core::ReloadResult::Done : core::ReloadResult::Failed);
+    });
+}
+
+void HyprlandModule::ask(const QStringList &arguments, const std::function<void(bool done)> &tell)
+{
+    // One for each call, so each gets its own answer, whatever happened to the one before. Owned by
+    // this object as its Qt parent until then.
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     auto *run = new core::ProgramRun(
         {
             .program = QFile::decodeName(m_info.versionCheck.program.c_str()),
-            .arguments = {QStringLiteral("reload")},
+            .arguments = arguments,
             .timeout = m_reloadTimeout,
             .maxOutputBytes = kMaxReloadOutputBytes,
         },
         this);
-    connect(run, &core::ProgramRun::finished, this,
-            [run, answer](const core::ProgramResult &result) {
-                run->deleteLater();
-                answer(isReloaded(result) ? core::ReloadResult::Done : core::ReloadResult::Failed);
-            });
+    connect(run, &core::ProgramRun::finished, this, [run, tell](const core::ProgramResult &result) {
+        run->deleteLater();
+        tell(saysDone(result));
+    });
     run->start();
+}
+
+void HyprlandModule::tryValues(const core::Trial &trial)
+{
+    m_query.reset(); // its answer would be about other values
+    const std::optional<std::string> request = trialRequest(trial.values);
+    if (!request.has_value() || request->empty()) {
+        // Without a call there is nothing to send, and nothing that can go wrong.
+        QMetaObject::invokeMethod(
+            this,
+            [this, number = trial.number, ok = request.has_value()] { emit tried(number, ok); },
+            Qt::QueuedConnection);
+        return;
+    }
+    ask({QStringLiteral("eval"), QString::fromStdString(*request)},
+        [this, number = trial.number](bool done) { emit tried(number, done); });
+}
+
+void HyprlandModule::endTrial(std::uint64_t number)
+{
+    m_query.reset();
+    ask({QStringLiteral("reload")}, [this, number](bool done) { emit trialEnded(number, done); });
 }
 
 void HyprlandModule::askOutside(const core::OutsideQuestion &question)

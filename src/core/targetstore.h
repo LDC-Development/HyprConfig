@@ -123,6 +123,13 @@ class TargetStore
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
 
+    // The values for Module::tryValues(), before a save() of the same changes: those of the options
+    // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is
+    // not among them. Or why save() would refuse one of these changes. Needs a load() that worked,
+    // and reads and writes nothing.
+    [[nodiscard]] std::variant<std::vector<StoredValue>, std::vector<Issue>>
+    valuesToTry(std::span<const ValueChange> changes) const;
+
     // Lets the next save replace a file of HyprConfig that something else changed. It holds until
     // a save or an undo has written.
     void acceptChangedOwnFile() { m_accepted = true; }
@@ -167,6 +174,13 @@ class TargetStore
         FileId id;
         json::Value values;
     };
+    // What a save changes, or why it can't.
+    struct Changed
+    {
+        std::vector<NewFile> files; // only those that become different
+        std::set<std::size_t> options;
+        std::vector<Issue> issues;
+    };
     struct Plan;
 
     [[nodiscard]] std::filesystem::path pathOfFile(const FileId &id) const;
@@ -196,6 +210,8 @@ class TargetStore
     [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
                                                     const json::Value &values) const;
 
+    // Checks the changes, and puts them in the values of their files.
+    [[nodiscard]] Changed change(std::span<const ValueChange> changes) const;
     // The steps of a save. Each says why it stops, and then nothing was written, or it was put
     // back.
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);

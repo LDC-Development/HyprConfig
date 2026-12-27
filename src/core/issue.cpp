@@ -112,6 +112,12 @@ std::string_view issueCodeName(IssueCode code)
         return "BadChoice";
     case IssueCode::OldConfigFormat:
         return "OldConfigFormat";
+    case IssueCode::NotTried:
+        return "NotTried";
+    case IssueCode::NothingToTry:
+        return "NothingToTry";
+    case IssueCode::TryFailed:
+        return "TryFailed";
     }
     return {}; // Only reached for a value outside the enum.
 }

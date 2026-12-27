@@ -7,6 +7,7 @@
 #include "core/bridge/targetfiles.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
+#include "core/outsidevalues.h"
 #include "core/scalarcheck.h"
 #include "core/schemachoice.h"
 
@@ -199,8 +200,7 @@ void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
         }
     }
     if (m_hasOutsideConfig) {
-        // Unknown, until the target answers.
-        m_loaded->values.setOutside(std::vector<schema::OutsideValue>(catalog.options.size()));
+        m_loaded->values.setOutside(core::outsideBeforeAnswer(m_loaded->schema));
     }
     for (const schema::Page &page : catalog.pages) {
         m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
@@ -276,6 +276,7 @@ EditResultValue TargetBridge::discardChanges()
         m_loaded->values.discard();
         refresh(allOptions());
         lookAgain();
+        takeBackDropped();
     }
     return {};
 }
@@ -329,6 +330,7 @@ void TargetBridge::valueChanged(std::size_t index)
     options.insert(options.end(), dependents.begin(), dependents.end());
     refresh(options);
     lookAgain();
+    takeBackDropped();
 }
 
 void TargetBridge::become(State next, const std::function<void()> &tellLast)
@@ -377,6 +379,8 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
         emit restartNeededChanged();
     }
+    tell(&State::trying, &TargetBridge::tryingChanged);
+    tell(&State::trySecondsLeft, &TargetBridge::trySecondsLeftChanged);
     tell(&State::busy, &TargetBridge::busyChanged);
     tell(&State::status, &TargetBridge::statusChanged);
 }

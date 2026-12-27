@@ -138,7 +138,7 @@ constexpr std::string_view kSmallSchema = R"({
       "id": "page",
       "title": "Page",
       "sections": [
-        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any", "round"] }
+        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any", "round", "acts"] }
       ]
     }
   ],
@@ -230,6 +230,29 @@ constexpr std::string_view kSmallSchema = R"({
       "type": "number", "minimum": 0.0001, "maximum": 60000, "default": 1, "title": "Round"
     },
     "word": { "type": "string", "minLength": 3, "default": "abc", "title": "Word" },
+    "acts": {
+      "type": "array",
+      "maxItems": 9,
+      "x-uniqueBy": ["keys", "what"],
+      "default": [],
+      "title": "Acts",
+      "items": {
+        "type": "object",
+        "x-order": ["keys", "what", "state", "to", "place"],
+        "required": ["keys", "what"],
+        "properties": {
+          "keys": { "type": "string", "format": "key-combination" },
+          "what": { "type": "string", "default": "float" },
+          "state": {
+            "type": "string", "default": "on", "x-when": { "field": "what", "equals": "float" }
+          },
+          "to": {
+            "type": "string", "default": "next", "x-when": { "field": "what", "equals": "go" }
+          },
+          "place": { "type": "string", "x-when": { "field": "to", "notEquals": "next" } }
+        }
+      }
+    },
     "pair": {
       "type": "object",
       "properties": { "key": { "type": "integer" } },
@@ -250,6 +273,7 @@ constexpr std::string_view kSmallSchema = R"({
       "cmd": { "global": { "location": "main", "path": ["cmd"] } },
       "word": { "global": { "location": "main", "path": ["word"] } },
       "any": { "global": { "location": "main", "path": ["any"] } },
+      "acts": { "global": { "location": "main", "path": ["acts"] } },
       "round": { "global": { "location": "main", "path": ["round"] } },
       "pair": { "global": { "location": "main", "path": ["pair"] } }
     },
@@ -665,8 +689,22 @@ void TestBridge::expressions_data()
     row("itemLabels, no key", "Array.from(ex('panel.hidden_items').schema.itemLabels(['a', 'a']))",
         R"(["",""])");
 
+    row("fieldsFor",
+        "(i => [{what: 'go'}, {what: 'go', to: 'x'}, {}, undefined, 5]"
+        ".map(v => Array.from(i.fieldsFor(v), f => f.name).join(' ')))(sm('acts').schema.items)",
+        R"(["keys what to","keys what to place","keys what state","keys what state","keys what state"])");
+    row("fieldsFor, no conditions",
+        "Array.from(ex('panel.entries').schema.items.fieldsFor({}), f => f.name)",
+        R"(["id","enabled"])");
+    row("uniqueBy", "['acts', 'mixed'].map(o => Array.from(sm(o).schema.uniqueBy))",
+        R"([["keys","what"],[]])");
+    row("format, keys",
+        "sm('acts').schema.items.field('keys').format === ValueSchema.KeyCombination", "true");
+
     row("newValue, an item", "ex('panel.entries').schema.items.newValue()",
         R"({"enabled":true,"id":"spacer"})");
+    row("newValue, only fields that count", "sm('acts').schema.items.newValue()",
+        R"({"state":"on","what":"float"})");
     row("newValue, no command", "ex('idle.steps').schema.items.newValue()", R"({"enabled":true})");
     row("newValue, a command", "ex('idle.lock_command').schema.newValue()", "undefined");
     row("newValue, a list with commands", "ex('idle.steps').schema.newValue()", "[]");

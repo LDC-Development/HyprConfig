@@ -256,7 +256,9 @@ void TestTargetStart::aModuleThatBreaksARule()
     write(QStringLiteral("elsewhere/hyprconfig.lua"), mine);
     hyprconfig::core::ModuleInfo info = m_module->info();
     info.id = "other";
-    info.files.front().path = at("elsewhere/hyprconfig.lua"); // not in the config folder
+    for (hyprconfig::core::LocationFile &file : info.files) {
+        file.path = at("elsewhere/hyprconfig.lua"); // not in the config folder
+    }
     FakeModule module(info);
     TargetBridge other(QStringLiteral("other"), QStringLiteral("Other"));
 

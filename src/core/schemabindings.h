@@ -94,6 +94,7 @@ class Locations
 struct Place
 {
     std::size_t location = 0; // index in Locations::all()
+    bool joins = false;       // that of the location
 
     // The keys that lead to the value, 1 to kMaxPathSegments. All but the one at `monitorAt` pass
     // isPathSegment(), and in a `lua` location isLuaPathSegment().

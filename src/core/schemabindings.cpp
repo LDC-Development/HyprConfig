@@ -51,7 +51,8 @@ class BindingReader
             if (auto failure = readEntry(node, Scope::Global, contents, binding.global)) {
                 return failure;
             }
-            if (option.tryFirst && !m_locations.all()[binding.global->location].joins) {
+            const bool joins = binding.global.has_value() && binding.global->joins;
+            if (option.tryFirst && !joins) {
                 const std::size_t at = memberIndex(node, "global");
                 return inChild(error(SchemaErrorCode::WrongLocationScope,
                                      memberIndex(node.members()[at].value, "location")),

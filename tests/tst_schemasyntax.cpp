@@ -378,12 +378,13 @@ void TestSchemaSyntax::issueCodeNames()
         QVERIFY2(!seen.contains(bytes), bytes.constData());
         seen.insert(bytes);
     }
-    // ui-bridge §9.4 lists 53 codes.
-    QCOMPARE(kIssueCodeCount, std::size_t{53});
+    // Of those that ui-bridge §9.4 lists, the ones that the core has so far.
+    QCOMPARE(kIssueCodeCount, std::size_t{56});
     QCOMPARE(issueCodeName(IssueCode::WrongType), "WrongType"sv);
     QCOMPARE(issueCodeName(IssueCode::OwnFileNotLoaded), "OwnFileNotLoaded"sv);
     QCOMPARE(issueCodeName(IssueCode::BadChoice), "BadChoice"sv);
     QCOMPARE(issueCodeName(IssueCode::OldConfigFormat), "OldConfigFormat"sv);
+    QCOMPARE(issueCodeName(IssueCode::TryFailed), "TryFailed"sv);
     QVERIFY(issueCodeName(static_cast<IssueCode>(kIssueCodeCount)).empty());
 
     const Issue issue;

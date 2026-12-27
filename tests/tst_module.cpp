@@ -1,5 +1,6 @@
 // Tests for the module interface (core/module.h): the paths of a module's files, the check of what
-// a module says about itself (core/modulecheck.h), and the call after a save (core/modulecall.h).
+// a module says about itself (core/modulecheck.h), and the calls after a save (core/modulecall.h),
+// for what is set outside (core/outsidecall.h) and to try a change (core/trialcall.h).
 // The modules are made up, and nothing here touches a file.
 
 #include "core/luawriter.h"
@@ -8,6 +9,7 @@
 #include "core/modulecheck.h"
 #include "core/outsidecall.h"
 #include "core/schemabindings.h"
+#include "core/trialcall.h"
 #include "core/versiondetect.h"
 #include "fakemodule.h"
 
@@ -147,6 +149,9 @@ class ModuleTest : public QObject
     void noAnswer();
     void outsideAnswers();
     void noOutsideAnswer();
+    void aTrialAndItsEnd();
+    void noAnswerToATrial();
+    void aModuleThatCannotTry();
 };
 
 void ModuleTest::theFileOfAMonitor()
@@ -302,6 +307,14 @@ void ModuleTest::formatsAndOwners()
     QCOMPARE(with(FileFormat::Toml, HyprConfig, "hyprconfig.toml"), WrongFormat);
     QCOMPARE(with(FileFormat::Json, HyprConfig, "hyprconfig.json"), std::nullopt);
     QCOMPARE(with(FileFormat::Lua, HyprConfig, "hyprconfig.lua"), std::nullopt);
+    // What joins the user's own files can't be in one of them.
+    const auto joining = [](FileOwner owner) {
+        return mistakeOf(moduleWith(
+            "shell", {{.id = "calls", .pathRoot = "main", .joins = true}},
+            {{.path = config() / "shell/hyprconfig.json", .fileName = {}, .owner = owner}}));
+    };
+    QCOMPARE(joining(HyprConfig), std::nullopt);
+    QCOMPARE(joining(Target), WrongFormat);
     // Never a file of the user.
     QCOMPARE(with(FileFormat::Lua, HyprConfig, "hyprland.lua"), NotOurName);
     QCOMPARE(with(FileFormat::Lua, HyprConfig, "Hyprconfig.lua"), NotOurName);
@@ -476,6 +489,102 @@ void ModuleTest::noOutsideAnswer()
     QVERIFY(finished.wait(10'000));
     QCOMPARE(finished.count(), 1);
     QVERIFY(!finished.at(0).at(0).value<OutsideAnswer>().known);
+}
+
+std::vector<StoredValue> oneValue()
+{
+    std::vector<StoredValue> values(1);
+    values.front().path = {"size"};
+    values.front().value = json::Value::fromInteger(3);
+    return values;
+}
+
+void ModuleTest::aTrialAndItsEnd()
+{
+    FakeModule module(hyprlandLike());
+    TrialCall call(module);
+    const QSignalSpy started(&call, &TrialCall::started);
+    const QSignalSpy ended(&call, &TrialCall::ended);
+    emit module.tried(0, true); // nothing was asked
+    emit module.trialEnded(0, true);
+
+    call.start(oneValue());
+    QCOMPARE(module.trials.size(), std::size_t{1});
+    QCOMPARE(module.trials[0].values, std::vector<std::string>{"size = 3"});
+    const std::uint64_t first = module.trials[0].number;
+    emit module.tried(first + 1, true);  // of another one
+    emit module.trialEnded(first, true); // nobody asked for that yet
+    emit module.tried(first, true);
+    emit module.tried(first, false); // one too many
+    QCOMPARE(started.count(), 0);    // never from inside tried()
+    QCoreApplication::processEvents();
+    QCOMPARE(ended.count(), 0);
+    QCOMPARE(started.count(), 1);
+    QCOMPARE(started.last().at(0).toBool(), true);
+
+    call.end();
+    QCOMPARE(module.endedTrials, std::vector<std::uint64_t>{first});
+    emit module.trialEnded(first, false);
+    emit module.trialEnded(first, true); // one too many
+    QCOMPARE(ended.count(), 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(ended.count(), 1);
+    QCOMPARE(ended.last().at(0).toBool(), false);
+
+    call.start({});
+    QVERIFY(module.trials.at(1).number != first);
+    QVERIFY(module.trials.at(1).values.empty());
+    emit module.tried(module.trials.at(1).number, false);
+    QCoreApplication::processEvents();
+    QCOMPARE(started.count(), 2);
+    QCOMPARE(started.last().at(0).toBool(), false);
+}
+
+void ModuleTest::noAnswerToATrial()
+{
+    FakeModule module(hyprlandLike());
+    TrialCall call(module);
+    call.setTimeout(std::chrono::milliseconds(1));
+    QSignalSpy started(&call, &TrialCall::started);
+    QSignalSpy ended(&call, &TrialCall::ended);
+    call.start(oneValue());
+    QVERIFY(started.wait(10'000));
+    QCOMPARE(started.last().at(0).toBool(), false);
+    call.end();
+    QVERIFY(ended.wait(10'000));
+    QCOMPARE(ended.last().at(0).toBool(), false);
+    // Too late.
+    emit module.tried(module.trials.at(0).number, true);
+    emit module.trialEnded(module.trials.at(0).number, true);
+    QCoreApplication::processEvents();
+    QCOMPARE(started.count(), 1);
+    QCOMPARE(ended.count(), 1);
+}
+
+// The default of the interface: it says that it can't, and that there is nothing to take back.
+void ModuleTest::aModuleThatCannotTry()
+{
+    class Simple : public Module
+    {
+      public:
+        [[nodiscard]] const ModuleInfo &info() const override { return m_info; }
+        void apply(const SaveReport & /*report*/) override {}
+
+      private:
+        ModuleInfo m_info = hyprlandLike();
+    };
+    Simple module;
+    TrialCall call(module);
+    const QSignalSpy started(&call, &TrialCall::started);
+    const QSignalSpy ended(&call, &TrialCall::ended);
+    call.start(oneValue());
+    QCOMPARE(started.count(), 0);
+    QTRY_COMPARE(started.count(), 1);
+    QCOMPARE(started.last().at(0).toBool(), false);
+    call.end();
+    QCOMPARE(ended.count(), 0);
+    QTRY_COMPARE(ended.count(), 1);
+    QCOMPARE(ended.last().at(0).toBool(), true);
 }
 
 } // namespace

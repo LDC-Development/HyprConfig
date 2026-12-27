@@ -1155,7 +1155,7 @@ class TestTargetStore : public QObject
     {
         const auto rendered = [](std::string_view values) {
             return valuesToRender(testSchema(), testLocations(), kFirst, "own", parsed(values), {})
-                .size();
+                .values.size();
         };
         QCOMPARE(rendered(R"({"rule": {"on": true}})"), std::size_t{1});
         QCOMPARE(rendered(R"({"rule": {"on": true, "exec": "x"}})"), std::size_t{0});

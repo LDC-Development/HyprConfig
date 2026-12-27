@@ -19,7 +19,24 @@ bool isInFile(const schema::SchemaFile &schema, const schema::OptionValues &valu
     return saved != nullptr && isRendered(schema.catalog.options[index].value, *saved);
 }
 
+bool joins(const schema::SchemaFile &schema, std::size_t index)
+{
+    const std::optional<schema::Place> &place = schema.bindings[index].global;
+    return place.has_value() && place->joins;
+}
+
 } // namespace
+
+std::vector<schema::OutsideValue> outsideBeforeAnswer(const schema::SchemaFile &schema)
+{
+    std::vector<schema::OutsideValue> values(schema.catalog.options.size());
+    for (std::size_t index = 0; index < values.size(); ++index) {
+        if (joins(schema, index)) {
+            values[index].state = schema::OutsideValue::State::Joins;
+        }
+    }
+    return values;
+}
 
 OutsideOptions outsideOptions(const schema::SchemaFile &schema, const schema::OptionValues &values,
                               schema::Version version)
@@ -34,7 +51,11 @@ OutsideOptions outsideOptions(const schema::SchemaFile &schema, const schema::Op
                 .wasSaved = values.isSaved(index),
                 .wasInFile = isInFile(schema, values, index),
             });
-            options.question.push_back({.path = place->path, .schema = &option.value});
+            options.question.push_back({
+                .path = place->path,
+                .schema = &option.value,
+                .joins = place->joins,
+            });
         }
     }
     return options;
@@ -47,7 +68,7 @@ OutsideReading readOutside(const schema::SchemaFile &schema, const schema::Optio
     using State = schema::OutsideValue::State;
 
     OutsideReading reading;
-    reading.values.resize(schema.catalog.options.size());
+    reading.values = outsideBeforeAnswer(schema);
     if (!answer.known || answer.values.size() != asked.size()) {
         return reading;
     }
@@ -56,6 +77,9 @@ OutsideReading readOutside(const schema::SchemaFile &schema, const schema::Optio
     for (std::size_t i = 0; i < asked.size(); ++i) {
         const auto &[said, value] = answer.values[i];
         const auto [index, wasSaved, wasInFile] = asked[i];
+        if (joins(schema, index)) {
+            continue;
+        }
         if (wasInFile && isInFile(schema, values, index)) {
             ownSet = ownSet || said == Said::Set;
             ownNotSet = ownNotSet || said == Said::NotSet;

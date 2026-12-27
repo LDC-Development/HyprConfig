@@ -65,6 +65,7 @@ struct OutsideValue
         Unknown,
         NotSet,
         Set,
+        Joins, // what is there never takes the place of HyprConfig's value (ui-bridge §6.9)
     };
 
     State state = State::Unknown;
@@ -98,7 +99,8 @@ class OptionValues
     // What applies in a scope, with the user's changes.
     [[nodiscard]] EffectiveValue effective(std::size_t option, std::string_view monitor) const;
     // What sets the option outside HyprConfig, whatever the scope and the user's changes. Unknown
-    // while the files set it: the target then can't tell whose value it has.
+    // while the files set it: the target then can't tell whose value it has. Always Joins for an
+    // option that has it.
     [[nodiscard]] OutsideValue outside(std::size_t option) const;
     // The monitors that have a value of their own, sorted.
     [[nodiscard]] std::vector<std::string> monitorsWithValue(std::size_t option) const;
@@ -152,7 +154,7 @@ class OptionValues
                                              bool keepMine);
 
     // What is set outside HyprConfig: one for each option of the catalog. Without this call,
-    // nothing is.
+    // nothing is. An option in a location that joins has to be Joins in every call.
     void setOutside(std::vector<OutsideValue> values);
 
   private:

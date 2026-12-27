@@ -412,11 +412,12 @@ std::optional<SchemaError> readCondition(const json::Value &node, const ValueSch
         return error(SchemaErrorCode::BadConditionOption, fieldAt);
     }
     const ScalarSchema &scalar = resolved(*group.fields[*other].schema).scalar;
+    const ScalarType type = scalar.type.value_or(ScalarType::String); // a single value has one
     const std::size_t at = 1 - fieldAt;
     const std::string_view comparison = all[at].key;
     condition.field = *other;
     condition.isIn = comparison == "equals" || comparison == "in";
-    return readComparedValues(node, at, comparison == "in" || comparison == "notIn", *scalar.type,
+    return readComparedValues(node, at, comparison == "in" || comparison == "notIn", type,
                               scalar.enumValues, condition.values);
 }
 

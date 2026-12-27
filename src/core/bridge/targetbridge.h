@@ -16,6 +16,7 @@
 #include "core/targetstore.h"
 #include "core/versiondetect.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -128,6 +129,8 @@ class TargetBridge : public QObject
                    restartOptionsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(bool trying READ trying NOTIFY tryingChanged)
+    Q_PROPERTY(int trySecondsLeft READ trySecondsLeft NOTIFY trySecondsLeftChanged)
 
   public:
     // `id` and `title` are the target's own names in its module. The untested versions that the
@@ -206,6 +209,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] bool canUndo() const;
+    [[nodiscard]] bool trying() const { return m_state.trying; }
+    [[nodiscard]] int trySecondsLeft() const { return m_state.trySecondsLeft; }
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
@@ -225,12 +230,26 @@ class TargetBridge : public QObject
     // This one is no operation: it is done at once.
     Q_INVOKABLE hyprconfig::bridge::EditResultValue acceptChangedOwnFile();
 
+    // Trying the unsaved changes of the options with Option.tryFirst before they are saved (§8.4),
+    // in targettrial.cpp. The target is busy until tryEnded().
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue tryChanges();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue keepTried();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue stopTrying();
+    // How long the user has to keep them, once the target uses them. Set another one before
+    // tryChanges(). For tests.
+    static constexpr std::chrono::milliseconds kTryTime{15000};
+    void setTryTime(std::chrono::milliseconds time) { m_tryTime = time; }
+
     // For the objects below the target, which are there once a schema is loaded. An index is one of
     // Catalog::options.
     [[nodiscard]] core::schema::Version version() const { return m_loaded->version; }
     [[nodiscard]] OptionBridge *optionAt(std::size_t index) const
     {
         return m_loaded->options[index].get();
+    }
+    [[nodiscard]] const core::schema::Binding &bindingAt(std::size_t index) const
+    {
+        return m_loaded->schema.bindings[index];
     }
     [[nodiscard]] core::schema::OptionValues &values() { return m_loaded->values; }
     // Asked before any edit: why the target takes none now, or nothing when it does.
@@ -262,6 +281,12 @@ class TargetBridge : public QObject
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
+    void tryingChanged();
+    void trySecondsLeftChanged();
+    // The changes that were tried are no longer on trial: the user keeps them, and a save of them
+    // has started, or the target is back to what its files say. After the signals of what that
+    // changed.
+    void tryEnded(bool kept, const QList<hyprconfig::bridge::IssueValue> &issues);
     // After the signals of everything that the operation changed, `busy` included.
     void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
     // Another program changed these files, and the target shows what they hold now. After the
@@ -285,6 +310,8 @@ class TargetBridge : public QObject
         bool busy = false;
         bool outsideConfigKnown = true;
         bool changedOnDisk = false;
+        bool trying = false;
+        int trySecondsLeft = 0;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QList<BackupBridge *> backups;        // children of this object, newest first
@@ -336,6 +363,9 @@ class TargetBridge : public QObject
     // The steps of an operation, in targetoperations.cpp. start() makes the target busy, run()
     // writes, finishApplied() has the answer of the module, and finish() ends it.
     void start(Operations::Kind kind, const QString &backup = {});
+    // The same, with more that changes at that moment. `tellLast` as in become().
+    void start(Operations::Kind kind, State next, const QString &backup,
+               const std::function<void()> &tellLast);
     void run(const std::string &backup);
     void finishApplied(const core::ApplyResult &answer);
     void finish(State next);
@@ -343,6 +373,17 @@ class TargetBridge : public QObject
     // target is Ready. The options show them once finishOutside() has the answer.
     void askOutside();
     void finishOutside(const core::OutsideAnswer &answer);
+    // The steps of a trial, in targettrial.cpp. The module answers runTrial() with startCounting(),
+    // and TrialCall::end() with finishTrial().
+    void runTrial();
+    void startCounting(bool ok);
+    void countDown();
+    void finishTrial(bool ok);
+    void endTrial(const QList<IssueValue> &issues);
+    // Whether an option with `x-tryFirst` has a change that the user did not keep from a trial.
+    [[nodiscard]] bool hasUntried() const;
+    // After a change of the user: takes a kept one that is gone back from the target.
+    void takeBackDropped();
     // Reads the files that another program changed, but for those with unsaved changes. Later, when
     // an operation is running.
     void readChangedFiles();
@@ -367,6 +408,7 @@ class TargetBridge : public QObject
     bool m_couldUndo = false;                   // when canUndo was last told
     std::deque<std::function<void()>> m_untold; // the first one is being told
     std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
+    std::chrono::milliseconds m_tryTime = kTryTime;
 };
 
 } // namespace hyprconfig::bridge

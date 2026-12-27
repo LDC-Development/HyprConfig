@@ -55,6 +55,12 @@ class ValueSchemaBridge : public QObject
         Identifier,
         HyprlandOption,
         Regex,
+        KeyCombination,
+        MonitorMode,
+        MonitorPosition,
+        InputDevice,
+        GlobalShortcut,
+        EnvironmentValue,
     };
     Q_ENUM(Format)
 
@@ -113,6 +119,7 @@ class ValueSchemaBridge : public QObject
     Q_PROPERTY(bool uniqueItems READ uniqueItems CONSTANT)
     Q_PROPERTY(bool ordered READ ordered CONSTANT)
     Q_PROPERTY(QString itemKey READ itemKey CONSTANT)
+    Q_PROPERTY(QStringList uniqueBy READ uniqueBy CONSTANT)
     Q_PROPERTY(QList<hyprconfig::bridge::ValueSchemaBridge *> fields READ fields CONSTANT)
     Q_PROPERTY(hyprconfig::bridge::ValueSchemaBridge *entries READ entries CONSTANT)
     Q_PROPERTY(Format keyFormat READ keyFormat CONSTANT)
@@ -164,6 +171,7 @@ class ValueSchemaBridge : public QObject
     [[nodiscard]] bool uniqueItems() const;
     [[nodiscard]] bool ordered() const;
     [[nodiscard]] QString itemKey() const;
+    [[nodiscard]] QStringList uniqueBy() const;
     [[nodiscard]] QList<ValueSchemaBridge *> fields() const;
     [[nodiscard]] ValueSchemaBridge *entries() const { return m_entries.get(); }
     [[nodiscard]] Format keyFormat() const;
@@ -176,6 +184,8 @@ class ValueSchemaBridge : public QObject
     // The pure helpers of §7.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::ValueSchemaBridge *
     field(const QString &name) const;
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::ValueSchemaBridge *>
+    fieldsFor(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] int enumIndexOf(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] QString typeOf(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] QStringList itemLabels(const QVariant &list) const;
