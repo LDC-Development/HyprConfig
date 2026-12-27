@@ -129,6 +129,12 @@ hyprconfig_set_compile_options(tst_scalarcheck)
 
 add_test(NAME scalarcheck COMMAND tst_scalarcheck)
 
+qt_add_executable(tst_keyboardnames tst_keyboardnames.cpp)
+target_link_libraries(tst_keyboardnames PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_keyboardnames)
+
+add_test(NAME keyboardnames COMMAND tst_keyboardnames)
+
 qt_add_executable(tst_scalarschema tst_scalarschema.cpp)
 target_link_libraries(tst_scalarschema PRIVATE hyprconfig_core Qt6::Test)
 # The example schema (tests/data/schemas/README.md).

@@ -34,8 +34,8 @@ Details in [ROADMAP.md](ROADMAP.md).
 
 ## Building
 
-Dependencies: CMake, Ninja, a C++20 compiler, Qt 6.7 or later (Base + Declarative +
-Tools).
+Dependencies: CMake, Ninja, pkg-config, a C++20 compiler, Qt 6.7 or later (Base + Declarative +
+Tools) and libxkbcommon with its libxkbregistry.
 
 ```sh
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

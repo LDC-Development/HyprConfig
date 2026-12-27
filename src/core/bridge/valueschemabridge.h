@@ -61,6 +61,9 @@ class ValueSchemaBridge : public QObject
         InputDevice,
         GlobalShortcut,
         EnvironmentValue,
+        XkbLayouts,
+        XkbVariants,
+        XkbOptions,
     };
     Q_ENUM(Format)
 

@@ -322,6 +322,18 @@ std::optional<SchemaError> readListExecutes(const Members &members, ValueSchema 
     return readBoolean(members, Keyword::Executes, schema.executes);
 }
 
+// §5.3: the `xkb-` formats of the fields. Errors are in the `properties` object.
+std::optional<SchemaError> checkFieldFormats(const ValueSchema &group)
+{
+    std::vector<const ValueSchema *> fields;
+    fields.reserve(group.fields.size());
+    for (const Field &field : group.fields) {
+        fields.push_back(field.schema.get());
+    }
+    const std::optional<WrongXkbFormat> wrong = checkXkbFormats(fields);
+    return wrong ? std::optional(error(wrong->code, wrong->node)) : std::nullopt;
+}
+
 // §5.5: every `required` name is a property, listed once.
 std::optional<SchemaError> readRequired(const Members &members, ValueSchema &schema)
 {
@@ -716,6 +728,9 @@ std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, 
         });
     }
     indexFields(schema);
+    if (auto failure = checkFieldFormats(schema)) {
+        return inChild(std::move(*failure), at);
+    }
     if (auto failure = readRequired(members, schema)) {
         return failure;
     }
@@ -915,6 +930,30 @@ const ValueSchema &resolved(const ValueSchema &schema)
 {
     // NOLINTNEXTLINE(bugprone-return-const-ref-from-parameter)
     return schema.kind == Kind::Ref ? *schema.definition : schema;
+}
+
+std::optional<WrongXkbFormat> checkXkbFormats(std::span<const ValueSchema *const> nodes)
+{
+    std::vector<Format> seen;
+    std::optional<std::size_t> variants;
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        const Format format = resolved(*nodes[i]).scalar.string.format.value_or(Format::Path);
+        if (format != Format::XkbLayouts && format != Format::XkbVariants &&
+            format != Format::XkbOptions) {
+            continue; // also a node without a format
+        }
+        if (std::ranges::find(seen, format) != seen.end()) {
+            return WrongXkbFormat{.node = i, .code = SchemaErrorCode::ConflictingKeywords};
+        }
+        seen.push_back(format);
+        if (format == Format::XkbVariants) {
+            variants = i;
+        }
+    }
+    if (variants && std::ranges::find(seen, Format::XkbLayouts) == seen.end()) {
+        return WrongXkbFormat{.node = *variants, .code = SchemaErrorCode::MissingKeyword};
+    }
+    return std::nullopt;
 }
 
 // NOLINTNEXTLINE(misc-no-recursion): once, since a definition is never a `$ref`.
