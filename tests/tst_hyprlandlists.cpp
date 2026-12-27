@@ -205,7 +205,12 @@ class TestHyprlandLists : public QObject
         m_file = at("config") / "hypr" / "hyprconfig.lua";
     }
 
-    void cleanup() { m_target.reset(); }
+    // The module last: it stops the programs that still run, which write to the test's folder.
+    void cleanup()
+    {
+        m_target.reset();
+        m_module.reset();
+    }
 
     void twoMonitors_data()
     {
