@@ -4,6 +4,7 @@
 #include "modules/hyprland/callfields.h"
 #include "modules/hyprland/gesturecalls.h"
 #include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/rulecalls.h"
 #include "modules/hyprland/shortcutcalls.h"
 
 #include <algorithm>
@@ -58,11 +59,15 @@ struct List
     std::vector<ItemCall> (*calls)(const json::Value &value);
     // Whether Hyprland lists an item among its own things. Null when it always does.
     bool (*isListed)(const json::Value &item) = nullptr;
+    bool beforeOptions = false;
 };
 
-// In the order of the file.
+// In the order of the file. The variables come first, for all that Hyprland starts after them.
 constexpr auto kLists = std::to_array<List>({
+    {.key = "variables", .calls = variableCalls, .beforeOptions = true},
     {.key = "monitors", .calls = monitorCalls},
+    {.key = "workspace_rules", .calls = workspaceRuleCalls},
+    {.key = "window_rules", .calls = windowRuleCalls},
     {.key = "gestures", .calls = gestureCalls},
     {.key = kShortcutsKey, .calls = shortcutCalls, .isListed = isShortcutListed},
 });
@@ -80,8 +85,7 @@ std::optional<std::size_t> listAt(std::span<const std::string> path)
 
 } // namespace
 
-std::optional<std::vector<std::vector<ListCall>>>
-listCalls(std::span<const core::StoredValue> values)
+std::optional<std::vector<ListCalls>> listCalls(std::span<const core::StoredValue> values)
 {
     std::array<std::optional<std::size_t>, kLists.size()> found; // the value of each list
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -94,19 +98,20 @@ listCalls(std::span<const core::StoredValue> values)
         }
         found.at(*list) = i;
     }
-    std::vector<std::vector<ListCall>> lists;
+    std::vector<ListCalls> lists;
     for (std::size_t i = 0; i < kLists.size(); ++i) {
         const std::optional<std::size_t> &at = found.at(i);
         if (!at.has_value()) {
             continue;
         }
-        std::vector<ListCall> &own = lists.emplace_back();
+        ListCalls &own = lists.emplace_back();
+        own.beforeOptions = kLists.at(i).beforeOptions;
         for (const auto &[call, item] : kLists.at(i).calls(values[*at].value)) {
             const std::optional<std::string> &text = call.text();
             if (!text.has_value()) {
                 return std::nullopt;
             }
-            own.push_back({.text = *text, .from = {.value = *at, .item = item}});
+            own.calls.push_back({.text = *text, .from = {.value = *at, .item = item}});
         }
     }
     return lists;

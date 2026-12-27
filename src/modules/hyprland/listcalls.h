@@ -23,13 +23,20 @@ struct ListCall
     core::RenderedItem from; // the item that it is for
 };
 
+// All the calls for one list.
+struct ListCalls
+{
+    std::vector<ListCall> calls;
+    bool beforeOptions = false; // the file has them before `hl.config`
+};
+
 // The calls for the values that are in the location `calls`: one entry for each list, in the order
 // that the file has them (§2 there). The other values are left out. The core has checked them all,
 // and they have exactly the fields that count (core::schema::withCountingFields()).
 //
 // Nothing for a list that is not known here, or a value that can't be written. Both are mistakes in
 // the app.
-[[nodiscard]] std::optional<std::vector<std::vector<ListCall>>>
+[[nodiscard]] std::optional<std::vector<ListCalls>>
 listCalls(std::span<const core::StoredValue> values);
 
 // Whether Hyprland lists this item among its own things, once it has made the calls for it

@@ -9,9 +9,8 @@
 #include "core/json.h"
 #include "core/luacall.h"
 #include "core/luawriter.h"
-#include "core/ownstate.h"
 #include "core/schemaloader.h"
-#include "luarunner.h"
+#include "listcallstext.h"
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/hyprlandmodule.h"
@@ -35,65 +34,11 @@
 
 using namespace hyprconfig;
 using namespace hyprconfig::modules::hyprland;
+using namespace hyprconfig::tests;
 using core::LuaFields;
 using core::LuaText;
-using core::StoredValue;
-namespace json = core::json;
-namespace schema = core::schema;
 
 namespace {
-
-const std::vector<schema::SchemaFile> &schemas()
-{
-    static const std::vector<schema::SchemaFile> files = [] {
-        auto read = schema::loadSchemas(HYPRCONFIG_SCHEMA_DIR, kId, locations());
-        auto *loaded = std::get_if<std::vector<schema::SchemaFile>>(&read);
-        if (loaded == nullptr || loaded->size() != 2) {
-            qFatal("the schemas of Hyprland are not valid");
-        }
-        return std::move(*loaded);
-    }();
-    return files;
-}
-
-json::Value parsed(std::string_view text)
-{
-    auto result = json::parse(text, json::schemaFileLimits);
-    if (auto *value = std::get_if<json::Value>(&result)) {
-        return std::move(*value);
-    }
-    qFatal("bad JSON in test: %s", std::string(text).c_str());
-}
-
-// What the module gets to write when the app's own state has these values.
-std::vector<StoredValue> readyFor(const schema::SchemaFile &file, std::string_view values)
-{
-    return core::valuesToRender(file, locations(), file.catalog.versions.min(), "config",
-                                parsed(values), {})
-        .values;
-}
-
-// The text of the file, without the comment at its top.
-std::string textOf(const std::vector<StoredValue> &values)
-{
-    const std::optional<std::string> text = configText(values);
-    return text.has_value() ? text->substr(configText({}).value_or("").size()) : "refused";
-}
-
-std::string textFor(const schema::SchemaFile &file, std::string_view values)
-{
-    return textOf(readyFor(file, values));
-}
-
-StoredValue stored(std::vector<std::string> path, json::Value value)
-{
-    return {
-        .location = kCallsLocation,
-        .path = std::move(path),
-        .monitorAt = {},
-        .value = std::move(value),
-    };
-}
 
 StoredValue monitors(std::string_view items)
 {
@@ -105,96 +50,13 @@ std::string trialOf(const StoredValue &value)
     return trialRequest({&value, 1}).value_or("refused");
 }
 
-// Prints every call of a function in `hl`, one on each line, with its arguments. Those in `hl.dsp`
-// give a value, which is shown where it is used.
-constexpr std::string_view kLuaCalls = R"lua(
-local show
-local function named(path)
-  return setmetatable({}, {
-    __index = function(_, key) return named(path .. '.' .. key) end,
-    __call = function(_, ...)
-      local arguments = {}
-      for i = 1, select('#', ...) do arguments[i] = show((select(i, ...))) end
-      local text = path .. '(' .. table.concat(arguments, ', ') .. ')'
-      if path:sub(1, 7) == 'hl.dsp.' then return setmetatable({}, { __tostring = function() return text end }) end
-      io.write(text, '\n')
-    end,
-  })
-end
-function show(value)
-  if type(value) == 'string' then return "'" .. value:gsub('.', function(c) return string.format('%02x', c:byte()) end) .. "'" end
-  if type(value) == 'number' then return string.format('%.14g', value) end
-  if type(value) ~= 'table' then return tostring(value) end
-  local meta = getmetatable(value)
-  if meta then return meta.__tostring(value) end
-  local entries = {}
-  for key, entry in pairs(value) do entries[#entries + 1] = key .. '=' .. show(entry) end
-  table.sort(entries)
-  return '{' .. table.concat(entries, ' ') .. '}'
-end
-hl = named('hl')
-)lua";
-
-// What Lua calls when it runs `text`. Uses QVERIFY.
-void runInLua(const std::string &text, QList<QByteArray> &calls)
-{
-    QByteArray script(luaGuard.data(), static_cast<qsizetype>(luaGuard.size()));
-    script += QByteArray(kLuaCalls.data(), static_cast<qsizetype>(kLuaCalls.size())) +
-              QByteArray::fromStdString(text);
-    LuaResult result;
-    runLua(qEnvironmentVariable("HYPRCONFIG_TEST_LUA"), script, result);
-    if (QTest::currentTestFailed()) {
-        return;
-    }
-    QVERIFY2(result.exitCode == 0, result.standardError.constData());
-    calls = result.standardOutput.split('\n');
-    calls.removeLast(); // after the last newline
-}
-
-// The enum of a field in the items of a list, in this schema.
-std::vector<std::string> choicesOf(const schema::SchemaFile &file, const char *option,
-                                   const char *field)
-{
-    const schema::Option *list = file.catalog.find(option);
-    if (list == nullptr) {
-        qFatal("no option called %s", option);
-    }
-    const schema::ValueSchema &group = schema::resolved(*list->value.items);
-    std::vector<std::string> choices;
-    for (const json::Value &choice : group.findField(field)->schema->scalar.enumValues) {
-        choices.emplace_back(choice.string());
-    }
-    return choices;
-}
-
-// The text for one item of a list, as in the file.
-std::string textForOne(const schema::SchemaFile &file, const char *list, const std::string &item)
-{
-    const std::string text =
-        textFor(file, R"({"calls": {")" + std::string(list) + "\": [" + item + "]}}");
-    return text.empty() ? text : text.substr(1); // the empty line above it
-}
-
-// With ' in place of ", which moc does not always read well in raw strings.
-std::string quoted(const char *text)
-{
-    std::string result(text);
-    std::ranges::replace(result, '\'', '"');
-    return result;
-}
-
-// A text as the Lua above shows it.
-QByteArray shown(const QByteArray &text)
-{
-    return "'" + text.toHex() + "'";
-}
-
 class ListCallsTest : public QObject
 {
     Q_OBJECT
 
   private slots:
     void piecesOfACall();
+    void fieldsTogether();
     void aValueThatLuaCannotHold();
     void everyListOfTheSchemas();
     void otherListsAreRefused();
@@ -240,6 +102,19 @@ void ListCallsTest::piecesOfACall()
     QCOMPARE(
         LuaText().add("g(").add(fields.table()).add(")").text().value_or("refused"),
         R"lua(g({ text = "a\"}\n--", inside = { ok = true, size = { 1, 2.5 } }, call = f(3) }))lua");
+}
+
+void ListCallsTest::fieldsTogether()
+{
+    LuaFields some;
+    some.add("a", json::Value::fromInteger(1)).add("b", json::Value::fromInteger(2));
+    LuaFields fields;
+    fields.add(LuaFields());
+    QVERIFY(fields.isEmpty());
+    fields.add(some);
+    QVERIFY(!fields.isEmpty());
+    fields.add(LuaFields()).add(some).add("c", json::Value::fromInteger(3));
+    QCOMPARE(fields.table().text().value_or("refused"), "{ a = 1, b = 2, a = 1, b = 2, c = 3 }");
 }
 
 void ListCallsTest::aValueThatLuaCannotHold()
@@ -420,8 +295,8 @@ void ListCallsTest::textNeverBecomesCode()
         QFAIL("no calls");
     }
     QCOMPARE(lists->size(), std::size_t{1});
-    QCOMPARE(lists->front().size(), std::size_t{1});
-    QCOMPARE(lists->front().front().text,
+    QCOMPARE(lists->front().calls.size(), std::size_t{1});
+    QCOMPARE(lists->front().calls.front().text,
              R"(hl.monitor({ output = "\" }) os.exit() --\n]]", disabled = false, mode = "\\" }))");
 }
 

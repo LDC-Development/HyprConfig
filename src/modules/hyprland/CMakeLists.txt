@@ -18,6 +18,8 @@ qt_add_library(hyprconfig_hyprland STATIC
     optionanswer.h
     optionquery.cpp
     optionquery.h
+    rulecalls.cpp
+    rulecalls.h
     shortcutcalls.cpp
     shortcutcalls.h
     trialrequest.cpp

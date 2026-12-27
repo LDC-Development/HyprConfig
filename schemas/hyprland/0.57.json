@@ -822,6 +822,16 @@
       ]
     },
     {
+      "id": "rules",
+      "title": "Rules",
+      "description": "Exceptions for some windows and workspaces, and hints for apps.",
+      "sections": [
+        {"id": "windows", "title": "Windows", "options": ["window_rules"]},
+        {"id": "workspaces", "title": "Workspaces", "options": ["workspace_rules"]},
+        {"id": "variables", "title": "Apps", "options": ["variables"]}
+      ]
+    },
+    {
       "id": "graphics",
       "title": "Graphics",
       "description": "Color, HDR and how frames reach the screen. The defaults suit most computers.",
@@ -1524,6 +1534,418 @@
       "title": "Touchpad gestures",
       "description": "What the touchpad does when you move several fingers. One that your own files have too stays as it is there.",
       "x-keywords": ["swipe", "pinch", "fingers", "trackpad"]
+    },
+    "window_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "title": "Name",
+            "description": "Only for you."
+          },
+          "enabled": {"type": "boolean", "default": true, "title": "Turned on"},
+          "match": {
+            "type": "object",
+            "properties": {
+              "class": {
+                "type": "string",
+                "format": "regex",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "Class of the app",
+                "description": "Such as `firefox`. A regular expression, for the whole name: `steam_app_.*` is for all that start like that."
+              },
+              "title": {
+                "type": "string",
+                "format": "regex",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "Title of the window",
+                "description": "A regular expression, for the whole title."
+              },
+              "initial_class": {
+                "type": "string",
+                "format": "regex",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "Class when it opened",
+                "description": "Some apps change it later."
+              },
+              "initial_title": {
+                "type": "string",
+                "format": "regex",
+                "minLength": 1,
+                "maxLength": 500,
+                "title": "Title when it opened",
+                "description": "Most apps change it later."
+              },
+              "floating": {"type": "boolean", "title": "Is floating"},
+              "fullscreen": {"type": "boolean", "title": "Is full screen"},
+              "pinned": {"type": "boolean", "title": "Is pinned"},
+              "focused": {"type": "boolean", "title": "Is the window in use"},
+              "grouped": {"type": "boolean", "title": "Is in a group"},
+              "xwayland": {"type": "boolean", "title": "Is an X11 app"},
+              "workspace": {
+                "type": "string",
+                "format": "workspace",
+                "minLength": 1,
+                "maxLength": 100,
+                "title": "Is on the workspace"
+              }
+            },
+            "x-order": [
+              "class",
+              "title",
+              "initial_class",
+              "initial_title",
+              "floating",
+              "fullscreen",
+              "pinned",
+              "focused",
+              "grouped",
+              "xwayland",
+              "workspace"
+            ],
+            "title": "For which windows",
+            "description": "A window has to match all that is set here. With nothing set, the rule is for no window."
+          },
+          "float": {"type": "boolean", "title": "Floating"},
+          "fullscreen": {"type": "boolean", "title": "Full screen"},
+          "maximize": {"type": "boolean", "title": "Maximized"},
+          "center": {"type": "boolean", "title": "In the middle of the monitor"},
+          "pin": {
+            "type": "boolean",
+            "title": "Pinned",
+            "description": "On every workspace. Only for a floating window."
+          },
+          "size": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 1, "maximum": 20000},
+            "minItems": 2,
+            "maxItems": 2,
+            "title": "Size",
+            "description": "Width and height, in pixels. Only for a floating window."
+          },
+          "position": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": -20000, "maximum": 20000},
+            "minItems": 2,
+            "maxItems": 2,
+            "title": "Place",
+            "description": "How far from the left and from the top of the monitor, in pixels. Only for a floating window."
+          },
+          "workspace": {
+            "type": "string",
+            "format": "workspace",
+            "minLength": 1,
+            "maxLength": 100,
+            "title": "Workspace where it opens"
+          },
+          "silent": {
+            "type": "boolean",
+            "default": false,
+            "title": "Without going there",
+            "x-when": {"field": "workspace", "notEquals": ""}
+          },
+          "monitor": {"type": "string", "format": "monitor", "title": "Monitor where it opens"},
+          "opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "title": "Opacity",
+            "description": "0 can't be seen, and 1 is not transparent at all.",
+            "x-step": 0.05
+          },
+          "inactive_opacity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "title": "Opacity when another window is in use",
+            "description": "Without it, the same as in use.",
+            "x-step": 0.05
+          },
+          "rounding": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "title": "Radius of the corners",
+            "x-unit": "px"
+          },
+          "border_size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "title": "Border",
+            "x-unit": "px"
+          },
+          "border_color": {"type": "string", "format": "color", "title": "Color of the border"},
+          "no_blur": {"type": "boolean", "title": "No blur"},
+          "no_shadow": {"type": "boolean", "title": "No shadow"},
+          "no_dim": {"type": "boolean", "title": "Never dimmed"},
+          "no_animation": {"type": "boolean", "title": "No animations"},
+          "dim_around": {
+            "type": "boolean",
+            "title": "Dim everything around it",
+            "description": "Best for a floating window."
+          },
+          "no_focus": {
+            "type": "boolean",
+            "title": "Can't be used",
+            "description": "The keyboard never goes there."
+          },
+          "no_initial_focus": {
+            "type": "boolean",
+            "title": "Opens behind",
+            "description": "The window in use stays in use."
+          },
+          "stay_focused": {
+            "type": "boolean",
+            "title": "Keeps the keyboard",
+            "description": "While the window is open, no other one can be used."
+          },
+          "keep_aspect_ratio": {
+            "type": "boolean",
+            "title": "Keep the proportions when its size changes"
+          },
+          "persistent_size": {
+            "type": "boolean",
+            "title": "Remember the size of the floating window"
+          },
+          "no_screen_share": {"type": "boolean", "title": "Hide it when the screen is shared"},
+          "allow_tearing": {
+            "type": "boolean",
+            "title": "Allow tearing",
+            "description": "Less delay in games. `general.allow_tearing` has to be on too."
+          },
+          "idle_inhibit": {
+            "type": "string",
+            "enum": ["none", "always", "focus", "fullscreen"],
+            "x-enumLabels": [
+              "Never",
+              "Always",
+              "While the window is in use",
+              "While it is full screen"
+            ],
+            "title": "Keep the screen on"
+          },
+          "ignore_requests": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["fullscreen", "maximize", "activate", "activatefocus", "fullscreenoutput"],
+              "x-enumLabels": [
+                "To be full screen",
+                "To be maximized",
+                "To be the window in use, or to ask for attention",
+                "To be the window in use",
+                "To choose the monitor for full screen"
+              ]
+            },
+            "maxItems": 5,
+            "uniqueItems": true,
+            "title": "Ignore what the app asks for"
+          }
+        },
+        "x-order": [
+          "name",
+          "enabled",
+          "match",
+          "float",
+          "fullscreen",
+          "maximize",
+          "center",
+          "pin",
+          "size",
+          "position",
+          "workspace",
+          "silent",
+          "monitor",
+          "opacity",
+          "inactive_opacity",
+          "rounding",
+          "border_size",
+          "border_color",
+          "no_blur",
+          "no_shadow",
+          "no_dim",
+          "no_animation",
+          "dim_around",
+          "no_focus",
+          "no_initial_focus",
+          "stay_focused",
+          "keep_aspect_ratio",
+          "persistent_size",
+          "no_screen_share",
+          "allow_tearing",
+          "idle_inhibit",
+          "ignore_requests"
+        ],
+        "required": ["name", "match"]
+      },
+      "default": [],
+      "maxItems": 200,
+      "x-ordered": true,
+      "x-itemKey": "name",
+      "title": "Rules for windows",
+      "description": "What happens with certain windows. A later rule wins over an earlier one, and all of them over the ones in your own files.",
+      "x-keywords": ["window rule", "float", "opacity", "class"]
+    },
+    "workspace_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "format": "workspace",
+            "minLength": 1,
+            "maxLength": 100,
+            "title": "Workspace",
+            "description": "A number, `name:` and a name, or `special:` and a name."
+          },
+          "monitor": {"type": "string", "format": "monitor", "title": "Monitor"},
+          "default": {"type": "boolean", "title": "The first one on its monitor"},
+          "persistent": {"type": "boolean", "title": "There also without windows"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Name to show"},
+          "layout": {
+            "type": "string",
+            "enum": ["dwindle", "master", "scrolling", "monocle"],
+            "x-enumLabels": ["Dwindle", "Master", "Scrolling", "Monocle"],
+            "title": "Layout"
+          },
+          "gaps_in": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "title": "Gaps between windows",
+            "x-unit": "px"
+          },
+          "gaps_out": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "title": "Gaps at the screen edges",
+            "x-unit": "px"
+          },
+          "border_size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "title": "Border",
+            "x-unit": "px"
+          },
+          "no_border": {"type": "boolean", "title": "No borders"},
+          "no_rounding": {"type": "boolean", "title": "No round corners"},
+          "no_shadow": {"type": "boolean", "title": "No shadows"}
+        },
+        "x-order": [
+          "workspace",
+          "monitor",
+          "default",
+          "persistent",
+          "name",
+          "layout",
+          "gaps_in",
+          "gaps_out",
+          "border_size",
+          "no_border",
+          "no_rounding",
+          "no_shadow"
+        ],
+        "required": ["workspace"]
+      },
+      "default": [],
+      "maxItems": 100,
+      "x-itemKey": "workspace",
+      "x-uniqueBy": ["workspace"],
+      "title": "Rules for workspaces",
+      "description": "Where a workspace is and how it looks, instead of the settings for all of them.",
+      "x-keywords": ["workspace rule", "monitor", "layout"]
+    },
+    "variables": {
+      "$comment": "Each name is one that can't make a program load code: docs/contracts/hyprland-lists.md §9.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "XCURSOR_THEME",
+              "XCURSOR_SIZE",
+              "HYPRCURSOR_THEME",
+              "HYPRCURSOR_SIZE",
+              "QT_QPA_PLATFORM",
+              "QT_QPA_PLATFORMTHEME",
+              "QT_STYLE_OVERRIDE",
+              "QT_SCALE_FACTOR",
+              "QT_AUTO_SCREEN_SCALE_FACTOR",
+              "QT_WAYLAND_DISABLE_WINDOWDECORATION",
+              "GDK_BACKEND",
+              "GDK_SCALE",
+              "GDK_DPI_SCALE",
+              "GTK_THEME",
+              "SDL_VIDEODRIVER",
+              "CLUTTER_BACKEND",
+              "ELECTRON_OZONE_PLATFORM_HINT",
+              "MOZ_ENABLE_WAYLAND",
+              "LIBVA_DRIVER_NAME",
+              "NVD_BACKEND",
+              "GBM_BACKEND",
+              "__GLX_VENDOR_LIBRARY_NAME",
+              "__GL_GSYNC_ALLOWED",
+              "__GL_VRR_ALLOWED"
+            ],
+            "x-enumLabels": [
+              "Theme of the pointer (XCURSOR_THEME)",
+              "Size of the pointer (XCURSOR_SIZE)",
+              "Hyprland's own pointer theme (HYPRCURSOR_THEME)",
+              "Size of Hyprland's pointer (HYPRCURSOR_SIZE)",
+              "How Qt apps show windows (QT_QPA_PLATFORM)",
+              "Where Qt apps get their look (QT_QPA_PLATFORMTHEME)",
+              "Style of Qt apps (QT_STYLE_OVERRIDE)",
+              "Size of everything in Qt apps (QT_SCALE_FACTOR)",
+              "Qt apps follow the scale of the monitor (QT_AUTO_SCREEN_SCALE_FACTOR)",
+              "No title bars in Qt apps (QT_WAYLAND_DISABLE_WINDOWDECORATION)",
+              "How GTK apps show windows (GDK_BACKEND)",
+              "Size of everything in GTK apps (GDK_SCALE)",
+              "Size of the text in GTK apps (GDK_DPI_SCALE)",
+              "Theme of GTK apps (GTK_THEME)",
+              "How games with SDL show windows (SDL_VIDEODRIVER)",
+              "How apps with Clutter show windows (CLUTTER_BACKEND)",
+              "How Electron apps show windows (ELECTRON_OZONE_PLATFORM_HINT)",
+              "Firefox on Wayland (MOZ_ENABLE_WAYLAND)",
+              "Driver that plays videos (LIBVA_DRIVER_NAME)",
+              "How NVIDIA plays videos (NVD_BACKEND)",
+              "Driver that shares images (GBM_BACKEND)",
+              "Driver for X11 apps (__GLX_VENDOR_LIBRARY_NAME)",
+              "G-Sync on NVIDIA (__GL_GSYNC_ALLOWED)",
+              "Variable refresh rate on NVIDIA (__GL_VRR_ALLOWED)"
+            ],
+            "title": "Variable"
+          },
+          "value": {
+            "type": "string",
+            "format": "environment-value",
+            "maxLength": 200,
+            "title": "Value"
+          }
+        },
+        "x-order": ["name", "value"],
+        "required": ["name", "value"]
+      },
+      "default": [],
+      "maxItems": 50,
+      "x-itemKey": "name",
+      "x-uniqueBy": ["name"],
+      "title": "Environment variables",
+      "description": "Hints for the apps that Hyprland starts. An app reads them when it opens, and one that you take away here stays until you log out.",
+      "x-apply": "restart",
+      "x-keywords": ["env", "environment", "nvidia", "cursor", "qt", "gtk"]
     },
     "general.gaps_in": {
       "$ref": "#/$defs/gaps",
@@ -5425,6 +5847,12 @@
       "monitors": {"global": {"location": "calls", "path": ["calls", "monitors"]}},
       "shortcuts": {"global": {"location": "calls", "path": ["calls", "shortcuts"]}},
       "touchpad_gestures": {"global": {"location": "calls", "path": ["calls", "gestures"]}},
+      "window_rules": {
+        "global": {"location": "calls", "path": ["calls", "window_rules"]},
+        "colorEncoding": "hypr_rgba"
+      },
+      "workspace_rules": {"global": {"location": "calls", "path": ["calls", "workspace_rules"]}},
+      "variables": {"global": {"location": "calls", "path": ["calls", "variables"]}},
       "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
       "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
       "general.float_gaps": {"global": {"location": "config", "path": ["general", "float_gaps"]}},

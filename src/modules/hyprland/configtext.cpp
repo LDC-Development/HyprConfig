@@ -36,6 +36,22 @@ std::optional<std::vector<FileLine>> configLines(std::span<const core::StoredVal
             options.push_back(&value);
         }
     }
+    const auto lists = listCalls(values);
+    if (!lists.has_value()) {
+        return std::nullopt;
+    }
+    const auto addLists = [&lines, &lists](bool beforeOptions) {
+        for (const ListCalls &list : *lists) {
+            if (list.calls.empty() || list.beforeOptions != beforeOptions) {
+                continue;
+            }
+            lines.emplace_back(); // between the lists
+            for (const auto &[text, from] : list.calls) {
+                lines.push_back({.text = text, .from = from});
+            }
+        }
+    };
+    addLists(true);
     if (!options.empty()) {
         const std::optional<std::string> table = core::luaTable(options);
         if (!table.has_value()) {
@@ -43,18 +59,7 @@ std::optional<std::vector<FileLine>> configLines(std::span<const core::StoredVal
         }
         addLines(lines, "\nhl.config(" + *table + ")");
     }
-    const auto lists = listCalls(values);
-    if (!lists.has_value()) {
-        return std::nullopt;
-    }
-    for (const std::vector<ListCall> &calls : *lists) {
-        if (!calls.empty()) {
-            lines.emplace_back(); // between the lists
-        }
-        for (const auto &[text, from] : calls) {
-            lines.push_back({.text = text, .from = from});
-        }
-    }
+    addLists(false);
     return lines;
 }
 
