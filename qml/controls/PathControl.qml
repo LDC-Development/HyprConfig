@@ -14,13 +14,13 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var currentValue: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var currentValue: ControlUtil.partAt(option, path)
     readonly property string current: currentValue !== undefined ? String(currentValue) : ""
     readonly property string accessibleName: ControlUtil.partName(option, path)
     readonly property alias error: field.error
 
     function submit(text: string): void {
-        field.finish(path.length > 0 ? option.setAt(path, text) : option.set(text))
+        field.finish(ControlUtil.storeText(option, path, text))
     }
 
     spacing: 2
@@ -39,7 +39,7 @@ ColumnLayout {
             current: control.current
             modified: control.option.isModified
             masked: control.option.sensitive && !reveal.revealed
-            placeholderText: control.option.effectiveSource === Option.FromTarget ? qsTr("Automatic") : qsTr("Not set")
+            placeholderText: ControlUtil.placeholder(control.option, control.path)
             Accessible.name: control.accessibleName
             onSubmitted: draft => control.submit(draft)
         }

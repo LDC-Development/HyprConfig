@@ -87,6 +87,67 @@ QtObject {
         return part === undefined && path.length > 0 && node ? node.defaultValue : part
     }
 
+    // The same for a part of the option's value, also when the field that it is in is not there: then
+    // it is that place in the default of the field.
+    function partAt(option: Option, path: var): var {
+        const part = Core.valueAt(option.effectiveValue, path)
+        if (part !== undefined)
+            return part
+        for (let length = lengthToMissing(option, path); length <= path.length; ++length) {
+            const node = length > 0 ? option.schemaAt(path.slice(0, length)) : null
+            const inDefault = node ? Core.valueAt(node.defaultValue, path.slice(length)) : undefined
+            if (inDefault !== undefined)
+                return inDefault
+        }
+        return undefined
+    }
+    // How many steps of the path lead to the first part that is not there. All of them when only the
+    // last one is missing, or none is.
+    function lengthToMissing(option: Option, path: var): int {
+        for (let length = 1; length < path.length; ++length) {
+            if (Core.valueAt(option.effectiveValue, path.slice(0, length)) === undefined)
+                return length
+        }
+        return path.length
+    }
+
+    // Stores a part of the option's value, or takes a field away with `undefined`. The core only
+    // changes parts of what is there (ui-bridge.md §6.7), so a field that is not there yet comes
+    // whole, with what the user saw in it.
+    function store(option: Option, path: var, value: var): var {
+        if (path.length === 0)
+            return option.set(value)
+        if (value === undefined)
+            return option.removeAt(path)
+        const above = path.slice(0, lengthToMissing(option, path))
+        return option.setAt(above, withPart(partAt(option, above), path.slice(above.length), value))
+    }
+    // A copy of a value with this part in it.
+    function withPart(value: var, path: var, part: var): var {
+        if (path.length === 0)
+            return part
+        const copy = typeof path[0] === "number" ? Array.from(value ?? []) : Object.assign({}, value)
+        copy[path[0]] = withPart(copy[path[0]], path.slice(1), part)
+        return copy
+    }
+    // Stores what the user typed. No text at all, where the schema does not take that as a value, says
+    // that there should be none.
+    function storeText(option: Option, path: var, text: string): var {
+        const result = store(option, path, text)
+        const isNone = !result.ok && text.length === 0 && path.length > 0 && canBeUnset(option.schemaAt(path))
+        return isNone ? store(option, path, undefined) : result
+    }
+
+    // A field that may stay without a value, and has no default either. Then only the program knows
+    // what happens, so the control must not look as if it had a value.
+    function canBeUnset(node: ValueSchema): bool {
+        return node !== null && node.name.length > 0 && !node.required && node.defaultValue === undefined
+    }
+    // Such a field whose control has no entry for "not set", so it needs a button for that.
+    function needsClear(node: ValueSchema): bool {
+        return canBeUnset(node) && ["number", "numbers", "text", "path", "font", "color"].includes(controlKind(node))
+    }
+
     // What a screen reader calls a part of a value: "Margins, Top", or "Border, Colors, item 2".
     function partName(option: Option, path: var): string {
         const names = [option.title]
@@ -157,6 +218,14 @@ QtObject {
         if (node.kind === ValueSchema.Group)
             return Array.from(node.fields).filter(f => f.required && start[f.name] === undefined)
         return start === undefined ? [node] : []
+    }
+
+    // What an empty text field says. An empty text can be a value of its own in a field that may also
+    // have none, such as "no variant" for the layout of one keyboard.
+    function placeholder(option: Option, path: var): string {
+        if (path.length > 0 && Core.valueAt(option.effectiveValue, path) !== undefined && canBeUnset(option.schemaAt(path)))
+            return qsTr("Empty")
+        return option.effectiveSource === Option.FromTarget ? qsTr("Automatic") : qsTr("Not set")
     }
 
     // Why the core refused an edit, with the name of the field when it is about one.
@@ -333,7 +402,7 @@ QtObject {
             return isComposite(n.items) ? joined(itemNames(option, n, value), ", ")
                                         : joined(Array.from(value, v => formatValue(option, v, n.items)), ", ")
         case "group": {
-            const fields = Array.from(n.fields).filter(f => value[f.name] !== undefined)
+            const fields = Array.from(n.fieldsFor(value)).filter(f => value[f.name] !== undefined)
             const first = fields.length > 0 ? value[fields[0].name] : undefined
             if (hasSides(n) && fields.length === 4 && fields.every(f => value[f.name] === first))
                 return qsTr("%1 on every side").arg(formatValue(option, first, fields[0]))
@@ -387,7 +456,8 @@ QtObject {
         const parts = []
         switch (node.kind) {
         case ValueSchema.Group:
-            for (const field of node.fields) {
+            // The others are only kept for later: they change nothing now.
+            for (const field of node.fieldsFor(after)) {
                 const old = partOf(before, [field.name], field)
                 const now = partOf(after, [field.name], field)
                 if (!same(old, now))

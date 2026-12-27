@@ -9,7 +9,8 @@ import HyprConfig.Core
 // reason shows under the control.
 //
 // The spin box always shows the value as it is. A value from the user's file can be outside the
-// bounds or have more digits than the step, and showing another number would hide that (§6.6).
+// bounds or have more digits than the step, and showing another number would hide that (§6.6). For
+// the same reason it is empty, and says "Not set", for a field that has no number.
 ColumnLayout {
     id: control
 
@@ -18,9 +19,12 @@ ColumnLayout {
     // Inside a group or a list: only the spin box, so they stay small.
     property bool compact: false
     // Stores a new number. A group with four equal sides stores it in all of them.
-    property var store: v => path.length > 0 ? option.setAt(path, v) : option.set(v)
+    property var store: v => ControlUtil.store(option, path, v)
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var current: ControlUtil.partAt(option, path)
+    // It may stay without a number (a row of numbers asks the list), and does now.
+    property bool canBeUnset: ControlUtil.canBeUnset(node)
+    readonly property bool unset: canBeUnset && current === undefined
     readonly property bool isInt: node !== null && node.kind === ValueSchema.Integer
     readonly property real step: node && node.step !== undefined ? node.step : (isInt ? 1 : 0.1)
     // A SpinBox holds 32-bit integers, and its values are the real values times `factor`.
@@ -82,11 +86,13 @@ ColumnLayout {
     function onStep(v: real): real {
         return intoBounds(Math.round(Math.round(v / step) * step * factor)) / factor
     }
+    // A SpinBox always has a number. This one stands for none, and no real one can be the same.
+    readonly property int noNumber: -spinLimit - 1
     // The range takes in a current value outside the bounds, or the SpinBox would show the bound.
     function spinValue(): int {
         // Read the range, so the value is set again after it changes: a SpinBox forgets a value
         // that did not fit.
-        return Math.max(spin.from, Math.min(spin.to, shownScaled))
+        return Math.max(spin.from, Math.min(spin.to, unset ? noNumber : shownScaled))
     }
     function commit(v: real): void {
         const rounded = isInt ? Math.round(v) : Math.round(v * factor) / factor
@@ -125,11 +131,13 @@ ColumnLayout {
             objectName: "spin"
             Layout.preferredWidth: metrics.averageCharacterWidth * 16
             editable: true
-            from: control.low !== undefined ? Math.min(control.clampSpin(control.low), control.shownScaled) : -control.spinLimit
+            from: control.unset ? control.noNumber
+                                : control.low !== undefined ? Math.min(control.clampSpin(control.low), control.shownScaled) : -control.spinLimit
             to: control.high !== undefined ? Math.max(control.clampSpin(control.high), control.shownScaled) : control.spinLimit
             stepSize: Math.max(1, Math.round(control.step * control.factor))
             value: control.spinValue()
             Accessible.name: control.accessibleName
+            Accessible.description: control.unset ? qsTr("Not set") : ""
             validator: RegularExpressionValidator { regularExpression: /-?[0-9.,\s]*/ }
             // A new function whenever these change, so the text is made again even when the
             // SpinBox's own integer stays the same.
@@ -138,22 +146,34 @@ ColumnLayout {
                 const decimals = control.decimals
                 const shown = control.shown
                 const shownScaled = control.shownScaled
+                const noNumber = control.noNumber
                 // The current value with all its digits; any other number with the usual ones.
-                return (v, locale) => v === shownScaled ? ControlUtil.numberText(shown, decimals)
+                return (v, locale) => v === noNumber ? ""
+                                    : v === shownScaled ? ControlUtil.numberText(shown, decimals)
                                                         : Number(v / factor).toLocaleString(locale, "f", decimals)
             }
+            // The next change comes from the text, not from the buttons or the arrow keys.
+            property bool typed: false
             valueFromText: function(text, locale) {
-                const typed = ControlUtil.numberFrom(text)
-                return typed === undefined ? value : control.clampSpin(typed * control.factor)
+                const number = ControlUtil.numberFrom(text)
+                const scaled = number === undefined ? value : control.clampSpin(number * control.factor)
+                typed = Math.max(from, Math.min(to, scaled)) !== value
+                return scaled
             }
-            // From outside the bounds, any change goes to an allowed value.
-            onValueModified: control.commit(control.intoBounds(value) / control.factor)
+            // From outside the bounds, any change goes to an allowed value. The first step from no
+            // number at all goes to 0, or to the allowed number that is the closest to it.
+            onValueModified: {
+                const scaled = control.unset && !typed ? 0 : value
+                typed = false
+                control.commit(control.intoBounds(scaled) / control.factor)
+            }
 
             // Our own, so typing is the same in every style. That of KDE stores the number with each
             // key and writes it again in the field, and nobody can type 0.5 there.
             contentItem: TextField {
                 z: 2
                 text: spin.displayText
+                placeholderText: control.unset ? qsTr("Not set") : ""
                 font: spin.font
                 background: null
                 leftPadding: 0
@@ -167,6 +187,7 @@ ColumnLayout {
                 inputMethodHints: spin.inputMethodHints
                 // It has the focus, so a screen reader reads it and not the spin box.
                 Accessible.name: spin.Accessible.name
+                Accessible.description: spin.Accessible.description
             }
         }
 

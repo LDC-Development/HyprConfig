@@ -13,7 +13,7 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var current: ControlUtil.partAt(option, path)
     // The names, as one text: the rows are only made again when these change, not with each value.
     readonly property string keyText: JSON.stringify(ControlUtil.isObject(current) ? Object.keys(current) : [])
     readonly property var keys: JSON.parse(keyText)
@@ -27,11 +27,17 @@ ColumnLayout {
     function rowOf(key: string): MapRow {
         return rows.itemAt(Math.max(0, keys.indexOf(key))) as MapRow
     }
+    // As in ListControl: the core only changes a map that is there, not the default of a field.
+    function makeSure() {
+        if (Core.valueAt(option.effectiveValue, path) === undefined)
+            ControlUtil.store(option, path, current)
+    }
     function rename(row: MapRow, name: string) {
         if (name === row.key) {
             row.keepName()
             return
         }
+        makeSure()
         const result = option.renameKey(path, row.key, name)
         if (!result.ok) {
             row.refuseName(ControlUtil.issueText(option, result.issues))
@@ -43,6 +49,7 @@ ColumnLayout {
     function removeEntry(row: MapRow) {
         const index = row.index
         const reason = row.buttons.focusedReason
+        makeSure()
         const result = option.removeAt(path.concat([row.key]))
         error = ControlUtil.issueText(option, result.issues)
         if (!result.ok || reason < 0)
@@ -82,7 +89,7 @@ ColumnLayout {
         if (Core.valueAt(option.effectiveValue, path) !== undefined)
             result = option.addEntry(path, name, value)
         else
-            result = path.length > 0 ? option.setAt(path, { [name]: value }) : option.set({ [name]: value })
+            result = ControlUtil.store(option, path, Object.assign({}, current, { [name]: value }))
         form.error = ControlUtil.issueText(option, result.issues)
         if (!result.ok)
             return

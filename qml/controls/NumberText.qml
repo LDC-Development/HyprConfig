@@ -10,14 +10,14 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var current: ControlUtil.partAt(option, path)
 
     function submit(text: string) {
         const number = ControlUtil.numberFrom(text)
         if (number === undefined)
             field.error = qsTr("This is not a number.")
         else
-            field.finish(path.length > 0 ? option.setAt(path, number) : option.set(number))
+            field.finish(ControlUtil.store(option, path, number))
     }
 
     spacing: 2

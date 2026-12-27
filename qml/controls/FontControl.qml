@@ -15,7 +15,7 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var currentValue: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var currentValue: ControlUtil.partAt(option, path)
     readonly property string current: currentValue !== undefined ? String(currentValue) : ""
     readonly property bool masked: option.sensitive && !reveal.revealed
     readonly property bool modified: option.isModified
@@ -32,7 +32,7 @@ ColumnLayout {
         error = ""
     }
     function submit(text: string): void {
-        const result = path.length > 0 ? option.setAt(path, text) : option.set(text)
+        const result = ControlUtil.storeText(option, path, text)
         if (result.ok)
             showCurrent()
         else

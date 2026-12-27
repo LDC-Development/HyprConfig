@@ -154,6 +154,11 @@ shows an **"Automatic"** check box before the control:
 
 - **Groups** (e.g. margins) open right under the option: their fields in two columns, or in one when
   two don't fit, each with its explanation. A field that is not in the file shows its default.
+- **Fields that only count for some values** of another field, such as a direction for a shortcut that
+  moves a window, are hidden the rest of the time. They keep their values and come back with them.
+- **A field without a value** that has no default either says "Not set", because only the program knows
+  what happens then. A number or a text is empty, and `×` next to it clears it again. A choice has an
+  entry for it, and on or off is a choice there. No control may look as if such a field had a value.
 - **The four sides of something** (a group of the numbers `top`, `right`, `bottom` and `left`) are one
   number while they are equal, with "The same on every side" next to it. Without the check mark, or
   when they differ, each side has its own.
@@ -183,7 +188,8 @@ shows an **"Automatic"** check box before the control:
   item that moves, and goes to the next one after a removal.
 - A part of the user's file that has the wrong type is shown as it is, and the parts around it stay
   editable.
-- As text ("Before: …"), a value names its parts: "Colors: #33CCFFEE, #00FF99EE; Angle: 45 °".
+- As text ("Before: …"), a value names its parts: "Colors: #33CCFFEE, #00FF99EE; Angle: 45 °". The
+  fields that don't count for it are left out.
 
 ### 4.6 Advanced options
 

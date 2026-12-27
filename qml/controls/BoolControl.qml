@@ -11,14 +11,7 @@ Switch {
     // value.
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
-
-    function apply(v: bool): void {
-        if (path.length > 0)
-            option.setAt(path, v)
-        else
-            option.set(v)
-    }
+    readonly property var current: ControlUtil.partAt(option, path)
 
     checked: current === true
     text: checked ? qsTr("On") : qsTr("Off")
@@ -32,7 +25,7 @@ Switch {
     TextMetrics { id: offMetrics; font: control.font; text: qsTr("Off") }
 
     onToggled: {
-        apply(checked)
+        ControlUtil.store(option, path, checked)
         // The core decides: whatever it kept is what the switch shows.
         checked = Qt.binding(() => control.current === true)
     }

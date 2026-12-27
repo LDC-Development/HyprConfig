@@ -13,7 +13,7 @@ RowLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var current: ControlUtil.partAt(option, path)
     readonly property string type: familyOf(node.typeOf(current))
     readonly property var types: Array.from(node.anyTypes, t => familyOf(t)).filter((t, i, all) => all.indexOf(t) === i)
     property string error: ""
@@ -46,9 +46,7 @@ RowLayout {
     function pick(type: string) {
         if (type === control.type)
             return
-        const start = startOf(type)
-        const result = path.length > 0 ? option.setAt(path, start) : option.set(start)
-        error = ControlUtil.issueText(option, result.issues)
+        error = ControlUtil.issueText(option, ControlUtil.store(option, path, startOf(type)).issues)
     }
 
     spacing: metrics.averageCharacterWidth
