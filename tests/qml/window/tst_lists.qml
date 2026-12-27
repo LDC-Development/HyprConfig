@@ -9,9 +9,11 @@ import HyprConfig.Window
 // test writes the schema of its option and gets a new target for it, with a real file (bench.h).
 Item {
     id: root
-    width: 1000
-    height: 700
+    // As in Main.qml, in characters: the machine of the CI has no fonts, and there they are wider.
+    width: metrics.averageCharacterWidth * 150
+    height: metrics.height * 42
 
+    FontMetrics { id: metrics }
     Component { id: mainComp; MainView { anchors.fill: parent } }
 
     WindowTestCase {
@@ -144,11 +146,44 @@ Item {
             const view = show(gradient)
             const top = title => field(view, title).mapToItem(root, 0, 0).y
             compare(top("Colors"), top("Angle"))
-            view.anchors.fill = undefined
-            view.width = 560
-            view.height = 700
-            settle()
+            shrink(view, 80)
             verify(top("Angle") > top("Colors") + shown(view, "listRow")[0].height, "one under the other")
+        }
+        function shrink(view, characters) {
+            view.anchors.fill = undefined
+            view.width = metrics.averageCharacterWidth * characters
+            view.height = metrics.height * 42
+            settle()
+        }
+
+        // The window can be as small as 100 characters (Main.qml), and nothing may end outside it.
+        function test_fitsTheSmallestWindow_data() {
+            return [
+                { tag: "gradient", node: gradient },
+                { tag: "sides", node: sides, value: { top: 1, right: 2, bottom: 3, left: 4 } },
+                { tag: "texts", node: words, value: ["one"], add: "addItem" },
+                { tag: "list page", node: entries, open: true },
+                { tag: "new item", node: rules, open: true, add: "addItem" },
+                { tag: "map", node: axes, add: "addEntry" },
+                { tag: "map of several types", node: gameMode, add: "addEntry" },
+            ]
+        }
+        function test_fitsTheSmallestWindow(data) {
+            const view = show(data.node, data.value)
+            shrink(view, 100)
+            if (data.open)
+                openList(view)
+            if (data.add)
+                press(view, data.add)
+            let count = 0
+            for (const name of ["field", "spin", "remove", "answer", "answerChoice", "typeBox", "entryName", "sameSides"]) {
+                for (const item of shown(view, name)) {
+                    ++count
+                    const right = item.mapToItem(view, item.width, 0).x
+                    verify(right <= view.width, name + " ends at " + right + " of " + view.width)
+                }
+            }
+            verify(count > 0)
         }
 
         // Most people want one number for the space around something.

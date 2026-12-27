@@ -44,7 +44,12 @@ ColumnLayout {
         DraftField {
             id: name
             objectName: "entryName"
-            Layout.preferredWidth: metrics.averageCharacterWidth * 34
+            // Shorter in a small window, so the value and the button still fit.
+            Layout.preferredWidth: {
+                const others = row.tall ? 0 : value.implicitWidth + buttons.implicitWidth
+                return metrics.averageCharacterWidth
+                       * Math.max(12, Math.min(34, (row.width - others) / metrics.averageCharacterWidth - 4))
+            }
             enabled: row.active && !row.fixed
             font.family: "monospace"
             current: row.key
