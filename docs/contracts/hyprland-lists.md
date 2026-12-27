@@ -147,7 +147,7 @@ What the module writes:
 | `move_into_group` | `direction` | `hl.dsp.window.move({ into_group = … })` |
 | `move_out_of_group` | | `hl.dsp.window.move({ out_of_group = true })` |
 | `layout_command` | `layout_command` | `hl.dsp.layout(…)` |
-| `global_shortcut` | `global` | `hl.dsp.global(…)` |
+| `global_shortcut` | `app_shortcut` | `hl.dsp.global(…)` |
 | `screens` | `state` | `hl.dsp.dpms({ action = … })` |
 | `log_out` | | `hl.dsp.exit()` |
 | `nothing` | | No `hl.bind` at all, only `hl.unbind`: turns off a shortcut that is set elsewhere. |
@@ -164,7 +164,7 @@ What the module writes:
 | `to` | `left`, `right`, `up`, `down`, `next`, `previous`, or `named` | `next` |
 | `monitor` | `format: monitor`, only with `to` `named` | |
 | `layout_command` | a closed list of what the layouts take, such as `togglesplit` | `togglesplit` |
-| `global` | `format: global-shortcut`, such as `caelestia:launcher` | |
+| `app_shortcut` | `format: global-shortcut`, such as `caelestia:launcher` | |
 
 - Each value has an `x-when` on `action` (schema contract §5.5), so the user only sees those of the
   action they picked. An action whose value is missing, and has no default, is not written.
