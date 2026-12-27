@@ -10,6 +10,24 @@ and up to 100 in 0.57. One file for both would have to keep the smaller limit fo
 `binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen` also changed type: yes or
 no in 0.56, several choices in 0.57.
 
+## Essentials and Advanced
+
+30 options are **Essentials**: what most people change. Every other option has `x-advanced`, and the
+window shows those only when the user asks for them. An option is in the same group in every file.
+
+| Page | Essentials |
+|---|---|
+| Windows | `general.gaps_in`, `general.gaps_out`, `general.border_size`, `general.col.active_border`, `general.col.inactive_border`, `general.layout` |
+| Appearance | `decoration.rounding`, `decoration.active_opacity`, `decoration.inactive_opacity`, `decoration.blur.enabled`, `decoration.blur.size`, `decoration.blur.passes`, `decoration.shadow.enabled`, `decoration.shadow.range`, `decoration.shadow.color` |
+| Animations | `animations.enabled` |
+| Keyboard | `input.kb_layout`, `input.kb_variant`, `input.kb_options`, `input.repeat_rate`, `input.repeat_delay`, `input.numlock_by_default` |
+| Mouse | `input.sensitivity`, `input.accel_profile`, `input.natural_scroll`, `input.follow_mouse` |
+| Touchpad | `input.touchpad.tap_to_click`, `input.touchpad.natural_scroll` |
+| Mouse pointer | `cursor.inactive_timeout`, `cursor.hide_on_key_press` |
+
+A new option starts with `x-advanced`. It only becomes one of the Essentials when most people would
+look for it, so that the list stays short.
+
 ## Sources
 
 Only Hyprland's own, at the tag of each version:

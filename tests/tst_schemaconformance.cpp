@@ -484,6 +484,32 @@ class TestSchemaConformance : public QObject
         checkTranslations(testSchemas(), "example_shell");
     }
 
+    // The option that an update moves to Advanced would seem to be gone from the app.
+    void anOptionIsEssentialInEveryVersionOrInNone()
+    {
+        const std::filesystem::path source = HYPRCONFIG_SOURCE_DIR;
+        const std::optional<schema::Locations> locations =
+            readLocations(source / "tools" / "schema-locations.json", "hyprland");
+        if (!locations) {
+            QFAIL("the locations of Hyprland are missing");
+        }
+        const auto loaded = schema::loadSchemas(source / "schemas", "hyprland", *locations);
+        const auto *files = std::get_if<std::vector<schema::SchemaFile>>(&loaded);
+        QVERIFY(files != nullptr);
+        QVERIFY(files->size() >= 2);
+        const schema::Catalog &first = files->front().catalog;
+        int essentials = 0;
+        for (const schema::SchemaFile &file : *files) {
+            for (const schema::Option &option : file.catalog.options) {
+                const schema::Option *before = first.find(option.id);
+                QVERIFY2(before == nullptr || before->advanced == option.advanced,
+                         option.id.c_str());
+                essentials += option.advanced ? 0 : 1;
+            }
+        }
+        QVERIFY(essentials > 0);
+    }
+
     // The app can load every schema it ships. The locations are the list the checker uses, until
     // each module defines its own.
     void shippedSchemas()
