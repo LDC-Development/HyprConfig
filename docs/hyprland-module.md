@@ -102,7 +102,8 @@ them in one go, with three newlines between the answers.
 
 - **A call never has more than 1000 bytes for Hyprland.** 0.56 reads 1023 bytes at a time, and after a
   full piece it waits for more, with the whole desktop standing still. With a request of exactly that
-  size, or a multiple of it, that lasts until `hyprctl` gives up after 5 seconds.
+  size, or a multiple of it, that lasts until `hyprctl` gives up after 5 seconds. An option whose name
+  is too long for a call of its own is not asked about, and stays unknown.
 - **Hyprland does not escape text,** so one with empty lines in it looks like more answers. When the
   number of answers is not that of the requests, the module asks about each option of that call
   alone. Then only the one with that text stays unknown.

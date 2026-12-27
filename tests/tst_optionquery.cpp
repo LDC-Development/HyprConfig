@@ -146,6 +146,17 @@ class TestOptionQuery : public QObject
         return question;
     }
 
+    // The path of an option whose name has that many characters. A key has at most 64.
+    static std::vector<std::string> pathWithName(std::size_t size)
+    {
+        std::vector<std::string> path;
+        for (; size > 64; size -= 65) {
+            path.emplace_back(64, 'a');
+        }
+        path.emplace_back(size, 'a');
+        return path;
+    }
+
     // The one answer to a question.
     static OutsideAnswer ask(core::Module &module, const core::OutsideQuestion &question)
     {
@@ -376,6 +387,31 @@ class TestOptionQuery : public QObject
         QCOMPARE(all.count("getoption "), static_cast<qsizetype>(question.options.size()));
         QCOMPARE(all.count("configerrors"), all.count('\n'));
         QVERIFY(all.count('\n') < 25);
+    }
+
+    // No option that we ship has a name this long. The first one here would make the desktop stand
+    // still.
+    void namesThatAreTooLong()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
+        const schema::ValueSchema &node = schemaOf("decoration.rounding");
+        const std::size_t others = std::string("[[BATCH]]j/configerrors;j/getoption ").size();
+        const std::size_t longest = kMaxRequestBytes - others;
+        core::OutsideQuestion question;
+        for (const std::size_t size : {1023 - others, longest + 1, longest}) {
+            question.options.push_back({.path = pathWithName(size), .schema = &node});
+        }
+        question.options.push_back({.path = {"decoration", "rounding"}, .schema = &node});
+        const OutsideAnswer said = ask(module, question);
+        QVERIFY(said.known);
+        QCOMPARE(said.values.size(), std::size_t{4});
+        QCOMPARE(std::ranges::count(said.values, State::Unknown, &OutsideAnswer::Value::state), 3);
+        QCOMPARE(said.values.back().state, State::Set);
+        const auto name = QByteArray::fromStdString(optionName(pathWithName(longest)).value_or(""));
+        QCOMPARE(name.size(), static_cast<qsizetype>(longest));
+        QCOMPARE(calls(), "-j --batch configerrors;getoption " + name +
+                              "\n-j --batch configerrors;getoption decoration.rounding\n");
     }
 
     // Hyprland puts a text in its answer as it is. With empty lines in it, that text looks like

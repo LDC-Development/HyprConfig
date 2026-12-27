@@ -29,9 +29,10 @@ inline constexpr std::size_t kMaxRequestBytes = 1000;
 //
 //     hyprctl -j --batch "configerrors;getoption <name>;getoption <name>"
 //
-// The names are the only part that is not fixed, and optionName() has checked them. Hyprland
-// answers all the requests of a call in one go, so what it says about its configuration is true for
-// the options next to it. Destroying this object stops the program that runs.
+// The names are the only part that is not fixed, and optionName() has checked them. An option whose
+// name is too long for a call of its own is left out and stays unknown. Hyprland answers all the
+// requests of a call in one go, so what it says about its configuration is true for the options
+// next to it. Destroying this object stops the program that runs.
 class OptionQuery : public QObject
 {
     Q_OBJECT

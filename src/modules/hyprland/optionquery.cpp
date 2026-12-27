@@ -15,6 +15,17 @@ namespace {
 constexpr std::string_view kBatch = "[[BATCH]]";
 constexpr std::string_view kAsJson = "j/";
 
+// The first request of every call, and what comes before the name of each option after it.
+constexpr std::string_view kErrors = "configerrors";
+constexpr std::string_view kGetOption = ";getoption ";
+
+// How many bytes Hyprland gets for the errors alone, and how many more for an option.
+constexpr std::size_t kErrorsBytes = kBatch.size() + kAsJson.size() + kErrors.size();
+std::size_t bytesFor(const std::string &name)
+{
+    return kAsJson.size() + kGetOption.size() + name.size();
+}
+
 // The answers to the requests of one call.
 std::vector<std::string_view> answersIn(std::string_view output)
 {
@@ -39,7 +50,8 @@ OptionQuery::OptionQuery(const core::OutsideQuestion &question, QString hyprctl,
     m_answer.values.resize(question.options.size()); // all unknown
     for (std::size_t i = 0; i < question.options.size(); ++i) {
         const core::OutsideQuestion::Option &option = question.options[i];
-        if (auto name = optionName(option.path)) {
+        auto name = optionName(option.path);
+        if (name && kErrorsBytes + bytesFor(*name) <= kMaxRequestBytes) {
             m_options.push_back(
                 {.index = i, .name = *std::move(name), .form = answerForm(*option.schema)});
         }
@@ -55,16 +67,16 @@ void OptionQuery::start()
 
 void OptionQuery::askNext()
 {
-    std::string requests = "configerrors";
-    std::size_t size = kBatch.size() + kAsJson.size() + requests.size();
+    std::string requests{kErrors};
+    std::size_t size = kErrorsBytes;
     std::size_t count = 0;
     for (; m_next + count < m_options.size(); ++count) {
-        const std::string request = ";getoption " + m_options[m_next + count].name;
-        size += kAsJson.size() + request.size();
+        const std::string &name = m_options[m_next + count].name;
+        size += bytesFor(name);
         if (count > 0 && (m_alone > 0 || size > kMaxRequestBytes)) {
             break;
         }
-        requests += request;
+        requests.append(kGetOption).append(name);
     }
     run(requests, [this, count](const std::string &output) { read(output, count); });
 }
