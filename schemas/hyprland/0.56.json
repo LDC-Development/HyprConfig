@@ -1407,6 +1407,7 @@
       },
       "default": [],
       "maxItems": 60,
+      "x-itemKey": "direction",
       "x-uniqueBy": ["fingers", "direction", "modifier"],
       "title": "Touchpad gestures",
       "description": "What the touchpad does when you move several fingers. One that your own files have too stays as it is there.",
