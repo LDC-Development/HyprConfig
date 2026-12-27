@@ -228,6 +228,11 @@ A control receives the `Option` it edits as a required property (`docs/contracts
 - **The real bridge in tests.** `tst_qmlwindow.cpp` makes the one `Core` before any QML is loaded,
   with a target on `tests/data/schemas/example_shell/1.0.json` and one on a small schema written
   there. The second can be put in any state from a test (`become(Target.Failed, …)`).
+- **Saving in tests.** `tst_saving.qml` gets a new target for each test from `Bench.target()`
+  (`bench.h`), with real files in a temporary folder. The test plays the other program that changes
+  them (`put()`), and says what the module answers after a save (`sayAfterSaving()`).
+- **What the user sees.** The tests of the window share `WindowTestCase.qml`: `shown()` and `texts()`
+  find only what is visible, by `objectName`.
 - **The fake bridge.** The real one can't edit yet (#90), so the tests of the controls use a
   stand-in in `tests/fakes/bridge/`, in the same QML module, and a second copy of the controls
   compiled against it. It builds each option from a schema node with the real core readers
