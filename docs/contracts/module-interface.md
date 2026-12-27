@@ -249,7 +249,9 @@ with `askOutside(question)`. The module asks the running program and answers wit
   it has, HyprConfig's own included. Each one has the form of an item of that option, with only the
   fields that the program tells. The core leaves out a field that is not valid, and an item without
   the fields of `x-uniqueBy`. For each item in HyprConfig's file, it also takes out one with the same
-  values in those fields. What is left is set elsewhere (bridge contract §6.9).
+  values in those fields, unless the module says that the program does not list that item
+  (`isListed(path, item)`), such as one that only turns something off. What is left is set elsewhere
+  (bridge contract §6.9).
 - **Errors in HyprConfig's file.** `refused` has the number of the line and what is wrong:
   `SetElsewhere`, when the program already has the same thing from another file and keeps that one, or
   `Other`. The module never passes on the text of the program. The core finds the item with `itemAt`
@@ -410,6 +412,8 @@ class Module : public QObject
     [[nodiscard]] virtual std::optional<RenderedItem>
     itemAt(const std::filesystem::path &path, std::span<const StoredValue> values,
            std::size_t line) const; // which value, and which item of it
+    [[nodiscard]] virtual bool isListed(std::span<const std::string> path,
+                                        const json::Value &item) const; // true by default
     virtual void apply(const SaveReport &report) = 0;
     virtual void askOutside(const OutsideQuestion &question); // does nothing by default
     virtual void tryValues(const Trial &trial);               // answers that it can't
