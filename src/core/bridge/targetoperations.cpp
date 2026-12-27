@@ -232,6 +232,10 @@ void TargetBridge::showValues(State &next)
         next.status = Ready;
         m_loaded->values.updateSaved(store.values().values);
     }
+    next.generatedFiles.clear();
+    for (const core::GeneratedFile &file : store.generatedFiles()) {
+        next.generatedFiles.append(GeneratedFileValue::from(file));
+    }
 }
 
 void TargetBridge::showBackups(State &next)

@@ -373,13 +373,39 @@ std::optional<FileProblem> TargetStore::readChangedIn(std::size_t group,
     return std::nullopt;
 }
 
+std::vector<GeneratedFile> TargetStore::generatedFiles() const
+{
+    using State = GeneratedFile::State;
+    std::vector<GeneratedFile> files;
+    for (const auto &[id, known] : m_files) {
+        const Group &group = m_groups[id.group];
+        if (!group.state.has_value()) {
+            continue;
+        }
+        GeneratedFile file{.path = pathOfFile(id), .state = State::Unreadable, .text = {}};
+        auto now = json::readFile(file.path, configFileLimits.maxBytes);
+        if (auto *text = std::get_if<std::string>(&now)) {
+            const bool same = known.hasState && textHashOf(*text) == known.textHash;
+            file.state = same ? State::Written : State::Changed;
+            file.text = std::move(*text);
+        } else if (std::get<json::ReadError>(now).code == json::ReadErrorCode::NotFound) {
+            file.state = State::Missing;
+        }
+        const FileValues written = readValues(m_schema, m_module.info().locations, group.pathRoot,
+                                              known.values, id.monitor);
+        file.sensitive =
+            std::ranges::any_of(written.values, [this](const schema::SavedValue &value) {
+                return m_schema.catalog.options[value.option].sensitive;
+            });
+        files.push_back(std::move(file));
+    }
+    return files;
+}
+
 std::vector<fs::path> TargetStore::placesToWatch() const
 {
     std::vector<fs::path> places;
     for (const Group &group : m_groups) {
-        if (group.state.has_value()) {
-            continue;
-        }
         places.push_back(group.file.path);
         if (group.file.fileName.empty()) {
             continue;

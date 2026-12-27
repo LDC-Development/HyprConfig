@@ -68,6 +68,26 @@ struct StoreResult
                                           // "restart"`, as indexes in Catalog::options, sorted
 };
 
+// A file that only HyprConfig writes, as it is now (ui-bridge §5.7).
+struct GeneratedFile
+{
+    enum class State : std::uint8_t
+    {
+        Written,    // as the app last wrote it
+        Changed,    // something else changed it, or the app does not know it
+        Missing,    // it is not there
+        Unreadable, // it can't be opened, or it is too large
+    };
+
+    std::filesystem::path path;
+    State state = State::Missing;
+    std::string text; // empty unless it is Written or Changed. It can hold anything
+    // Whether the app wrote a value of an option with `x-sensitive` into it.
+    bool sensitive = false;
+
+    friend bool operator==(const GeneratedFile &, const GeneratedFile &) = default;
+};
+
 // What another program changed since the app read the files of the target.
 struct OutsideChanges
 {
@@ -103,9 +123,13 @@ class TargetStore
     // read any more is in problem(), as after a load(), and the next call of this reads every file
     // again, also with changes.
     //
-    // A file that HyprConfig owns is never read, so a change of it is for save() to find.
+    // A file that HyprConfig owns is never read here, so a change of it is for save() to find.
     [[nodiscard]] OutsideChanges readChanged(std::span<const ValueChange> unsaved);
-    // Where another program can change something that readChanged() finds, for FileWatch.
+    // The files that HyprConfig owns, read again each time, for the user to look at. Nothing is
+    // ever taken from them. Empty before the first load() that worked.
+    [[nodiscard]] std::vector<GeneratedFile> generatedFiles() const;
+    // Where another program can change something that readChanged() or generatedFiles() finds, for
+    // FileWatch.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
     // Writes the changes, each made from what values() has. Before that:

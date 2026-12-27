@@ -352,6 +352,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
+    tell(&State::generatedFiles, &TargetBridge::generatedFilesChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {

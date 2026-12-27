@@ -14,6 +14,7 @@ qt_add_qml_module(hyprconfig_bridge
         conflictbridge.h
         corebridge.cpp
         corebridge.h
+        generatedfilebridge.h
         issuebridge.cpp
         issuebridge.h
         operationbridge.cpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/backupstore.h"
+#include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/confirmedversions.h"
@@ -125,6 +126,8 @@ class TargetBridge : public QObject
                    restartOptionsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::GeneratedFileValue> generatedFiles READ generatedFiles
+                   NOTIFY generatedFilesChanged)
 
   public:
     // `id` and `title` are the target's own names in its module. The untested versions that the
@@ -193,6 +196,10 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] bool canUndo() const;
+    [[nodiscard]] QList<GeneratedFileValue> generatedFiles() const
+    {
+        return m_state.generatedFiles;
+    }
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
@@ -248,6 +255,7 @@ class TargetBridge : public QObject
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
+    void generatedFilesChanged();
     // After the signals of everything that the operation changed, `busy` included.
     void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
     // Another program changed these files, and the target shows what they hold now. After the
@@ -270,6 +278,7 @@ class TargetBridge : public QObject
         bool untestedConfirmed = false;
         bool busy = false;
         bool changedOnDisk = false;
+        QList<GeneratedFileValue> generatedFiles;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QList<BackupBridge *> backups;        // children of this object, newest first
@@ -329,7 +338,8 @@ class TargetBridge : public QObject
     void readChangedFiles();
     // After a change of the user, when some files wait with unsaved changes in them.
     void lookAgain();
-    // Puts in `next` and in the options what the store has: values or a problem.
+    // Puts in `next` and in the options what the store has: values or a problem, and the files that
+    // HyprConfig writes.
     void showValues(State &next);
     void showBackups(State &next);
     [[nodiscard]] std::vector<core::ValueChange> unsavedChanges() const;
