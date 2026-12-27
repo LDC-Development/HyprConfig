@@ -108,6 +108,15 @@ class TargetStore
     // Where another program can change something that readChanged() finds, for FileWatch.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
+    // The option, and the item of its list, that a line of the target's file that HyprConfig owns
+    // is for, as the app last wrote that file. The first line is 1. Nothing for any other line.
+    struct ItemPlace
+    {
+        std::size_t option = 0; // in Catalog::options
+        std::size_t item = 0;
+    };
+    [[nodiscard]] std::optional<ItemPlace> itemAt(std::size_t line) const;
+
     // The values for Module::tryValues(), before a save() of the same changes: those of the options
     // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is
     // not among them. Or why save() would refuse one of these changes. Needs a load() that worked,
@@ -129,15 +138,6 @@ class TargetStore
     //
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
-
-    // The option, and the item of its list, that a line of the target's file that HyprConfig owns
-    // is for, as the app last wrote that file. The first line is 1. Nothing for any other line.
-    struct ItemPlace
-    {
-        std::size_t option = 0; // in Catalog::options
-        std::size_t item = 0;
-    };
-    [[nodiscard]] std::optional<ItemPlace> itemAt(std::size_t line) const;
 
     // Lets the next save replace a file of HyprConfig that something else changed. It holds until
     // a save or an undo has written.
