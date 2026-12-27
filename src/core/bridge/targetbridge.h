@@ -119,6 +119,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
                    modifiedOptionsChanged)
     Q_PROPERTY(bool changedOnDisk READ changedOnDisk NOTIFY changedOnDiskChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::GeneratedFileValue> generatedFiles READ generatedFiles
+                   NOTIFY generatedFilesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::ConflictBridge *> conflicts READ conflicts NOTIFY
                    conflictsChanged)
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
@@ -126,8 +128,6 @@ class TargetBridge : public QObject
                    restartOptionsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
-    Q_PROPERTY(QList<hyprconfig::bridge::GeneratedFileValue> generatedFiles READ generatedFiles
-                   NOTIFY generatedFilesChanged)
 
   public:
     // `id` and `title` are the target's own names in its module. The untested versions that the
@@ -191,15 +191,15 @@ class TargetBridge : public QObject
     [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
     [[nodiscard]] bool changedOnDisk() const { return m_state.changedOnDisk; }
+    [[nodiscard]] QList<GeneratedFileValue> generatedFiles() const
+    {
+        return m_state.generatedFiles;
+    }
     [[nodiscard]] QList<ConflictBridge *> conflicts() const { return m_conflicts; }
     [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] bool canUndo() const;
-    [[nodiscard]] QList<GeneratedFileValue> generatedFiles() const
-    {
-        return m_state.generatedFiles;
-    }
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
@@ -250,12 +250,12 @@ class TargetBridge : public QObject
     void hasUnsavedChangesChanged();
     void modifiedOptionsChanged();
     void changedOnDiskChanged();
+    void generatedFilesChanged();
     void conflictsChanged();
     void restartNeededChanged();
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
-    void generatedFilesChanged();
     // After the signals of everything that the operation changed, `busy` included.
     void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
     // Another program changed these files, and the target shows what they hold now. After the

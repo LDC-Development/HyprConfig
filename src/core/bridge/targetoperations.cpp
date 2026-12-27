@@ -224,6 +224,10 @@ void TargetBridge::finish(State next)
 void TargetBridge::showValues(State &next)
 {
     const core::TargetStore &store = m_files->store;
+    next.generatedFiles.clear();
+    for (const core::GeneratedFile &file : store.generatedFiles()) {
+        next.generatedFiles.append(GeneratedFileValue::from(file));
+    }
     next.problems.clear();
     if (const auto &problem = store.problem()) {
         next.status = Failed;
@@ -231,10 +235,6 @@ void TargetBridge::showValues(State &next)
     } else {
         next.status = Ready;
         m_loaded->values.updateSaved(store.values().values);
-    }
-    next.generatedFiles.clear();
-    for (const core::GeneratedFile &file : store.generatedFiles()) {
-        next.generatedFiles.append(GeneratedFileValue::from(file));
     }
 }
 
