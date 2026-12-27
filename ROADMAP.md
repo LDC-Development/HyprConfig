@@ -27,7 +27,8 @@ Also in this phase:
   follow the rules in `CLAUDE.md`.
 - Window rules, workspace rules and environment variables.
 - A view of the generated file (`hyprconfig.lua`), and editing after it.
-- Live preview, timestamped backups before every save, undo.
+- Timestamped backups before every save, changes that apply on save, undo. A live preview, which
+  shows a change before it is saved, may come later.
 - First release on the AUR.
 
 **Done when:** a Hyprland user does all of their daily use in HyprConfig, without opening
@@ -39,9 +40,9 @@ Configure the shells that users run. Caelestia comes first: it has a schema (2.6
 module is next. Other shells are decided one at a time.
 
 - Caelestia module: read/write `shell.json` and per-monitor files, keeping unknown keys.
-- The same rules as Phase 1: live preview, backups, undo.
+- The same rules as Phase 1: backups, changes that apply on save, undo.
 
-**Done when:** a Caelestia user can change its options in HyprConfig, see them apply live,
+**Done when:** a Caelestia user can change its options in HyprConfig, save them, see them apply,
 and undo them.
 
 ## Phase 3 — Welcome screen and setup session
