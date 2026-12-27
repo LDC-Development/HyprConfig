@@ -176,7 +176,9 @@ What the module writes:
 - **`replaces`** takes away all of those that are set before, on the same keys. `hl.unbind` compares
   the text of the keys, without case and spaces, and Hyprland does not tell that text. So the module
   writes one `hl.unbind` for each order of the modifiers, at most 24. A shortcut that is written in
-  another way, such as `MOD4 + Q` or `code:24`, stays. The bridge then still lists it.
+  another way, such as `MOD4 + Q` or `code:24`, stays. The bridge then still lists it, also next to the
+  action `nothing`: Hyprland does not list that one of HyprConfig itself (`isListed()`, module contract
+  §5.3).
 - Not here: submaps, keys held together that are not modifiers, the switch of a laptop's lid, and
   shortcuts for one keyboard only.
 
@@ -190,7 +192,7 @@ What the module writes:
 | `direction`, required | `horizontal`, `vertical`, `left`, `right`, `up`, `down`, `swipe` (any), `pinch`, `pinch_in` or `pinch_out` | `direction` |
 | `modifier` | `none` (default), `super`, `ctrl`, `alt` or `shift` | `mods` |
 | `action`, required | see below | `action` |
-| `speed` | number, 0.1 to 10, default 1 | `scale` |
+| `speed` | number, 0.2 to 10, default 1 | `scale` |
 
 | `action` | Values | In Hyprland |
 |---|---|---|
