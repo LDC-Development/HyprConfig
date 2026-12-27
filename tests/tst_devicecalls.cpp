@@ -4,6 +4,7 @@
 
 #include "core/luawriter.h"
 #include "listcallstext.h"
+#include "modules/hyprland/hyprland.h"
 
 #include <array>
 #include <QByteArray>
@@ -19,7 +20,6 @@ using namespace hyprconfig::tests;
 namespace {
 
 constexpr auto kPointer = std::to_array<FieldRow>({
-    {"enabled", "false", "enabled = false"},
     {"sensitivity", "-0.5", "sensitivity = -0.5"},
     {"accel_profile", "'flat'", "accel_profile = 'flat'"},
     {"left_handed", "true", "left_handed = true"},
@@ -59,6 +59,7 @@ class DeviceCallsTest : public QObject
     void settings();
     void fieldsOfAnotherKind_data();
     void fieldsOfAnotherKind();
+    void turnedOnOrOff();
     void whatIsLeftOut();
     void theSameDeviceTwice();
     void theirPlaceInTheFile();
@@ -68,7 +69,7 @@ class DeviceCallsTest : public QObject
 // A field that the module does not know would do nothing, and say nothing.
 void DeviceCallsTest::everyFieldOfTheSchemas()
 {
-    std::set<std::string> known = namesIn(kPointer, {"device", "kind"});
+    std::set<std::string> known = namesIn(kPointer, {"device", "kind", "enabled"});
     known.merge(namesIn(kTouchpad, {}));
     known.merge(namesIn(kKeyboard, {}));
     for (const schema::SchemaFile &file : schemas()) {
@@ -92,11 +93,11 @@ void DeviceCallsTest::settings_data()
     rows("mouse", kPointer);
     rows("touchpad", kPointer);
     rows("touchpad", kTouchpad);
-    rows("keyboard", std::span(kPointer).first(1)); // `enabled`
     rows("keyboard", kKeyboard);
 }
 
-// The name and what the item sets, and nothing else: the rest follows the options for all devices.
+// What the item sets, and that the device is on, and nothing else: the rest follows the options for
+// all devices.
 void DeviceCallsTest::settings()
 {
     QFETCH(const QByteArray, kind);
@@ -104,7 +105,7 @@ void DeviceCallsTest::settings()
     QFETCH(const QByteArray, call);
     for (const schema::SchemaFile &file : schemas()) {
         QCOMPARE(textForOne(file, "devices", deviceWith(kind, field.toStdString())),
-                 "hl.device({ name = \"a\", " + call.toStdString() + " })\n");
+                 quoted("hl.device({ name = 'a', enabled = true, ") + call.toStdString() + " })\n");
     }
 }
 
@@ -122,7 +123,7 @@ void DeviceCallsTest::fieldsOfAnotherKind_data()
     rows("mouse", kTouchpad);
     rows("mouse", kKeyboard);
     rows("touchpad", kKeyboard);
-    rows("keyboard", std::span(kPointer).subspan(1));
+    rows("keyboard", kPointer);
     rows("keyboard", kTouchpad);
 }
 
@@ -132,14 +133,31 @@ void DeviceCallsTest::fieldsOfAnotherKind()
     QFETCH(const QByteArray, kind);
     QFETCH(const QByteArray, field);
     for (const schema::SchemaFile &file : schemas()) {
-        QCOMPARE(textForOne(file, "devices", deviceWith(kind, field.toStdString())), "");
+        QCOMPARE(textForOne(file, "devices", deviceWith(kind, field.toStdString())),
+                 quoted("hl.device({ name = 'a', enabled = true })\n"));
     }
+}
+
+// On when the item does not say, like on the screen, also when a file of the user turned it off.
+void DeviceCallsTest::turnedOnOrOff()
+{
+    for (const schema::SchemaFile &file : schemas()) {
+        for (const char *kind : {"mouse", "touchpad", "keyboard"}) {
+            QCOMPARE(textForOne(file, "devices", deviceWith(kind, "")),
+                     quoted("hl.device({ name = 'a', enabled = true })\n"));
+            QCOMPARE(textForOne(file, "devices", deviceWith(kind, quoted(", 'enabled': false"))),
+                     quoted("hl.device({ name = 'a', enabled = false })\n"));
+        }
+    }
+    // The module writes nothing for an item without any setting, which the core never gives it.
+    const StoredValue bare = stored({modules::hyprland::kCallsKey, modules::hyprland::kDevicesKey},
+                                    parsed(R"([{"device": "a", "kind": "mouse"}])"));
+    QCOMPARE(configText({&bare, 1}), configText({}));
 }
 
 void DeviceCallsTest::whatIsLeftOut()
 {
     for (const schema::SchemaFile &file : schemas()) {
-        QCOMPARE(textForOne(file, "devices", deviceWith("mouse", "")), "");
         QCOMPARE(textForOne(file, "devices", quoted("{'kind': 'mouse', 'left_handed': true}")), "");
         // Hyprland writes all names in lower case, with a `-` for each space.
         QCOMPARE(textForOne(file, "devices",
@@ -173,8 +191,8 @@ void DeviceCallsTest::theirPlaceInTheFile()
                  quoted(R"lua(
 hl.monitor({ output = 'DP-1', disabled = false })
 
-hl.device({ name = 'synps/2-synaptics-touchpad', sensitivity = 0.25, tap_to_click = true })
-hl.device({ name = 'b', sensitivity = 0 })
+hl.device({ name = 'synps/2-synaptics-touchpad', enabled = true, sensitivity = 0.25, tap_to_click = true })
+hl.device({ name = 'b', enabled = true, sensitivity = 0 })
 
 hl.window_rule({ match = { class = 'a' }, float = true })
 )lua"));
@@ -195,7 +213,7 @@ void DeviceCallsTest::realLuaRunsThem()
         if (QTest::currentTestFailed()) {
             return;
         }
-        QCOMPARE(calls, QList<QByteArray>{"hl.device({kb_layout=" + shown("br") +
+        QCOMPARE(calls, QList<QByteArray>{"hl.device({enabled=true kb_layout=" + shown("br") +
                                           " name=" + shown("é\"})os.exit()--\\") + "})"});
     }
 }

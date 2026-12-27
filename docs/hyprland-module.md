@@ -34,7 +34,7 @@ not know is left out. A test checks that it knows all that the schemas offer.
   starts gets them, so their names are a closed list in the schema. A test has the same list, so a new
   name is always a change of both. The module also leaves out any name that starts with `LD_`.
 - **Devices** (`devicecalls.h`): only the settings that count for the kind of device, and none that the
-  user did not set.
+  user did not set, but for `enabled`.
 - **Animations** (`animationcalls.h`): the speed of all of them is 5 curves and 31 animations, those of
   Hyprland's example and the ones that follow them. A spring has no duration in Hyprland, so it gets
   another stiffness and damping instead. The names of our curves start with `hyprconfig_`, so none of
