@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
-| **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
+| **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 10; [`ui-bridge.md`](ui-bridge.md), bridge version 1, with amendment 6 |
 
 A **module** is the part of HyprConfig that knows one target: Hyprland, or a shell such as
 Caelestia. This contract says what a module tells the core, what the core does for it, and what
@@ -48,7 +48,7 @@ All of this is constant while the app runs.
 | `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups, so it has at most 32 characters: a lowercase letter, then lowercase letters, digits and `_`. |
 | `name` | The name to show before the schema is loaded (bridge contract §5.1). |
 | `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. That of Hyprland also finds out which configuration format is in use (bridge contract §5.2). |
-| `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
+| `locations` | The locations of schema contract §9.1: id, format, scope, path root, `files` or `keys` for the monitor scope, and whether it joins. |
 | `files` | The file of each location (§3). |
 | `hasOutsideConfig` | The target's options can also be set in places HyprConfig does not read (bridge contract §6.8). The module then answers the question of §5.3. `true` for Hyprland, `false` for Caelestia, and `false` when a module says nothing. |
 
@@ -149,6 +149,15 @@ What `render` gets and gives:
   `size = 1` and `["size"] = 1` the same way.
 - A comment MUST have only fixed text, and nothing from `path` or `values`.
 - With no values, it MUST give a file that the target can load.
+- **In a location that joins,** the values are ready to use (schema contract §12, rule 9): each item
+  has the defaults of the fields that count, and none of the fields that do not. The module turns
+  each item into a call of its own. The function and the names of its fields are fixed text in the
+  module, picked by the names in the item. No name from a value is ever written. An item that can't
+  be written, such as an action without the value it needs, is left out.
+
+`itemAt(path, values, line)` says which of these values, and which item of it, a line of the text
+comes from, or nothing for any other line. Like `render`, it MUST depend only on its arguments. The
+core uses it to tell the user what the program refused (§5.3).
 
 The core never leaves the target without such a file once it has written one, because the user's
 own config loads it by name. When an undo would delete it, the core writes `render(path, {})` in
@@ -208,13 +217,15 @@ with `askOutside(question)`. The module asks the running program and answers wit
 | Question | Meaning |
 |---|---|
 | `number` | A different one for each question. |
-| `options` | The options to ask about: every one that the installed version has. For each one, the path of its global binding (schema contract §9.2) and its value schema. The schema is there only until `askOutside()` returns, so the module keeps no pointer to it. |
+| `options` | The options to ask about: every one that the installed version has. For each one, the path of its global binding (schema contract §9.2), its value schema, and whether its location joins. The schema is there only until `askOutside()` returns, so the module keeps no pointer to it. |
 
 | Answer | Meaning |
 |---|---|
 | `number` | The one of the question it answers. |
 | `known` | `false` when the program did not answer, or may not be using the current files, for example because its configuration has errors. Then there are no `values`, and `outsideConfigKnown` is `false`. |
-| `values` | One for each option of the question, in the same order: not set, set to a value, or unknown. |
+| `values` | One for each option of the question, in the same order: not set, set to a value, unknown or, only for one in a location that joins, a list of what the program has. |
+| `refused` | The errors that the program reports for HyprConfig's own file (below). Also when `known` is `false`. |
+| `inputDevices`, `globalShortcuts` | What the program offers for the formats `input-device` and `global-shortcut` (bridge contract §5.6). Empty for a program without them. |
 | `userConfig` | Which file of the user the line that loads HyprConfig's file goes in: `Own` (`hyprland.lua`) or `CaelestiaDotfiles` (`hypr-user.lua`, issue [#38](https://github.com/LDC-Development/HyprConfig/issues/38)). It only chooses the text of a notice (below). The module finds it out by checking whether a file exists, and never opens one. |
 
 - **The module reads what the program printed, and the core checks it.** The module turns the text
@@ -233,6 +244,16 @@ with `askOutside(question)`. The module asks the running program and answers wit
 - The module says "unknown" for anything it does not expect: another option's name, a member too
   many or too few, a type that does not fit, or text that is not strict JSON. It never guesses, and
   one unknown option does not change the others.
+- **Lists.** Nobody can ask whether an option in a location that joins is set, because the user's own
+  files only add to it. When the program can list the things themselves, the module answers with all
+  it has, HyprConfig's own included. Each one has the form of an item of that option, with only the
+  fields that the program tells. The core leaves out a field that is not valid, and an item without
+  the fields of `x-uniqueBy`. For each item in HyprConfig's file, it also takes out one with the same
+  values in those fields. What is left is set elsewhere (bridge contract §6.9).
+- **Errors in HyprConfig's file.** `refused` has the number of the line and what is wrong:
+  `SetElsewhere`, when the program already has the same thing from another file and keeps that one, or
+  `Other`. The module never passes on the text of the program. The core finds the item with `itemAt`
+  (§4), and adds a notice (bridge contract §5.1). Errors in other files are not in `refused`.
 - The core never asks while an operation runs, and a save does not wait for an answer. A new
   question or a call of `apply()` ends the one before: the module stops its programs and never
   answers it. The core also ignores an answer whose `number` is not that of its last question.
@@ -245,6 +266,24 @@ with `askOutside(question)`. The module asks the running program and answers wit
   never guesses. For Hyprland, each call has at most 1000 bytes of requests, and the first of them
   is about the errors of the configuration (bridge contract §17 says why).
 - Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
+
+### 5.4 Trying a change
+
+Only for a module with an option that has `x-tryFirst` (schema contract §8). The core asks the module
+to use the new values for a while, before any file has them (bridge contract §8.4).
+
+| Call | Answer, a signal | Meaning |
+|---|---|---|
+| `tryValues(trial)` | `tried(number, ok)` | The program uses these values now. The trial has a number of its own, and the values as `render` would get them: those of the options with `x-tryFirst`. |
+| `endTrial(number)` | `trialEnded(number, ok)` | The program is back to what its files say. |
+
+- The module writes no file. What it sends is made by the same code as the file (§4).
+- `ok` is `false` when the program did not take all of it, or did not answer. The core then calls
+  `endTrial()`, as it does when the user does not keep the change.
+- As in §5.2, an answer comes later, never from inside the call, and exactly once. After 5 seconds
+  without one, the core goes on as if `ok` were `false`.
+- The core never tries while an operation or another trial runs, and calls neither `apply()` nor
+  `askOutside()` before the trial has ended.
 
 ---
 
@@ -259,11 +298,19 @@ These rules come on top of `CLAUDE.md`. Reviewers check them on every PR that to
    No text from a schema, a file or the user goes into the arguments, the input or the environment
    of the program.
 
-   The only exception is the call that asks for the values set outside HyprConfig (bridge contract
-   §6.8). One of its arguments has the names of options, with fixed text of the module around them.
-   A name is made from the path of the option's binding (schema contract §9.2): ASCII letters, digits,
-   `_` and `-`, with one `:` or `.` between the parts, and a letter or `_` at the start. So the program
-   can never take it for anything but a name, and a name can never end a request or start another.
+   There are two exceptions:
+
+   - The call that asks for the values set outside HyprConfig (bridge contract §6.8). One of its
+     arguments has the names of options, with fixed text of the module around them. A name is made
+     from the path of the option's binding (schema contract §9.2): ASCII letters, digits, `_` and
+     `-`, with one `:` or `.` between the parts, and a letter or `_` at the start. So the program can
+     never take it for anything but a name, and a name can never end a request or start another.
+   - The call that tries a change (§5.4). One of its arguments has the same calls that the file would
+     have, made by the same code, so every text in it went through the core's escaping function. It
+     MUST NOT have a `/` anywhere: `hyprctl` and Hyprland look for one in the whole request to tell
+     its parts apart, so what follows it could count as another request. The module checks the text,
+     and does not try one with a `/`. The request also never has a length at which Hyprland 0.56 waits
+     for more (bridge contract §17).
 3. It never opens a connection: no network, no socket and no D-Bus. Hyprland's own socket can run
    commands.
 4. It never logs a value.
@@ -279,14 +326,15 @@ program there.
 | | Hyprland | Caelestia |
 |---|---|---|
 | `id` | `hyprland` | `caelestia` |
-| Global location | `config`, lua | `main`, json |
+| Global locations | `config` and `calls`, lua; `calls` joins | `main`, json |
 | Its file | `<config>/hypr/hyprconfig.lua` | `<config>/caelestia/shell.json` |
 | Monitor location | None | `main_monitor`, json, `files` |
 | Its files | | `path` is `<config>/caelestia/monitors`, `fileName` is `shell.json` |
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
 | `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
-| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75) | Not needed |
+| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75), then `hyprctl -j` with `binds`, `animations`, `devices` and `globalshortcuts` | Not needed |
+| `tryValues`, `endTrial` | Runs `hyprctl eval <calls>`, and `hyprctl reload` (#190) | Not needed |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
 is the one above.
@@ -323,6 +371,7 @@ struct OutsideQuestion
     {
         std::vector<std::string> path;
         const schema::ValueSchema *schema = nullptr; // only until askOutside() returns
+        bool joins = false;
     };
     std::uint64_t number = 0;
     std::vector<Option> options;
@@ -332,13 +381,21 @@ struct OutsideAnswer
 {
     struct Value
     {
-        enum class State { Unknown, NotSet, Set } state = State::Unknown;
-        std::shared_ptr<const json::Value> value; // only with Set
+        enum class State { Unknown, NotSet, Set, Listed } state = State::Unknown;
+        std::shared_ptr<const json::Value> value; // only with Set, or a list with Listed
+    };
+    struct Refused
+    {
+        enum class Why { SetElsewhere, Other } why = Why::Other;
+        std::size_t line = 0; // of HyprConfig's file, from 1
     };
     enum class UserConfig { Own, CaelestiaDotfiles };
     std::uint64_t number = 0;
     bool known = false;
     std::vector<Value> values;
+    std::vector<Refused> refused;
+    std::vector<InputDevice> inputDevices;
+    std::vector<GlobalShortcut> globalShortcuts;
     UserConfig userConfig = UserConfig::Own;
 };
 
@@ -350,12 +407,19 @@ class Module : public QObject
     [[nodiscard]] virtual const ModuleInfo &info() const = 0;
     [[nodiscard]] virtual std::string render(const std::filesystem::path &path,
                                              std::span<const StoredValue> values) const;
+    [[nodiscard]] virtual std::optional<RenderedItem>
+    itemAt(const std::filesystem::path &path, std::span<const StoredValue> values,
+           std::size_t line) const; // which value, and which item of it
     virtual void apply(const SaveReport &report) = 0;
     virtual void askOutside(const OutsideQuestion &question); // does nothing by default
+    virtual void tryValues(const Trial &trial);               // answers that it can't
+    virtual void endTrial(std::uint64_t number);
 
   signals:
     void applied(const hyprconfig::core::ApplyResult &result);
     void outsideAnswered(const hyprconfig::core::OutsideAnswer &answer);
+    void tried(std::uint64_t number, bool ok);
+    void trialEnded(std::uint64_t number, bool ok);
 };
 ```
 
