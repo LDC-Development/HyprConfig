@@ -108,6 +108,13 @@ class TargetStore
     // Where another program can change something that readChanged() finds, for FileWatch.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
+    // The values for Module::tryValues(), before a save() of the same changes: those of the options
+    // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is
+    // not among them. Or why save() would refuse one of these changes. Needs a load() that worked,
+    // and reads and writes nothing.
+    [[nodiscard]] std::variant<std::vector<StoredValue>, std::vector<Issue>>
+    valuesToTry(std::span<const ValueChange> changes) const;
+
     // Writes the changes, each made from what values() has. Before that:
     // 1. checks them (changeValues()). Failed, with the issues. In a file that HyprConfig owns,
     //    that includes a part of the value that was already wrong;
@@ -122,13 +129,6 @@ class TargetStore
     //
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
-
-    // The values for Module::tryValues(), before a save() of the same changes: those of the options
-    // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is
-    // not among them. Or why save() would refuse one of these changes. Needs a load() that worked,
-    // and reads and writes nothing.
-    [[nodiscard]] std::variant<std::vector<StoredValue>, std::vector<Issue>>
-    valuesToTry(std::span<const ValueChange> changes) const;
 
     // Lets the next save replace a file of HyprConfig that something else changed. It holds until
     // a save or an undo has written.

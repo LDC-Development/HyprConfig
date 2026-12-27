@@ -225,6 +225,12 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
     case IssueCode::UntestedVersion:
         return tr("HyprConfig was not tested with the installed version. Confirm that you want to "
                   "go on first.");
+    case IssueCode::NotTried:
+        return tr("Try this change first, so that you can go back if it does not work.");
+    case IssueCode::NothingToTry:
+        return tr("There is no change to try.");
+    case IssueCode::TryFailed:
+        return tr("The program did not take this change, so it was taken back.");
     case IssueCode::BackupFailed:
         return tr("The backup could not be made, so nothing was changed.");
     case IssueCode::ReadFailed: // that of a file has its name
@@ -236,12 +242,6 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
                   "again.");
     case IssueCode::NoSuchBackup:
         return tr("This backup is not there any more.");
-    case IssueCode::NotTried:
-        return tr("Try this change first, so that you can go back if it does not work.");
-    case IssueCode::NothingToTry:
-        return tr("There is no change to try.");
-    case IssueCode::TryFailed:
-        return tr("The program did not take this change, so it was taken back.");
     default: // nothing reports the other codes yet
         return tr("Something went wrong.");
     }

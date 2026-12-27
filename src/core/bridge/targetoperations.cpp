@@ -147,11 +147,11 @@ EditResultValue TargetBridge::save()
     if (!m_loaded->values.conflicts().empty()) {
         return EditResultValue::refused(core::IssueCode::UnresolvedConflicts);
     }
-    if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
-        return EditResultValue::refused(core::IssueCode::UntestedVersion);
-    }
     if (hasUntried()) {
         return EditResultValue::refused(core::IssueCode::NotTried);
+    }
+    if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
+        return EditResultValue::refused(core::IssueCode::UntestedVersion);
     }
     start(Operations::Save);
     return {};
@@ -200,19 +200,14 @@ bool TargetBridge::canUndo() const
 
 void TargetBridge::start(Operations::Kind kind, const QString &backup)
 {
-    start(kind, m_state, backup, {});
-}
-
-void TargetBridge::start(Operations::Kind kind, State next, const QString &backup,
-                         const std::function<void()> &tellLast)
-{
     m_files->result = {};
     m_files->result.operation = kind;
     m_files->outside.cancel(); // finish() asks again
     // From the event loop, so that nothing of it is told before the call that started it returns.
     QMetaObject::invokeMethod(this, [this, id = toText(backup)] { run(id); }, Qt::QueuedConnection);
+    State next = m_state;
     next.busy = true;
-    become(std::move(next), tellLast);
+    become(std::move(next));
 }
 
 void TargetBridge::run(const std::string &backup)

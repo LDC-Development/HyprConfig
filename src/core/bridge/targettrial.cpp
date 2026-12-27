@@ -122,11 +122,14 @@ EditResultValue TargetBridge::keepTried()
             m_files->kept.insert_or_assign(change.option, change.value);
         }
     }
-    // tryChanges() has checked what save() would.
+    // Still busy, so nothing can come between this and the save. tryChanges() has checked what
+    // save() would.
     State next = m_state;
     next.trying = false;
     next.trySecondsLeft = 0;
-    start(Operations::Save, std::move(next), {}, [this] { emit tryEnded(true, {}); });
+    become(std::move(next));
+    start(Operations::Save);
+    tell([this] { emit tryEnded(true, {}); });
     return {};
 }
 

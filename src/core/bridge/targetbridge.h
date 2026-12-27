@@ -363,9 +363,6 @@ class TargetBridge : public QObject
     // The steps of an operation, in targetoperations.cpp. start() makes the target busy, run()
     // writes, finishApplied() has the answer of the module, and finish() ends it.
     void start(Operations::Kind kind, const QString &backup = {});
-    // The same, with more that changes at that moment. `tellLast` as in become().
-    void start(Operations::Kind kind, State next, const QString &backup,
-               const std::function<void()> &tellLast);
     void run(const std::string &backup);
     void finishApplied(const core::ApplyResult &answer);
     void finish(State next);
