@@ -67,7 +67,7 @@ never become code on a user's machine.
    `docs/contracts/schema-format.md`). Table keys are either names validated against the
    schema or strings written as escaped string keys. Strings are always escaped with the
    single escaping function in the core. Never build Lua by concatenating unescaped text.
-   The one exception is a command typed by the user, see "Commands typed by the user" below.
+   The one exception is a command chosen by the user, see "Commands chosen by the user" below.
 3. Validate every value against its schema (type, min/max, allowed values) before writing.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
@@ -82,15 +82,21 @@ When reviewing a PR, explicitly check for: code or commands hidden in schemas or
 changes to the Lua writer or escaping, new process launches, changes to the privileged
 helper, changes to build or CI scripts, and any new source of commands (see the section below).
 
-### Commands typed by the user (Phase 1)
+### Commands chosen by the user (Phase 1)
 
-Shortcuts and programs that start with Hyprland run a command. In Phase 1 the user may type
-that command in HyprConfig. This is the one place where text from the user becomes code, and
-only in these ways:
+Shortcuts and programs that start with Hyprland run a command. This is the one place where the
+app writes a command, and only in these ways:
 
-- The text comes from the user, typed in the app. It never comes from a schema, a preset, a
-  shared file or a file imported from elsewhere.
-- The app shows the full command and asks the user to confirm it before saving.
+- The user chooses the command in the app, in one of three ways:
+  - types it;
+  - picks an installed program. The app fills in the command from the program's `.desktop` file,
+    the same files that application menus use;
+  - picks a ready-made one, such as volume, brightness or a screenshot. These are a fixed list in
+    the code of the Hyprland module, reviewed like any other code.
+- It never comes from a schema, a preset, a shared file or a file imported from elsewhere.
+- The app shows the full command and asks the user to confirm it before saving, in all three
+  cases. It refuses a command with characters that don't show on the screen (line breaks, control
+  characters, marks that change the direction of the text), so the user sees what will run.
 - The app writes it only into its own Hyprland file, as one escaped string argument of a known
   action (`exec_cmd`), through the core's escaping function. For a program that starts with
   Hyprland, the only template allowed is the fixed one that calls `exec_cmd` inside the
