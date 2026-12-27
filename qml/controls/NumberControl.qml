@@ -143,13 +143,31 @@ ColumnLayout {
                                                         : Number(v / factor).toLocaleString(locale, "f", decimals)
             }
             valueFromText: function(text, locale) {
-                if (text === displayText)
-                    return value // not edited: keep the digits that do not fit here
                 const typed = ControlUtil.numberFrom(text)
                 return typed === undefined ? value : control.clampSpin(typed * control.factor)
             }
             // From outside the bounds, any change goes to an allowed value.
             onValueModified: control.commit(control.intoBounds(value) / control.factor)
+
+            // Our own, so typing is the same in every style. That of KDE stores the number with each
+            // key and writes it again in the field, and nobody can type 0.5 there.
+            contentItem: TextField {
+                z: 2
+                text: spin.displayText
+                font: spin.font
+                background: null
+                leftPadding: 0
+                rightPadding: 0
+                topPadding: 0
+                bottomPadding: 0
+                horizontalAlignment: Qt.AlignHCenter
+                verticalAlignment: Qt.AlignVCenter
+                hoverEnabled: false // the spin box looks at that
+                validator: spin.validator
+                inputMethodHints: spin.inputMethodHints
+                // It has the focus, so a screen reader reads it and not the spin box.
+                Accessible.name: spin.Accessible.name
+            }
         }
 
         // Always takes its width, so spin boxes line up whether they have a unit or not.
