@@ -12,6 +12,8 @@ qt_add_library(hyprconfig_core STATIC
     duplicates.h
     filewatch.cpp
     filewatch.h
+    groupfields.cpp
+    groupfields.h
     issue.cpp
     issue.h
     json.cpp

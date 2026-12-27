@@ -113,6 +113,7 @@
           "items": { "enum": ["global", "monitor"] }
         },
         "x-apply": { "enum": ["live", "reload", "restart"] },
+        "x-tryFirst": { "type": "boolean" },
         "x-when": { "$ref": "#/$defs/condition" },
         "x-keywords": { "$ref": "#/$defs/keywords" },
         "x-advanced": { "type": "boolean" },
@@ -136,6 +137,31 @@
       "$ref": "#/$defs/node",
       "unevaluatedProperties": false
     },
+    "fieldNode": {
+      "$comment": "A field of a group: a nested node that can depend on another field (contract section 5.5).",
+      "$ref": "#/$defs/node",
+      "properties": { "x-when": { "$ref": "#/$defs/fieldCondition" } },
+      "unevaluatedProperties": false
+    },
+    "fieldCondition": {
+      "$comment": "Contract section 5.5. The checker looks for the field and checks the values.",
+      "type": "object",
+      "required": ["field"],
+      "oneOf": [
+        { "required": ["equals"] },
+        { "required": ["notEquals"] },
+        { "required": ["in"] },
+        { "required": ["notIn"] }
+      ],
+      "properties": {
+        "field": { "$ref": "#/$defs/pathSegment" },
+        "equals": { "$ref": "#/$defs/scalarValue" },
+        "notEquals": { "$ref": "#/$defs/scalarValue" },
+        "in": { "$ref": "#/$defs/scalarValues" },
+        "notIn": { "$ref": "#/$defs/scalarValues" }
+      },
+      "additionalProperties": false
+    },
 
     "condition": {
       "$comment": "Contract section 8. The checker limits the depth and checks the values.",
@@ -152,12 +178,7 @@
           "option": { "$ref": "#/$defs/id" },
           "equals": { "$ref": "#/$defs/scalarValue" },
           "notEquals": { "$ref": "#/$defs/scalarValue" },
-          "in": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": { "$ref": "#/$defs/scalarValue" }
-          }
+          "in": { "$ref": "#/$defs/scalarValues" }
         },
         "additionalProperties": false
       },
@@ -171,6 +192,12 @@
     },
     "conditions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } },
     "scalarValue": { "type": ["boolean", "number", "string"] },
+    "scalarValues": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/scalarValue" }
+    },
 
     "node": {
       "$comment": "A value node (contract section 5): exactly one of type, x-anyType and $ref. Whoever refers to this closes it with unevaluatedProperties.",
@@ -258,7 +285,8 @@
         "format": {
           "enum": [
             "color", "path", "font-family", "icon-name", "monitor", "workspace", "identifier",
-            "hyprland-option", "regex"
+            "hyprland-option", "regex", "key-combination", "monitor-mode", "monitor-position",
+            "input-device", "global-shortcut", "environment-value"
           ]
         },
         "x-alpha": { "type": "boolean" },
@@ -277,6 +305,13 @@
         "uniqueItems": { "type": "boolean" },
         "x-ordered": { "type": "boolean" },
         "x-itemKey": { "type": "string" },
+        "x-uniqueBy": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
         "x-executes": { "type": "boolean" }
       }
     },
@@ -286,7 +321,7 @@
           "type": "object",
           "minProperties": 1,
           "propertyNames": { "$ref": "#/$defs/pathSegment" },
-          "additionalProperties": { "$ref": "#/$defs/nestedNode" }
+          "additionalProperties": { "$ref": "#/$defs/fieldNode" }
         },
         "required": { "type": "array", "items": { "type": "string" } },
         "x-order": { "type": "array", "items": { "type": "string" } }

@@ -62,6 +62,9 @@ struct Location
     std::string pathRoot; // an id shared by the locations whose paths start at the same point of
                           // the same file; its own id when there is no other
     std::optional<MonitorsIn> monitorsIn = std::nullopt; // set exactly for the monitor scope
+    // What is there comes on top of what the user's own files have, and never in its place. Only
+    // for the global scope, in a file that HyprConfig owns.
+    bool joins = false;
 };
 
 // The locations of one module. Made only by makeLocations().
@@ -81,9 +84,10 @@ class Locations
 };
 
 // Checks what §9.1 asks of a module's locations: ids and path roots with the syntax of §3, no
-// repeated id, one format for the locations that share a path root, and `monitorsIn` for the
-// monitor scope only. Returns nothing when one of these does not hold, which is a mistake in the
-// module. Whether locations of the same file have the right path roots is up to the module.
+// repeated id, one format for the locations that share a path root, `monitorsIn` for the monitor
+// scope only and `joins` for the global one only. Returns nothing when one of these does not hold,
+// which is a mistake in the module. Whether locations of the same file have the right path roots is
+// up to the module.
 [[nodiscard]] std::optional<Locations> makeLocations(std::vector<Location> locations);
 
 // Where an option is stored for one scope.

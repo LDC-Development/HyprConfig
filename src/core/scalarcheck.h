@@ -29,6 +29,12 @@ inline constexpr std::int64_t kMaxSafeInteger = 9'007'199'254'740'991;
 // §13, rule 3: the longest monitor name.
 inline constexpr std::size_t kMaxMonitorNameLength = 64;
 
+// §5.3: the longest name of a key, input device, global shortcut and value of a variable.
+inline constexpr std::size_t kMaxKeyNameLength = 64;
+inline constexpr std::size_t kMaxInputDeviceLength = 128;
+inline constexpr std::size_t kMaxGlobalShortcutLength = 256;
+inline constexpr std::size_t kMaxEnvironmentValueLength = 256;
+
 // §5.3: the limits of a `hyprland-option` name.
 inline constexpr std::size_t kMaxHyprlandOptionLength = 128;
 inline constexpr std::size_t kMaxHyprlandOptionSegments = 8;
@@ -45,6 +51,12 @@ enum class Format : std::uint8_t
     Identifier,
     HyprlandOption,
     Regex,
+    KeyCombination,
+    MonitorMode,
+    MonitorPosition,
+    InputDevice,
+    GlobalShortcut,
+    EnvironmentValue,
 };
 
 // The format named `name` exactly as the contract writes it (`color`, `font-family`, …), or
@@ -75,6 +87,29 @@ enum class Format : std::uint8_t
 // `_`, `.` or `-`, contains neither `--` nor `..`, and does not end in `.` or `-`. Syntax only: it
 // does not check that Hyprland has the option.
 [[nodiscard]] bool isHyprlandOption(std::string_view text);
+
+// §5.3 `key-combination`: the modifiers `SUPER`, `CTRL`, `ALT` and `SHIFT`, each at most once and
+// in this order, and then one key, with ` + ` between them. Syntax only: it does not check that a
+// keyboard has the key.
+[[nodiscard]] bool isKeyCombination(std::string_view text);
+
+// §5.3 `monitor-mode`: `preferred`, `highres`, `highrr`, or a size with an optional refresh rate,
+// such as `1920x1080@59.94`.
+[[nodiscard]] bool isMonitorMode(std::string_view text);
+
+// §5.3 `monitor-position`: `auto`, `auto-left`, `auto-right`, `auto-up`, `auto-down`, or two whole
+// numbers, such as `-1920x0`.
+[[nodiscard]] bool isMonitorPosition(std::string_view text);
+
+// §5.3 `input-device`: the name of a device as Hyprland lists it, without spaces, commas, uppercase
+// ASCII letters and control characters.
+[[nodiscard]] bool isInputDevice(std::string_view text);
+
+// §5.3 `global-shortcut`: such as `caelestia:launcher`, without control characters.
+[[nodiscard]] bool isGlobalShortcut(std::string_view text);
+
+// §5.3 `environment-value`: no `/`, so it never names a file, and no control character.
+[[nodiscard]] bool isEnvironmentValue(std::string_view text);
 
 // Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name`, `workspace` and
 // `regex` have no syntax of their own (only the string rules apply), so they always match.

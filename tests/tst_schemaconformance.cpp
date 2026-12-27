@@ -275,6 +275,7 @@ std::optional<schema::Locations> readLocations(const std::filesystem::path &path
             .scope = monitor ? schema::Scope::Monitor : schema::Scope::Global,
             .pathRoot = std::string(textOf(fields, "pathRoot")),
             .monitorsIn = monitorsInOf(fields),
+            .joins = fields.find("joins") != nullptr,
         });
     }
     return schema::makeLocations(std::move(locations));

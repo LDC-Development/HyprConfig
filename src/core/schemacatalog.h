@@ -84,6 +84,8 @@ struct Option
     bool monitor = false;
 
     ApplyMode apply = ApplyMode::Live;
+    bool tryFirst = false; // `x-tryFirst`, only with the global scope: a change is tried before it
+                           // is saved (§8)
     std::optional<Condition> when;
     std::vector<std::string> searchWords; // `x-keywords`
     bool advanced = false;

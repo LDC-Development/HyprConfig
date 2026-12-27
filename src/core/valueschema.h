@@ -22,6 +22,8 @@
 // whose items are not scalars, `minProperties` or `maxProperties` on a group, an empty
 // `properties`, and a group `default` that sets a field the group does not list.
 //
+// What `x-when` on a field and `x-uniqueBy` mean for a value is in core/groupfields.h.
+//
 // `$ref` (§5.6) points into the file's `$defs`, read once by parseDefinitions() and shared by every
 // node that points to it. Next to `$ref` only the annotations are allowed (and, at an option's
 // root, the keywords of §4); a definition never holds a `$ref`; levels of nesting are counted after
@@ -38,14 +40,26 @@ inline constexpr std::size_t kMaxNesting = 3;
 // §5.5 and §13: the largest `maxProperties`.
 inline constexpr std::size_t kMaxEntriesLimit = 1000;
 
+// §5.5: the most fields that `x-uniqueBy` names.
+inline constexpr std::size_t kMaxUniqueBy = 4;
+
 struct ValueSchema;
+
+// `x-when` on a field of a group (§5.5): the field only counts for some values of another one.
+struct FieldCondition
+{
+    std::size_t field = 0; // index in ValueSchema::fields, of one that comes earlier
+    std::vector<json::Value> values;
+    bool isIn = true; // the other field has one of `values`, or, when this is false, none of them
+};
 
 // A field of a group.
 struct Field
 {
     std::string name;
-    bool required = false;               // listed in the group's `required`
-    std::unique_ptr<ValueSchema> schema; // never null
+    bool required = false;                             // listed in the group's `required`
+    std::unique_ptr<ValueSchema> schema;               // never null
+    std::optional<FieldCondition> when = std::nullopt; // never set for a required field
 };
 
 // A value schema node, read and checked. Made only by parseValueSchema().
@@ -81,7 +95,9 @@ struct ValueSchema
     bool uniqueItems = false; // lists of scalars only
     bool ordered = false;     // `x-ordered`
     std::string itemKey;      // `x-itemKey`, lists of groups only; empty when absent
-    bool executes = false;    // `x-executes`, lists of strings only
+    // `x-uniqueBy`, lists of groups only: names of fields that each hold a single value.
+    std::vector<std::string> uniqueBy;
+    bool executes = false; // `x-executes`, lists of strings only
 
     // Kind::Group: the fields in `x-order`, and their indexes in `fields` sorted by name, for
     // lookups by name.
