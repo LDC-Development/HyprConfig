@@ -82,6 +82,11 @@ class Writer
         return std::move(m_text);
     }
 
+    std::optional<std::string> valueAlone(const json::Value &value)
+    {
+        return writeValue(value, 1) ? std::optional(std::move(m_text)) : std::nullopt;
+    }
+
   private:
     // One line for each key. NOLINTNEXTLINE(misc-no-recursion): bounded by kMaxLuaNesting.
     bool writeTable(const Node &node, std::size_t depth)
@@ -183,13 +188,28 @@ class Writer
 
 std::optional<std::string> luaTable(std::span<const StoredValue> values)
 {
-    Writer writer;
+    std::vector<const StoredValue *> all;
+    all.reserve(values.size());
     for (const StoredValue &value : values) {
-        if (!writer.add(value)) {
+        all.push_back(&value);
+    }
+    return luaTable(all);
+}
+
+std::optional<std::string> luaTable(std::span<const StoredValue *const> values)
+{
+    Writer writer;
+    for (const StoredValue *value : values) {
+        if (!writer.add(*value)) {
             return std::nullopt;
         }
     }
     return writer.finish();
+}
+
+std::optional<std::string> luaValue(const json::Value &value)
+{
+    return Writer().valueAlone(value);
 }
 
 } // namespace hyprconfig::core

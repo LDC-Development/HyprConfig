@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/luawriter.h"
 #include "core/module.h"
 
 #include <cstdint>
@@ -35,6 +36,23 @@ class FakeModule : public hyprconfig::core::Module
         }
     }
 
+    void askOutside(const hyprconfig::core::OutsideQuestion &question) override
+    {
+        questions.push_back(question);
+    }
+
+    void tryValues(const hyprconfig::core::Trial &trial) override
+    {
+        trials.push_back({.number = trial.number, .values = {}});
+        for (const hyprconfig::core::StoredValue &value : trial.values) {
+            trials.back().values.push_back(
+                value.path.back() + " = " +
+                hyprconfig::core::luaValue(value.value).value_or("refused"));
+        }
+    }
+
+    void endTrial(std::uint64_t number) override { endedTrials.push_back(number); }
+
     void answer(std::uint64_t number,
                 hyprconfig::core::ReloadResult reload = hyprconfig::core::ReloadResult::Done)
     {
@@ -42,6 +60,14 @@ class FakeModule : public hyprconfig::core::Module
     }
 
     std::vector<hyprconfig::core::SaveReport> reports;
+    std::vector<hyprconfig::core::OutsideQuestion> questions;
+    struct TriedValues
+    {
+        std::uint64_t number = 0;
+        std::vector<std::string> values; // such as `size = 3`, in Lua
+    };
+    std::vector<TriedValues> trials;
+    std::vector<std::uint64_t> endedTrials;
     bool answersAtOnce = false; // from inside apply(), which the contract forbids
 
   private:

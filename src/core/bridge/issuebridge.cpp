@@ -86,6 +86,33 @@ IssueValue IssueValue::aboutHalfWritten(IssueCode code, const QString &file)
     return issue;
 }
 
+IssueValue IssueValue::aboutNotTakenBack()
+{
+    IssueValue issue = about(IssueCode::TryFailed);
+    issue.message =
+        tr("The change could not be taken back. It goes away when the program loads its "
+           "settings again, at the latest when it starts again.");
+    return issue;
+}
+
+IssueValue IssueValue::aboutNotLoaded(core::OutsideAnswer::UserConfig userConfig)
+{
+    // Not translated: it is code.
+    const auto line = QStringLiteral("require(\"hyprconfig\")");
+    IssueValue issue = about(IssueCode::OwnFileNotLoaded);
+    issue.message =
+        userConfig == core::OutsideAnswer::UserConfig::CaelestiaDotfiles
+            ? tr("Hyprland does not load what is saved here yet. Add this line at the end of "
+                 "hypr-user.lua, in the folder of Caelestia's configuration: %1. From then on, "
+                 "what you save here wins over hypr-vars.lua, and colors saved here stop following "
+                 "Caelestia's theme until you reset them.")
+                  .arg(line)
+            : tr("Hyprland does not load what is saved here yet. Add this line at the end of your "
+                 "hyprland.lua: %1")
+                  .arg(line);
+    return issue;
+}
+
 QString IssueValue::messageOf(IssueCode code, const QString &file)
 {
     switch (code) {
@@ -198,6 +225,12 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
     case IssueCode::UntestedVersion:
         return tr("HyprConfig was not tested with the installed version. Confirm that you want to "
                   "go on first.");
+    case IssueCode::NotTried:
+        return tr("Try this change first, so that you can go back if it does not work.");
+    case IssueCode::NothingToTry:
+        return tr("There is no change to try.");
+    case IssueCode::TryFailed:
+        return tr("The program did not take this change, so it was taken back.");
     case IssueCode::BackupFailed:
         return tr("The backup could not be made, so nothing was changed.");
     case IssueCode::ReadFailed: // that of a file has its name

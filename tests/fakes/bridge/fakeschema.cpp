@@ -97,6 +97,18 @@ FakeValueSchema::Format toFormat(std::optional<schema::Format> format)
         return FakeValueSchema::HyprlandOption;
     case schema::Format::Regex:
         return FakeValueSchema::Regex;
+    case schema::Format::KeyCombination:
+        return FakeValueSchema::KeyCombination;
+    case schema::Format::MonitorMode:
+        return FakeValueSchema::MonitorMode;
+    case schema::Format::MonitorPosition:
+        return FakeValueSchema::MonitorPosition;
+    case schema::Format::InputDevice:
+        return FakeValueSchema::InputDevice;
+    case schema::Format::GlobalShortcut:
+        return FakeValueSchema::GlobalShortcut;
+    case schema::Format::EnvironmentValue:
+        return FakeValueSchema::EnvironmentValue;
     }
     return FakeValueSchema::NoFormat;
 }

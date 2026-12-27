@@ -2,6 +2,7 @@
 
 #include "core/bridge/targetbridge.h"
 
+#include <chrono>
 #include <memory>
 #include <QColor>
 #include <QList>
@@ -15,6 +16,7 @@
 
 class QJSEngine;
 class QQmlEngine;
+class QTimer;
 
 namespace hyprconfig::bridge {
 
@@ -43,6 +45,12 @@ class CoreBridge : public QObject
     CoreBridge &operator=(const CoreBridge &) = delete;
     CoreBridge(CoreBridge &&) = delete;
     CoreBridge &operator=(CoreBridge &&) = delete;
+
+    // Whether the user is using the app's window. Each time they come back to it, every target asks
+    // again what is set outside HyprConfig (§6.8), once they have stayed for kComeBackTime: with
+    // the focus following the pointer, they can also just pass by.
+    void setWindowActive(bool active);
+    static constexpr std::chrono::milliseconds kComeBackTime{500};
 
     // Called by the QML engine.
     static CoreBridge *create(QQmlEngine *engine, QJSEngine *scriptEngine);
@@ -76,6 +84,8 @@ class CoreBridge : public QObject
     void tellBusy();
 
     std::vector<std::unique_ptr<TargetBridge>> m_targets;
+    QTimer *m_comeBack = nullptr; // child of this object
+    bool m_wasLeft = false;
     QString m_language;
     // When QML was last told.
     bool m_hadUnsavedChanges = false;

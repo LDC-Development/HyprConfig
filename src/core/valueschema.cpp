@@ -1,10 +1,12 @@
 #include "core/valueschema.h"
 
 #include "core/duplicates.h"
+#include "core/groupfields.h"
 #include "core/schemakeywords.h"
 #include "core/schemasyntax.h"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <numeric>
 #include <string_view>
@@ -14,7 +16,9 @@ namespace hyprconfig::core::schema {
 
 namespace {
 
+using detail::checkObject;
 using detail::error;
+using detail::FieldRule;
 using detail::findKeywords;
 using detail::inChild;
 using detail::Keyword;
@@ -22,6 +26,7 @@ using detail::kKeywordCount;
 using detail::memberIndex;
 using detail::Members;
 using detail::readBoolean;
+using detail::readComparedValues;
 using detail::readCount;
 using detail::readText;
 
@@ -29,6 +34,7 @@ using Kind = ValueSchema::Kind;
 using Parsed = std::variant<ValueSchema, SchemaError>;
 
 constexpr NodeContext kChild{.optionRoot = false};
+constexpr NodeContext kField{.optionRoot = false, .field = true};
 
 // What a `$ref` may point to where a node is read: the file's definitions (null when the file has
 // none), or nothing at all inside a definition (§5.6).
@@ -75,6 +81,7 @@ bool allowedOn(Keyword keyword, Kind kind)
     case Keyword::UniqueItems:
     case Keyword::Ordered:
     case Keyword::ItemKey:
+    case Keyword::UniqueBy:
     case Keyword::Executes:
         return kind == Kind::List;
     case Keyword::Properties:
@@ -263,6 +270,45 @@ std::optional<SchemaError> readItemKey(const Members &members, ValueSchema &sche
     return std::nullopt;
 }
 
+// Whether the node holds a single value of one known type.
+bool isSingleValue(const ValueSchema &schema)
+{
+    const ValueSchema &shape = resolved(schema);
+    return shape.kind == Kind::Scalar && shape.scalar.type.has_value();
+}
+
+// §5.5: `x-uniqueBy` only on a list of groups, naming different fields that hold a single value.
+std::optional<SchemaError> readUniqueBy(const Members &members, ValueSchema &schema)
+{
+    const json::Value *names = members.value(Keyword::UniqueBy);
+    if (names == nullptr) {
+        return std::nullopt;
+    }
+    const std::size_t at = members.index(Keyword::UniqueBy);
+    const ValueSchema &items = resolved(*schema.items);
+    if (items.kind != Kind::Group) {
+        return error(SchemaErrorCode::NotForThisType, at);
+    }
+    if (names->kind() != json::Kind::Array) {
+        return error(SchemaErrorCode::WrongKeywordType, at);
+    }
+    if (names->items().empty() || names->items().size() > kMaxUniqueBy) {
+        return error(SchemaErrorCode::BadKeywordValue, at);
+    }
+    for (const json::Value &name : names->items()) {
+        if (name.kind() != json::Kind::String) {
+            return error(SchemaErrorCode::WrongKeywordType, at);
+        }
+        const std::optional<std::size_t> index = fieldIndex(items, name.string());
+        if (!index || !isSingleValue(*items.fields[*index].schema) ||
+            std::ranges::find(schema.uniqueBy, name.string()) != schema.uniqueBy.end()) {
+            return error(SchemaErrorCode::BadKeywordValue, at);
+        }
+        schema.uniqueBy.emplace_back(name.string());
+    }
+    return std::nullopt;
+}
+
 // §5.7: `x-executes` on a list only when its items are strings.
 std::optional<SchemaError> readListExecutes(const Members &members, ValueSchema &schema)
 {
@@ -337,6 +383,65 @@ std::optional<SchemaError> readOrder(const Members &members, ValueSchema &schema
     }
     schema.fields = std::move(ordered);
     indexFields(schema);
+    return std::nullopt;
+}
+
+// §5.5: the `x-when` of the field at `own`. Errors are in the condition.
+std::optional<SchemaError> readCondition(const json::Value &node, const ValueSchema &group,
+                                         std::size_t own, FieldCondition &condition)
+{
+    static constexpr auto rules = std::to_array<FieldRule>({
+        {.name = "field", .kind = json::Kind::String, .required = true},
+        {.name = "equals"},
+        {.name = "notEquals"},
+        {.name = "in"},
+        {.name = "notIn"},
+    });
+    if (auto failure = checkObject(node, rules)) {
+        return failure;
+    }
+    const auto all = node.members();
+    if (all.size() != 2) { // `field` and exactly one operator
+        return error(all.size() < 2 ? SchemaErrorCode::MissingKeyword
+                                    : SchemaErrorCode::ConflictingKeywords);
+    }
+    const std::size_t fieldAt = memberIndex(node, "field");
+    const std::optional<std::size_t> other = fieldIndex(group, all[fieldAt].value.string());
+    // Only an earlier one, so conditions never depend on each other in a circle.
+    if (!other || *other >= own || !isSingleValue(*group.fields[*other].schema)) {
+        return error(SchemaErrorCode::BadConditionOption, fieldAt);
+    }
+    const ScalarSchema &scalar = resolved(*group.fields[*other].schema).scalar;
+    const ScalarType type = scalar.type.value_or(ScalarType::String); // a single value has one
+    const std::size_t at = 1 - fieldAt;
+    const std::string_view comparison = all[at].key;
+    condition.field = *other;
+    condition.isIn = comparison == "equals" || comparison == "in";
+    return readComparedValues(node, at, comparison == "in" || comparison == "notIn", type,
+                              scalar.enumValues, condition.values);
+}
+
+// The conditions of the fields, once they are in the order of `x-order`. Errors are in the
+// `properties` object.
+std::optional<SchemaError> readConditions(const json::Value &properties, ValueSchema &group)
+{
+    const auto all = properties.members();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const json::Value *when = all[i].value.find(detail::kFieldCondition);
+        if (when == nullptr) {
+            continue;
+        }
+        const std::size_t own = fieldIndex(group, all[i].key).value_or(0); // always there
+        const std::size_t at = memberIndex(all[i].value, detail::kFieldCondition);
+        if (group.fields[own].required) {
+            return inChild(error(SchemaErrorCode::ConflictingKeywords, at), i);
+        }
+        FieldCondition condition;
+        if (auto failure = readCondition(*when, group, own, condition)) {
+            return inChild(inChild(std::move(*failure), at), i);
+        }
+        group.fields[own].when = std::move(condition);
+    }
     return std::nullopt;
 }
 
@@ -439,7 +544,8 @@ std::optional<Fault> checkList(const ValueSchema &schema, const json::Value &val
             return failure;
         }
     }
-    if (schema.uniqueItems && !duplicateItems(items).empty()) {
+    if ((schema.uniqueItems && !duplicateItems(items).empty()) ||
+        !repeatedItems(schema, items).empty()) {
         return fault(IssueCode::DuplicateItem);
     }
     return std::nullopt;
@@ -539,9 +645,10 @@ Parsed parseNode(const json::Value &node, NodeContext context, std::size_t depth
 // Reads a child node at member `at` of a node that is `depth` levels deep.
 std::variant<std::unique_ptr<ValueSchema>, SchemaError>
 // NOLINTNEXTLINE(misc-no-recursion)
-readChild(const json::Value &child, std::size_t at, std::size_t depth, const Refs &refs)
+readChild(const json::Value &child, std::size_t at, std::size_t depth, const Refs &refs,
+          NodeContext context = kChild)
 {
-    Parsed parsed = parseNode(child, kChild, depth + 1, refs);
+    Parsed parsed = parseNode(child, context, depth + 1, refs);
     if (auto *failure = std::get_if<SchemaError>(&parsed)) {
         return inChild(std::move(*failure), at);
     }
@@ -569,7 +676,7 @@ std::optional<SchemaError> readList(const Members &members, std::size_t depth, c
                                   schema.minItems, schema.maxItems)) {
         return failure;
     }
-    for (auto *const read : {readUniqueItems, readItemKey, readListExecutes}) {
+    for (auto *const read : {readUniqueItems, readItemKey, readUniqueBy, readListExecutes}) {
         if (auto failure = read(members, schema)) {
             return failure;
         }
@@ -598,7 +705,7 @@ std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, 
         if (!isPathSegment(all[i].key)) {
             return inChild(error(SchemaErrorCode::BadKeywordValue, i), at);
         }
-        auto child = readChild(all[i].value, i, depth, refs);
+        auto child = readChild(all[i].value, i, depth, refs, kField);
         if (auto *failure = std::get_if<SchemaError>(&child)) {
             return inChild(std::move(*failure), at);
         }
@@ -612,7 +719,13 @@ std::optional<SchemaError> readGroup(const Members &members, std::size_t depth, 
     if (auto failure = readRequired(members, schema)) {
         return failure;
     }
-    return readOrder(members, schema);
+    if (auto failure = readOrder(members, schema)) {
+        return failure;
+    }
+    if (auto failure = readConditions(*properties, schema)) {
+        return inChild(std::move(*failure), at);
+    }
+    return std::nullopt;
 }
 
 // NOLINTNEXTLINE(misc-no-recursion)
@@ -730,6 +843,9 @@ Parsed parseRef(const json::Value &node, NodeContext context, std::size_t depth,
         return *failure;
     }
     const std::size_t at = members.index(Keyword::Ref);
+    if (context.field && node.find(detail::kFieldCondition) != nullptr) {
+        return error(SchemaErrorCode::NotForThisType, memberIndex(node, detail::kFieldCondition));
+    }
     for (const Keyword shape : {Keyword::Type, Keyword::AnyType}) {
         if (members.has(shape)) {
             return error(SchemaErrorCode::ConflictingKeywords, members.index(shape));

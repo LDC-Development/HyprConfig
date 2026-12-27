@@ -16,6 +16,7 @@
 #include "core/targetstore.h"
 #include "core/versiondetect.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -82,6 +83,7 @@ class TargetBridge : public QObject
         NotDetected,
         TooOld,
         NoSchema,
+        OldConfigFormat,
     };
     Q_ENUM(UnsupportedReason)
 
@@ -103,6 +105,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> problems READ problems NOTIFY problemsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::IssueValue> notices READ notices NOTIFY noticesChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool hasOutsideConfig READ hasOutsideConfig CONSTANT)
+    Q_PROPERTY(bool outsideConfigKnown READ outsideConfigKnown NOTIFY outsideConfigKnownChanged)
     Q_PROPERTY(VersionState versionState READ versionState NOTIFY versionStateChanged)
     Q_PROPERTY(QString detectedVersion READ detectedVersion NOTIFY detectedVersionChanged)
     Q_PROPERTY(QString reportedVersion READ reportedVersion NOTIFY reportedVersionChanged)
@@ -125,6 +129,8 @@ class TargetBridge : public QObject
                    restartOptionsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(bool trying READ trying NOTIFY tryingChanged)
+    Q_PROPERTY(int trySecondsLeft READ trySecondsLeft NOTIFY trySecondsLeftChanged)
 
   public:
     // `id` and `title` are the target's own names in its module. The untested versions that the
@@ -142,6 +148,10 @@ class TargetBridge : public QObject
     TargetBridge(TargetBridge &&) = delete;
     TargetBridge &operator=(TargetBridge &&) = delete;
 
+    // Whether its module has ModuleInfo::hasOutsideConfig. Before QML sees the target, and before
+    // the steps below.
+    void setHasOutsideConfig(bool has);
+
     // What the core finds out about the target. Each step tells QML what changed.
 
     // First, once: the installed version, and the schema files of the target or why they can't be
@@ -152,6 +162,10 @@ class TargetBridge : public QObject
     setDetected(const core::version::Result &detected,
                 std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> files,
                 core::schema::Translation translation = {});
+    // Or, in place of this and all that follows: the target's module breaks a rule
+    // (core::checkModules()), a mistake in the app. The target is Failed, and nothing of it is read
+    // or written.
+    void setModuleInvalid();
     // Then, once, while it is Loading: reads the user's files. From here on it reads them again
     // when another program changes them, writes them, and nothing else calls the two steps below.
     // `module` is that of this target and outlives this object. For `state` and `clock`, see
@@ -165,12 +179,18 @@ class TargetBridge : public QObject
     // Or why they can't be read. The target is Failed, and its options keep their values.
     void setUnreadable(const std::vector<UnreadableFile> &files);
 
+    // The user may have changed their own files: asks again what is set outside HyprConfig (§6.8).
+    // While an operation runs there is no need, because it asks at its end.
+    void askOutsideAgain();
+
     [[nodiscard]] QString id() const { return m_id; }
     [[nodiscard]] QString title() const { return m_state.title; }
     [[nodiscard]] Status status() const { return m_state.status; }
     [[nodiscard]] QList<IssueValue> problems() const { return m_state.problems; }
     [[nodiscard]] QList<IssueValue> notices() const { return m_state.notices; }
     [[nodiscard]] bool busy() const { return m_state.busy; }
+    [[nodiscard]] bool hasOutsideConfig() const { return m_hasOutsideConfig; }
+    [[nodiscard]] bool outsideConfigKnown() const { return m_state.outsideConfigKnown; }
     [[nodiscard]] VersionState versionState() const { return m_state.versionState; }
     [[nodiscard]] QString detectedVersion() const { return m_state.detectedVersion; }
     [[nodiscard]] QString reportedVersion() const { return m_state.reportedVersion; }
@@ -189,6 +209,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] bool canUndo() const;
+    [[nodiscard]] bool trying() const { return m_state.trying; }
+    [[nodiscard]] int trySecondsLeft() const { return m_state.trySecondsLeft; }
 
     // The option called `id`, or null.
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::OptionBridge *option(const QString &id) const;
@@ -208,12 +230,26 @@ class TargetBridge : public QObject
     // This one is no operation: it is done at once.
     Q_INVOKABLE hyprconfig::bridge::EditResultValue acceptChangedOwnFile();
 
+    // Trying the unsaved changes of the options with Option.tryFirst before they are saved (§8.4),
+    // in targettrial.cpp. The target is busy until tryEnded().
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue tryChanges();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue keepTried();
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue stopTrying();
+    // How long the user has to keep them, once the target uses them. Set another one before
+    // tryChanges(). For tests.
+    static constexpr std::chrono::milliseconds kTryTime{15000};
+    void setTryTime(std::chrono::milliseconds time) { m_tryTime = time; }
+
     // For the objects below the target, which are there once a schema is loaded. An index is one of
     // Catalog::options.
     [[nodiscard]] core::schema::Version version() const { return m_loaded->version; }
     [[nodiscard]] OptionBridge *optionAt(std::size_t index) const
     {
         return m_loaded->options[index].get();
+    }
+    [[nodiscard]] const core::schema::Binding &bindingAt(std::size_t index) const
+    {
+        return m_loaded->schema.bindings[index];
     }
     [[nodiscard]] core::schema::OptionValues &values() { return m_loaded->values; }
     // Asked before any edit: why the target takes none now, or nothing when it does.
@@ -227,6 +263,7 @@ class TargetBridge : public QObject
     void problemsChanged();
     void noticesChanged();
     void busyChanged();
+    void outsideConfigKnownChanged();
     void versionStateChanged();
     void detectedVersionChanged();
     void reportedVersionChanged();
@@ -244,6 +281,12 @@ class TargetBridge : public QObject
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
+    void tryingChanged();
+    void trySecondsLeftChanged();
+    // The changes that were tried are no longer on trial: the user keeps them, and a save of them
+    // has started, or the target is back to what its files say. After the signals of what that
+    // changed.
+    void tryEnded(bool kept, const QList<hyprconfig::bridge::IssueValue> &issues);
     // After the signals of everything that the operation changed, `busy` included.
     void operationFinished(const hyprconfig::bridge::OperationResultValue &result);
     // Another program changed these files, and the target shows what they hold now. After the
@@ -265,7 +308,10 @@ class TargetBridge : public QObject
         QString schemaMax;
         bool untestedConfirmed = false;
         bool busy = false;
+        bool outsideConfigKnown = true;
         bool changedOnDisk = false;
+        bool trying = false;
+        int trySecondsLeft = 0;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QList<BackupBridge *> backups;        // children of this object, newest first
@@ -320,6 +366,21 @@ class TargetBridge : public QObject
     void run(const std::string &backup);
     void finishApplied(const core::ApplyResult &answer);
     void finish(State next);
+    // Asks the module for the values that are set outside HyprConfig, when it has any and the
+    // target is Ready. The options show them once finishOutside() has the answer.
+    void askOutside();
+    void finishOutside(const core::OutsideAnswer &answer);
+    // The steps of a trial, in targettrial.cpp. The module answers runTrial() with startCounting(),
+    // and TrialCall::end() with finishTrial().
+    void runTrial();
+    void startCounting(bool ok);
+    void countDown();
+    void finishTrial(bool ok);
+    void endTrial(const QList<IssueValue> &issues);
+    // Whether an option with `x-tryFirst` has a change that the user did not keep from a trial.
+    [[nodiscard]] bool hasUntried() const;
+    // After a change of the user: takes a kept one that is gone back from the target.
+    void takeBackDropped();
     // Reads the files that another program changed, but for those with unsaved changes. Later, when
     // an operation is running.
     void readChangedFiles();
@@ -337,12 +398,14 @@ class TargetBridge : public QObject
     std::unique_ptr<Loaded> m_loaded;     // null until setDetected() finds a schema
     std::unique_ptr<TargetFiles> m_files; // null until openFiles(). It reads from m_loaded
     bool m_wasReady = false;
+    bool m_hasOutsideConfig = false;
     QString m_scopeMonitor;
     QList<OptionBridge *> m_modifiedOptions;
     QList<ConflictBridge *> m_conflicts;        // children of this object
     bool m_couldUndo = false;                   // when canUndo was last told
     std::deque<std::function<void()>> m_untold; // the first one is being told
     std::size_t m_changesInARow = 0;            // since m_untold was empty, with refused ones
+    std::chrono::milliseconds m_tryTime = kTryTime;
 };
 
 } // namespace hyprconfig::bridge

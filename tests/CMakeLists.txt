@@ -159,6 +159,12 @@ hyprconfig_set_compile_options(tst_valuecheck)
 
 add_test(NAME valuecheck COMMAND tst_valuecheck)
 
+qt_add_executable(tst_groupfields tst_groupfields.cpp)
+target_link_libraries(tst_groupfields PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_groupfields)
+
+add_test(NAME groupfields COMMAND tst_groupfields)
+
 qt_add_executable(tst_valueedit tst_valueedit.cpp)
 target_link_libraries(tst_valueedit PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_valueedit)
@@ -211,15 +217,15 @@ set_tests_properties(schemafolder PROPERTIES
 )
 
 # The app's start, with the schemas it ships and a fake hyprctl.
-qt_add_executable(tst_targetstart tst_targetstart.cpp)
+qt_add_executable(tst_targetstart tst_targetstart.cpp fakemodule.h)
 target_link_libraries(tst_targetstart PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
 target_compile_definitions(tst_targetstart PRIVATE HYPRCONFIG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-add_dependencies(tst_targetstart fake_hyprctl)
+add_dependencies(tst_targetstart fake_hyprctl fake_hyprctl_query fake_hyprctl_reload)
 hyprconfig_set_compile_options(tst_targetstart)
 
 add_test(NAME targetstart COMMAND tst_targetstart)
 set_tests_properties(targetstart PROPERTIES
-    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>"
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl>;HYPRCONFIG_TEST_HYPRCTL_QUERY=$<TARGET_FILE:fake_hyprctl_query>;HYPRCONFIG_TEST_HYPRCTL_RELOAD=$<TARGET_FILE:fake_hyprctl_reload>"
 )
 
 qt_add_executable(tst_schematranslation tst_schematranslation.cpp)
@@ -318,6 +324,20 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_listcalls tst_listcalls.cpp luarunner.h)
+target_link_libraries(tst_listcalls PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_listcalls PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_listcalls)
+
+add_test(NAME listcalls COMMAND tst_listcalls)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(listcalls PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
+
 qt_add_executable(tst_storedcolor tst_storedcolor.cpp)
 target_link_libraries(tst_storedcolor PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_storedcolor)
@@ -364,6 +384,35 @@ set_tests_properties(hyprlandmodule PROPERTIES
     ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_reload>"
 )
 
+add_executable(fake_hyprctl_query fakes/fake_hyprctl_query.cpp)
+hyprconfig_set_compile_options(fake_hyprctl_query)
+
+qt_add_executable(tst_hyprlandlists tst_hyprlandlists.cpp)
+target_link_libraries(tst_hyprlandlists PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
+add_dependencies(tst_hyprlandlists fake_hyprctl_query)
+target_compile_definitions(tst_hyprlandlists PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_hyprlandlists)
+
+add_test(NAME hyprlandlists COMMAND tst_hyprlandlists)
+set_tests_properties(hyprlandlists PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_query>"
+)
+
+qt_add_executable(tst_optionquery tst_optionquery.cpp)
+target_link_libraries(tst_optionquery PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+add_dependencies(tst_optionquery fake_hyprctl_query)
+target_compile_definitions(tst_optionquery PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_optionquery)
+
+add_test(NAME optionquery COMMAND tst_optionquery)
+set_tests_properties(optionquery PROPERTIES
+    ENVIRONMENT "HYPRCONFIG_TEST_HYPRCTL=$<TARGET_FILE:fake_hyprctl_query>"
+)
+
 qt_add_executable(tst_migrate tst_migrate.cpp)
 target_link_libraries(tst_migrate PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_migrate)
@@ -389,3 +438,9 @@ target_link_libraries(tst_targetoperations PRIVATE
 hyprconfig_set_compile_options(tst_targetoperations)
 
 add_test(NAME targetoperations COMMAND tst_targetoperations)
+
+qt_add_executable(tst_targettrial tst_targettrial.cpp fakemodule.h)
+target_link_libraries(tst_targettrial PRIVATE hyprconfig_bridge Qt6::Test)
+hyprconfig_set_compile_options(tst_targettrial)
+
+add_test(NAME targettrial COMMAND tst_targettrial)

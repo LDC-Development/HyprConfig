@@ -69,11 +69,13 @@ class TestSchemaFolder : public QObject
         QCOMPARE(places.schemas, app.parent_path() / "schemas");
         QCOMPARE(places.hyprctl, app.parent_path() / "fake-hyprctl");
         QCOMPARE(places.state, app.parent_path() / "state");
+        QCOMPARE(places.config, app.parent_path() / "config");
 
         // The stand-in answers what the app asks, and nothing else.
         for (const auto &[arguments, code] : {
                  std::pair{QStringList{QStringLiteral("-j"), QStringLiteral("version")}, 0},
-                 std::pair{QStringList{QStringLiteral("reload")}, 64},
+                 std::pair{QStringList{QStringLiteral("reload")}, 0},
+                 std::pair{QStringList{QStringLiteral("dispatch"), QStringLiteral("exit")}, 64},
              }) {
             QProcess standIn;
             standIn.start(QString::fromStdString(places.hyprctl.string()), arguments);
@@ -82,7 +84,7 @@ class TestSchemaFolder : public QObject
             const QByteArray answer = standIn.readAllStandardOutput();
             QCOMPARE(hyprconfig::core::version::parseHyprctlVersion(answer.toStdString())
                          .version.has_value(),
-                     code == 0);
+                     arguments.size() == 2 && code == 0);
         }
     }
 
@@ -114,13 +116,31 @@ class TestSchemaFolder : public QObject
         QCOMPARE(places.schemas, found);
         QCOMPARE(places.hyprctl, fs::path("/usr/bin/hyprctl"));
         QCOMPARE(places.state, fromCMake("XDG_STATE_HOME") / "hyprconfig");
+        QCOMPARE(places.config, fromCMake("XDG_CONFIG_HOME"));
+
+        // `..` after a link leads to the folder above the one that the link names, for the app as
+        // for Hyprland. Without it, the path stays as the user wrote it.
+        const fs::path real = fs::canonical(root) / "real";
+        fs::create_directories(real / "inside");
+        fs::create_directory_symlink(real / "inside", root / "link");
+        const QByteArray before = qgetenv("XDG_CONFIG_HOME");
+        const auto configFrom = [&app](const fs::path &folder) {
+            qputenv("XDG_CONFIG_HOME", QByteArray::fromStdString(folder.string()));
+            return findAppPlaces(app).config;
+        };
+        const fs::path withSteps = configFrom(root / "link" / ".." / "config");
+        const fs::path withLink = configFrom(root / "link");
+        qputenv("XDG_CONFIG_HOME", before);
+        QCOMPARE(withSteps, real / "config");
+        QCOMPARE(withLink, root / "link");
 
         // One sign of a build next to the program is enough to keep it away from the real ones,
         // also when the installed schemas are there.
         const fs::path standIn = root / bin / "fake-hyprctl";
         const auto isBuild = [&] {
             const AppPlaces now = findAppPlaces(app);
-            return now.hyprctl == standIn && now.state == root / bin / "state";
+            return now.hyprctl == standIn && now.state == root / bin / "state" &&
+                   now.config == root / bin / "config";
         };
         std::ofstream(standIn) << "text";
         QVERIFY(isBuild());
@@ -143,6 +163,7 @@ class TestSchemaFolder : public QObject
         // A copy of the program somewhere else asks no real hyprctl either.
         QCOMPARE(findAppPlaces(bin / "hyprconfig").schemas, fs::path());
         QCOMPARE(findAppPlaces(bin / "hyprconfig").hyprctl, bin / "fake-hyprctl");
+        QCOMPARE(findAppPlaces(bin / "hyprconfig").config, bin / "config");
     }
 
     void ofTheRunningProgram()

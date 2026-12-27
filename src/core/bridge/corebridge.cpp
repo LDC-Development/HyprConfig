@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <optional>
 #include <QJSEngine>
+#include <QTimer>
 #include <QVariantMap>
 #include <string>
 #include <utility>
@@ -17,8 +18,15 @@ namespace hyprconfig::bridge {
 CoreBridge *CoreBridge::s_instance = nullptr;
 
 CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language)
-    : m_targets(std::move(targets)), m_language(std::move(language))
+    : m_targets(std::move(targets)), m_comeBack(new QTimer(this)), m_language(std::move(language))
 {
+    m_comeBack->setSingleShot(true);
+    m_comeBack->setInterval(kComeBackTime);
+    connect(m_comeBack, &QTimer::timeout, this, [this] {
+        for (const auto &target : m_targets) {
+            target->askOutsideAgain();
+        }
+    });
     // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
     for (const auto &target : m_targets) {
         target->setParent(this);
@@ -34,6 +42,16 @@ CoreBridge::~CoreBridge()
     if (s_instance == this) {
         s_instance = nullptr;
     }
+}
+
+void CoreBridge::setWindowActive(bool active)
+{
+    if (active && m_wasLeft) { // the first time, the targets have just asked
+        m_comeBack->start();
+    } else {
+        m_comeBack->stop();
+    }
+    m_wasLeft = m_wasLeft || !active;
 }
 
 CoreBridge *CoreBridge::create(QQmlEngine * /*engine*/, QJSEngine * /*scriptEngine*/)

@@ -493,6 +493,19 @@ COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?")
 MONITOR_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 IDENTIFIER_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 HYPRLAND_SEGMENT_RE = re.compile(r"[a-z]([a-z0-9_.-]*[a-z0-9_])?")
+MONITOR_MODE_RE = re.compile(
+    r"preferred|highres|highrr|[1-9][0-9]{0,4}x[1-9][0-9]{0,4}(@[1-9][0-9]{0,3}(\.[0-9]{1,3})?)?"
+)
+MONITOR_POSITION_RE = re.compile(r"auto(-(left|right|up|down))?|-?[0-9]{1,6}x-?[0-9]{1,6}")
+KEY_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
+KEY_NUMBER_RE = re.compile(r"(code|mouse):([1-9][0-9]{0,4})")
+
+# The modifiers of a key combination, in the one order they can have, and every word that Hyprland
+# takes for a modifier.
+MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
+MODIFIER_WORDS = frozenset(
+    (*MODIFIERS, "CONTROL", "CAPS", "WIN", "LOGO", "META", *(f"MOD{i}" for i in range(1, 6)))
+)
 
 
 def is_color(text: str, alpha: bool) -> bool:
@@ -512,6 +525,32 @@ def is_hyprland_option(text: str) -> bool:
     )
 
 
+def is_key_combination(text: str) -> bool:
+    *modifiers, key = text.split(" + ")
+    if modifiers != [m for m in MODIFIERS if m in modifiers]:
+        return False
+    if number := KEY_NUMBER_RE.fullmatch(key):
+        return (272 if number[1] == "mouse" else 1) <= int(number[2]) <= 65535
+    return bool(KEY_RE.fullmatch(key)) and key.upper() not in MODIFIER_WORDS
+
+
+def is_line(text: str, limit: int) -> bool:
+    return 0 < len(text) <= limit and not any(is_control(ch) for ch in text)
+
+
+def is_input_device(text: str) -> bool:
+    return is_line(text, 128) and not any(ch in " ," or "A" <= ch <= "Z" for ch in text)
+
+
+def is_global_shortcut(text: str) -> bool:
+    app, _, name = text.partition(":")
+    return is_line(text, 256) and bool(app) and bool(name)
+
+
+def is_environment_value(text: str) -> bool:
+    return is_line(text, 256) and "/" not in text
+
+
 def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
     if name == "color":
         return is_color(text, alpha)
@@ -519,8 +558,19 @@ def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
         return is_monitor_name(text)
     if name == "identifier":
         return bool(IDENTIFIER_RE.fullmatch(text))
-    if name == "hyprland-option":
-        return is_hyprland_option(text)
+    if name == "monitor-mode":
+        return bool(MONITOR_MODE_RE.fullmatch(text))
+    if name == "monitor-position":
+        return bool(MONITOR_POSITION_RE.fullmatch(text))
+    checks = {
+        "hyprland-option": is_hyprland_option,
+        "key-combination": is_key_combination,
+        "input-device": is_input_device,
+        "global-shortcut": is_global_shortcut,
+        "environment-value": is_environment_value,
+    }
+    if name in checks:
+        return checks[name](text)
     return True  # the other formats have no syntax of their own
 
 
@@ -667,6 +717,30 @@ class Values:
                 if key in earlier:
                     yield (*at, i), "DuplicateItem"
                 earlier.add(key)
+        if "x-uniqueBy" in node:
+            things: set[tuple[Any, ...]] = set()
+            for i, item in enumerate(value):
+                thing = self._identity(node, item)
+                if thing is not None and thing in things:
+                    yield (*at, i), "DuplicateItem"
+                things.add(thing or ())
+
+    def _identity(self, node: dict[str, Any], item: Any) -> tuple[Any, ...] | None:
+        """What the item has in the fields of x-uniqueBy, or None when a type there is wrong."""
+        if not isinstance(item, dict):
+            return None
+        fields = self.resolve(node["items"])["properties"]
+        found: list[Any] = []
+        for name in node["x-uniqueBy"]:
+            shape = self.resolve(fields[name])
+            value = item.get(name, fields[name].get("default", shape.get("default")))
+            if isinstance(value, (list, dict)) or (name in item and value is None):
+                return None
+            if isinstance(value, str) and (shape.get("format") == "key-combination"
+                                           or shape.get("x-enumCaseInsensitive")):
+                value = fold(value)
+            found.append((isinstance(value, bool), value))
+        return tuple(found)
 
     def _group(self, node: dict[str, Any], value: Any, at: Path_,
                is_default: bool) -> Iterator[Issue]:
@@ -747,6 +821,25 @@ def leaves_a_number(node: dict[str, Any], integer: bool, number: bool) -> bool:
     return not integer
 
 
+def compared_values(condition: dict[str, Any], node: dict[str, Any], name: str,
+                    where: str) -> Iterator[Problem]:
+    """The values that a condition compares with `name`, which `node` describes (section 8)."""
+    for key in ("equals", "notEquals", "in", "notIn"):
+        if key not in condition:
+            continue
+        for value in condition[key] if key in ("in", "notIn") else [condition[key]]:
+            right_type = {
+                "boolean": isinstance(value, bool),
+                "integer": is_whole(value),
+                "number": is_number(value),
+                "string": isinstance(value, str),
+            }[node["type"]]
+            if not right_type:
+                yield Problem(step(where, key), f"{show(value)} is not a value of {name}")
+            elif "enum" in node and not any(json_equal(value, v) for v in node["enum"]):
+                yield Problem(step(where, key), f"{show(value)} is not in the enum of {name}")
+
+
 class Nodes:
     """The rules of value nodes that the meta-schema cannot express."""
 
@@ -757,6 +850,9 @@ class Nodes:
     def check(self, node: dict[str, Any], where: str, *, in_defs: bool = False,
               depth: int = 0) -> Iterator[Problem]:
         yield from self._texts(node, where)
+        if "$ref" in node and "field" in node.get("x-when", {}):
+            yield Problem(step(where, "x-when"), "not allowed next to $ref")
+            return
         if "$ref" in node:
             if in_defs:
                 yield Problem(where, "a $ref inside $defs")
@@ -889,10 +985,41 @@ class Nodes:
                 if self.values.can_resolve(named) \
                         and self.values.resolve(named).get("type") not in ("string", "integer"):
                     yield Problem(place, "must name a string or integer field")
+        if "x-uniqueBy" in node:
+            place = step(where, "x-uniqueBy")
+            if "properties" not in items:
+                yield Problem(place, "only allowed on a list of groups")
+                return
+            for name in node["x-uniqueBy"]:
+                if not self._is_single(items["properties"].get(name)):
+                    yield Problem(place, f"{show(name)} is no field with a single value")
 
-    @staticmethod
-    def _group(node: dict[str, Any], where: str) -> Iterator[Problem]:
+    def _is_single(self, node: dict[str, Any] | None) -> bool:
+        """Whether the node is there and holds a single value of one known type."""
+        return node is not None and self.values.can_resolve(node) and self.values.resolve(
+            node).get("type") in ("boolean", "integer", "number", "string")
+
+    def _field_condition(self, node: dict[str, Any], name: str, where: str) -> Iterator[Problem]:
+        """The x-when of a field (contract section 5.5)."""
+        condition = node["properties"][name]["x-when"]
+        if name in node.get("required", []):
+            yield Problem(where, "not allowed on a required field")
+            return
+        order = node.get("x-order", list(node["properties"]))
+        other = condition["field"]
+        if other not in order or name not in order or order.index(other) >= order.index(name) \
+                or not self._is_single(node["properties"][other]):
+            yield Problem(step(where, "field"), "must name an earlier field with a single value")
+            return
+        yield from compared_values(condition, self.values.resolve(node["properties"][other]),
+                                   other, where)
+
+    def _group(self, node: dict[str, Any], where: str) -> Iterator[Problem]:
         names = node["properties"].keys()
+        for name, child in node["properties"].items():
+            if "x-when" in child:
+                yield from self._field_condition(
+                    node, name, step(step(step(where, "properties"), name), "x-when"))
         for key in ("required", "x-order"):
             listed = node.get(key, [])
             if len(set(listed)) != len(listed):
@@ -1111,6 +1238,8 @@ class DocumentChecker:
     def _option(self, option: dict[str, Any], where: str) -> Iterator[Problem]:
         yield from check_keywords(option.get("x-keywords", []), step(where, "x-keywords"))
         yield from self._since_until(option, where)
+        if option.get("x-tryFirst") and "monitor" in option.get("x-scopes", []):
+            yield Problem(step(where, "x-tryFirst"), "only allowed with just the global scope")
         if "x-deprecation" in option:
             place = step(where, "x-deprecation")
             if option.get("deprecated") is not True:
@@ -1165,20 +1294,7 @@ class DocumentChecker:
             return
         if self.options[name].get("x-defaultFromTarget"):
             yield Problem(where, f"cannot depend on {name}: the target works out its default")
-        for key in ("equals", "notEquals", "in"):
-            if key not in condition:
-                continue
-            for value in condition[key] if key == "in" else [condition[key]]:
-                right_type = {
-                    "boolean": isinstance(value, bool),
-                    "integer": is_whole(value),
-                    "number": is_number(value),
-                    "string": isinstance(value, str),
-                }[kind]
-                if not right_type:
-                    yield Problem(step(where, key), f"{show(value)} is not a value of {name}")
-                elif "enum" in node and not any(json_equal(value, v) for v in node["enum"]):
-                    yield Problem(step(where, key), f"{show(value)} is not in the enum of {name}")
+        yield from compared_values(condition, node, name, where)
 
     @staticmethod
     def _depends_on(condition: dict[str, Any]) -> Iterator[str]:
@@ -1241,6 +1357,9 @@ class DocumentChecker:
         if location["scope"] != scope:
             yield Problem(step(where, "location"),
                           f"is a location for the {location['scope']} scope")
+            return
+        if option.get("x-tryFirst") and not location.get("joins"):
+            yield Problem(step(where, "location"), "does not join, so x-tryFirst is not allowed")
             return
         in_keys = location.get("monitorsIn") == "keys"
         if path.count(MONITOR_PLACEHOLDER) != (1 if in_keys else 0):
@@ -1452,8 +1571,10 @@ def load_locations(files: list[Path]) -> dict[str, dict[str, dict[str, str]]]:
             formats: dict[str, str] = {}
             for name, location in locations.items():
                 monitors = location.get("scope") == "monitor"
-                if location.keys() != {"format", "scope", "pathRoot",
-                                       *(["monitorsIn"] if monitors else [])} \
+                if location.keys() - {"joins"} != {"format", "scope", "pathRoot",
+                                                   *(["monitorsIn"] if monitors else [])} \
+                        or location.get("joins", True) is not True \
+                        or (monitors and "joins" in location) \
                         or location["format"] not in ("json", "toml", "lua") \
                         or location["scope"] not in ("global", "monitor") \
                         or (monitors and location["monitorsIn"] not in ("files", "keys")) \

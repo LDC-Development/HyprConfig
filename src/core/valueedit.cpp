@@ -1,5 +1,6 @@
 #include "core/valueedit.h"
 
+#include "core/groupfields.h"
 #include "core/scalarcheck.h"
 #include "core/scalarschema.h"
 #include "core/schemastorage.h"
@@ -517,7 +518,7 @@ class Editor
         if (parentShape.uniqueItems && repeats(parent->items(), old, *value)) {
             return refused(IssueCode::DuplicateItem, edit.path);
         }
-        return replaced(edit.path, std::move(*value));
+        return unlessRepeated(edit.path, replaced(edit.path, std::move(*value)));
     }
 
     Result operator()(const InsertItem &edit) const
@@ -549,7 +550,7 @@ class Editor
         }
         std::vector<json::Value> changed = copyOf(items);
         changed.insert(changed.begin() + static_cast<std::ptrdiff_t>(edit.index), std::move(*item));
-        return replaced(edit.list, json::Value::fromItems(std::move(changed)));
+        return unlessRepeated(at, replaced(edit.list, json::Value::fromItems(std::move(changed))));
     }
 
     Result operator()(const RemovePart &edit) const
@@ -583,7 +584,7 @@ class Editor
         }
         std::vector<json::Member> members = copyOf(parent.members());
         std::erase_if(members, [&key](const json::Member &member) { return member.key == key; });
-        return replaced(around, objectOf(std::move(members)));
+        return unlessRepeated(around, replaced(around, objectOf(std::move(members))));
     }
 
     Result operator()(const MoveItem &edit) const
@@ -717,6 +718,28 @@ class Editor
         return std::ranges::any_of(items, [old, &item](const json::Value &other) {
             return &other != old && other == item;
         });
+    }
+
+    // `result`, the whole value after a change at `path`, unless the change made an item that the
+    // path goes through the same thing as another one of its list (`x-uniqueBy`, §5.5).
+    [[nodiscard]] Result unlessRepeated(Steps path, Result result) const
+    {
+        const auto *whole = std::get_if<json::Value>(&result);
+        for (std::size_t i = 0; whole != nullptr && i < path.size(); ++i) {
+            const auto *index = std::get_if<std::size_t>(&path[i]);
+            const ValueSchema &list = resolved(*schemaAt(m_schema, path.first(i)).schema);
+            if (index == nullptr || list.uniqueBy.empty()) {
+                continue;
+            }
+            const auto items = partAt(whole, path.first(i))->items();
+            const auto identity = identityOf(list, items[*index]);
+            for (std::size_t other = 0; identity.has_value() && other < items.size(); ++other) {
+                if (other != *index && identityOf(list, items[other]) == identity) {
+                    return refused(IssueCode::DuplicateItem, path.first(i + 1));
+                }
+            }
+        }
+        return result;
     }
 
     // The whole value, with `part` at `path`.

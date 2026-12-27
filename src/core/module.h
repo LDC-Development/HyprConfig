@@ -1,13 +1,17 @@
 #pragma once
 
 #include "core/issue.h"
+#include "core/json.h"
 #include "core/luawriter.h"
 #include "core/schemabindings.h"
+#include "core/valueschema.h"
 #include "core/versiondetect.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <QObject>
 #include <span>
@@ -63,6 +67,9 @@ struct ModuleInfo
     VersionCheck versionCheck;
     schema::Locations locations;
     std::vector<LocationFile> files; // one for each of `locations`, in the same order
+    // The options can also be set where HyprConfig does not read, so the module implements
+    // askOutside().
+    bool hasOutsideConfig = false;
 };
 
 enum class FileChange : std::uint8_t
@@ -109,6 +116,66 @@ struct ApplyResult
     std::vector<IssueCode> notices; // they replace those of the answer before
 };
 
+// How long the answer to an OutsideQuestion may take. Then the core goes on without it, and the
+// module stops its programs. Nothing waits for the answer.
+inline constexpr std::chrono::seconds kOutsideTimeLimit{30};
+
+// What the core asks about the values that are set outside HyprConfig (§5.3).
+struct OutsideQuestion
+{
+    struct Option
+    {
+        std::vector<std::string> path; // the keys that lead to the option in the target's config
+        // Never null, and only there until askOutside() returns.
+        const schema::ValueSchema *schema = nullptr;
+        // Its location joins, so nobody can ask whether it is set.
+        bool joins = false;
+    };
+
+    std::uint64_t number = 0; // a different one for each question
+    std::vector<Option> options;
+};
+
+// The answer of a module (§5.3).
+struct OutsideAnswer
+{
+    struct Value
+    {
+        enum class State : std::uint8_t
+        {
+            Unknown,
+            NotSet,
+            Set,
+        };
+
+        State state = State::Unknown;
+        // Only with Set, and then never null. Its colors are in HyprConfig's form.
+        std::shared_ptr<const json::Value> value;
+    };
+
+    // The user's file that has to load the one of HyprConfig.
+    enum class UserConfig : std::uint8_t
+    {
+        Own,
+        CaelestiaDotfiles,
+    };
+
+    std::uint64_t number = 0; // that of the question
+    // False when the program did not answer, or may not be using the files as they are now. Then
+    // there are no values.
+    bool known = false;
+    std::vector<Value> values; // one for each option of the question, in the same order
+    UserConfig userConfig = UserConfig::Own;
+};
+
+// A change to try before any file has it (§5.4).
+struct Trial
+{
+    std::uint64_t number = 0; // a different one for each trial
+    // As render() would get them: those of the options with `x-tryFirst`. There may be none.
+    std::vector<StoredValue> values;
+};
+
 // A module lives in the GUI thread, like the bridge, so none of these functions waits for a program
 // or takes long. None throws.
 class Module : public QObject
@@ -140,8 +207,27 @@ class Module : public QObject
     // and never from in here. Only ModuleCall (core/modulecall.h) calls this.
     virtual void apply(const SaveReport &report) = 0;
 
+    // Asks the running program which options are set, and to what. The answer is one
+    // outsideAnswered(), later and never from in here. Another question or a call of apply() ends
+    // this one, which then gets no answer. Only OutsideCall (core/outsidecall.h) calls this, and
+    // only for a module with ModuleInfo::hasOutsideConfig. One without it does not implement this.
+    virtual void askOutside(const OutsideQuestion &question);
+
+    // Has the target use these values for a while. The answer is one tried(), and `ok` is false
+    // when the target did not take all of them. What it sends is made as in render(), and it
+    // writes no file. Only TrialCall (core/trialcall.h) calls this and endTrial(), and never while
+    // apply() or askOutside() has no answer. A module whose schemas have no `x-tryFirst` does not
+    // implement them.
+    virtual void tryValues(const Trial &trial);
+    // Has the target go back to what its files say, after a trial that was not saved. The answer
+    // is one trialEnded(). Both come later, and never from in here.
+    virtual void endTrial(std::uint64_t number);
+
   signals:
     void applied(const hyprconfig::core::ApplyResult &result);
+    void outsideAnswered(const hyprconfig::core::OutsideAnswer &answer);
+    void tried(std::uint64_t number, bool ok);
+    void trialEnded(std::uint64_t number, bool ok);
 };
 
 } // namespace hyprconfig::core

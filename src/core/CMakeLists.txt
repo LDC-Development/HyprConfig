@@ -12,12 +12,16 @@ qt_add_library(hyprconfig_core STATIC
     duplicates.h
     filewatch.cpp
     filewatch.h
+    groupfields.cpp
+    groupfields.h
     issue.cpp
     issue.h
     json.cpp
     json.h
     jsonwriter.cpp
     jsonwriter.h
+    luacall.cpp
+    luacall.h
     luaescape.cpp
     luaescape.h
     migrate.cpp
@@ -38,6 +42,10 @@ qt_add_library(hyprconfig_core STATIC
     optionvalues.h
     ownstate.cpp
     ownstate.h
+    outsidecall.cpp
+    outsidecall.h
+    outsidevalues.cpp
+    outsidevalues.h
     programrun.cpp
     programrun.h
     scalarcheck.cpp
@@ -74,6 +82,8 @@ qt_add_library(hyprconfig_core STATIC
     targetfile.h
     targetstore.cpp
     targetstore.h
+    trialcall.cpp
+    trialcall.h
     valuecheck.cpp
     valuecheck.h
     valueedit.cpp

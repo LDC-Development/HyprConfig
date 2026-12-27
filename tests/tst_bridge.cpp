@@ -138,7 +138,7 @@ constexpr std::string_view kSmallSchema = R"({
       "id": "page",
       "title": "Page",
       "sections": [
-        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any", "round"] }
+        { "id": "main", "options": ["shared", "own", "mood", "mode", "tint", "free", "mixed", "cmd", "word", "pair", "any", "round", "acts"] }
       ]
     }
   ],
@@ -230,6 +230,29 @@ constexpr std::string_view kSmallSchema = R"({
       "type": "number", "minimum": 0.0001, "maximum": 60000, "default": 1, "title": "Round"
     },
     "word": { "type": "string", "minLength": 3, "default": "abc", "title": "Word" },
+    "acts": {
+      "type": "array",
+      "maxItems": 9,
+      "x-uniqueBy": ["keys", "what"],
+      "default": [],
+      "title": "Acts",
+      "items": {
+        "type": "object",
+        "x-order": ["keys", "what", "state", "to", "place"],
+        "required": ["keys", "what"],
+        "properties": {
+          "keys": { "type": "string", "format": "key-combination" },
+          "what": { "type": "string", "default": "float" },
+          "state": {
+            "type": "string", "default": "on", "x-when": { "field": "what", "equals": "float" }
+          },
+          "to": {
+            "type": "string", "default": "next", "x-when": { "field": "what", "equals": "go" }
+          },
+          "place": { "type": "string", "x-when": { "field": "to", "notEquals": "next" } }
+        }
+      }
+    },
     "pair": {
       "type": "object",
       "properties": { "key": { "type": "integer" } },
@@ -250,6 +273,7 @@ constexpr std::string_view kSmallSchema = R"({
       "cmd": { "global": { "location": "main", "path": ["cmd"] } },
       "word": { "global": { "location": "main", "path": ["word"] } },
       "any": { "global": { "location": "main", "path": ["any"] } },
+      "acts": { "global": { "location": "main", "path": ["acts"] } },
       "round": { "global": { "location": "main", "path": ["round"] } },
       "pair": { "global": { "location": "main", "path": ["pair"] } }
     },
@@ -665,8 +689,22 @@ void TestBridge::expressions_data()
     row("itemLabels, no key", "Array.from(ex('panel.hidden_items').schema.itemLabels(['a', 'a']))",
         R"(["",""])");
 
+    row("fieldsFor",
+        "(i => [{what: 'go'}, {what: 'go', to: 'x'}, {}, undefined, 5]"
+        ".map(v => Array.from(i.fieldsFor(v), f => f.name).join(' ')))(sm('acts').schema.items)",
+        R"(["keys what to","keys what to place","keys what state","keys what state","keys what state"])");
+    row("fieldsFor, no conditions",
+        "Array.from(ex('panel.entries').schema.items.fieldsFor({}), f => f.name)",
+        R"(["id","enabled"])");
+    row("uniqueBy", "['acts', 'mixed'].map(o => Array.from(sm(o).schema.uniqueBy))",
+        R"([["keys","what"],[]])");
+    row("format, keys",
+        "sm('acts').schema.items.field('keys').format === ValueSchema.KeyCombination", "true");
+
     row("newValue, an item", "ex('panel.entries').schema.items.newValue()",
         R"({"enabled":true,"id":"spacer"})");
+    row("newValue, only fields that count", "sm('acts').schema.items.newValue()",
+        R"({"state":"on","what":"float"})");
     row("newValue, no command", "ex('idle.steps').schema.items.newValue()", R"({"enabled":true})");
     row("newValue, a command", "ex('idle.lock_command').schema.newValue()", "undefined");
     row("newValue, a list with commands", "ex('idle.steps').schema.newValue()", "[]");
@@ -1114,7 +1152,8 @@ void TestBridge::signalsTellEveryChange()
         const QString wrong = watch.check();
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     }
-    // All that can change without a save is among them. `hidden` waits for the files.
+    // All that can change without a save is among them. `hidden` waits for the files, and what is
+    // set outside for the running program.
     QSet<QByteArray> expected{
         "hasUnsavedChangesChanged",
         "modifiedOptionsChanged",
@@ -1127,6 +1166,8 @@ void TestBridge::signalsTellEveryChange()
         }
     }
     expected.remove("hiddenChanged");
+    expected.remove("outsideChanged");
+    expected.remove("outsideValueChanged");
     QCOMPARE(watch.seen(), expected);
 }
 
@@ -1385,7 +1426,8 @@ QString stateOfSmall(QQmlEngine &engine)
                    "(named => (t => [named(t.status, 'Detecting Loading Ready Unsupported Failed'),"
                    " named(t.versionState,"
                    "       'VersionUnknown VersionExact VersionUntested VersionUnsupported'),"
-                   " named(t.unsupportedReason, 'None NotInstalled NotDetected TooOld NoSchema'),"
+                   " named(t.unsupportedReason,"
+                   "       'None NotInstalled NotDetected TooOld NoSchema OldConfigFormat'),"
                    " t.detectedVersion, t.reportedVersion, t.schemaMin, t.schemaMax, t.title,"
                    " ids(t.pages), t.problems.map(p => p.message)])(Core.target('small')))"
                    "((value, names) => names.split(' ').find(name => Target[name] === value))"));
@@ -1451,6 +1493,12 @@ void TestBridge::detectedVersions_data()
         R"(["Unsupported","VersionUnsupported","TooOld","1.3.0","as reported","","",)"
         R"("The program","",)"
         R"(["The program 1.3.0 is older than the versions that HyprConfig knows."]])");
+    row("the old configuration", Failure::None, 4, "old",
+        R"(["Unsupported","VersionUnsupported","OldConfigFormat","1.4.0","as reported","","",)"
+        R"("The program","",["The program is using the old format of its configuration, )"
+        R"(hyprland.conf, and HyprConfig only works with the new one. Move your configuration to )"
+        R"(hyprland.lua and log in again. Move all of it: once there is a hyprland.lua, )"
+        R"(The program ignores hyprland.conf."]])");
     row("a bad schema", Failure::None, 1, "bad",
         R"(["Failed","VersionUnknown","None","1.1.0","as reported","","","The program","",)"
         R"(["HyprConfig's own file small/1.0.json is not valid."]])");
@@ -1480,10 +1528,11 @@ void TestBridge::detectedVersions()
     if (result.failure == core::version::Failure::NotInstalled) {
         result.reported.clear();
     }
+    result.oldConfigFormat = files == u"old";
     std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> schemas;
     if (files == u"bad") {
         schemas = core::schema::LoadError{.file = "1.0.json", .error = {}};
-    } else if (files == u"two") {
+    } else if (files == u"two" || files == u"old") {
         schemas = smallSchemas({kOldRange, kNewRange});
     } else if (files == u"new") {
         schemas = smallSchemas({kNewRange});

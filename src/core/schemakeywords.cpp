@@ -1,5 +1,8 @@
 #include "core/schemakeywords.h"
 
+#include "core/duplicates.h"
+#include "core/scalarcheck.h"
+
 #include <algorithm>
 #include <limits>
 #include <utility>
@@ -173,6 +176,57 @@ std::optional<SchemaError> readCount(const Members &members, Keyword keyword,
     return std::nullopt;
 }
 
+namespace {
+
+bool hasType(const json::Value &value, ScalarType type)
+{
+    switch (type) {
+    case ScalarType::Boolean:
+        return value.kind() == json::Kind::Boolean;
+    case ScalarType::Integer:
+        return value.isWholeNumber();
+    case ScalarType::Number:
+        return isNumber(value);
+    case ScalarType::String:
+        return value.kind() == json::Kind::String;
+    }
+    return false; // Only reached for a value outside the enum.
+}
+
+} // namespace
+
+std::optional<SchemaError> readComparedValues(const json::Value &node, std::size_t at, bool isList,
+                                              ScalarType type, std::span<const json::Value> allowed,
+                                              std::vector<json::Value> &out)
+{
+    const json::Value &operand = node.members()[at].value;
+    std::span<const json::Value> values(&operand, 1);
+    if (isList) {
+        if (operand.kind() != json::Kind::Array) {
+            return error(SchemaErrorCode::WrongKeywordType, at);
+        }
+        values = operand.items();
+        if (values.empty()) {
+            return error(SchemaErrorCode::BadKeywordValue, at);
+        }
+        // More values than the `enum` has: one is not in it, or is repeated. Said before comparing
+        // each one with the whole `enum`, so a long list costs nothing.
+        if (!allowed.empty() && values.size() > allowed.size()) {
+            return error(SchemaErrorCode::BadConditionValue, at);
+        }
+    }
+    for (const json::Value &value : values) {
+        if (!hasType(value, type) || (!allowed.empty() && !isEnumMember(allowed, value, false))) {
+            return error(SchemaErrorCode::BadConditionValue, at);
+        }
+        out.push_back(value.clone());
+    }
+    if (!duplicateItems(values).empty()) {
+        return error(SchemaErrorCode::Repeated, at);
+    }
+    return std::nullopt;
+}
+
 std::optional<SchemaError> findKeywords(const json::Value &node, NodeContext context,
                                         Members &members)
 {
@@ -182,6 +236,8 @@ std::optional<SchemaError> findKeywords(const json::Value &node, NodeContext con
         if (const std::optional<Keyword> keyword =
                 lookUp<decltype(kKeywords), Keyword>(kKeywords, key)) {
             members.set(*keyword, i);
+        } else if (context.field && key == kFieldCondition) {
+            continue;
         } else if (!context.optionRoot ||
                    std::ranges::find(kRootOnlyKeywords, key) == kRootOnlyKeywords.end()) {
             return error(SchemaErrorCode::UnknownKeyword, i);

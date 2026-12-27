@@ -195,8 +195,9 @@ The same applies to any other external program the app may start.
 
 The app itself is safe to run from the build tree. `main()` gets the path of `hyprctl` from
 `src/core/appplaces.h`: only the installed app gets `/usr/bin/hyprctl`. Any other build asks
-`fake-hyprctl`, which CMake puts next to it, and keeps its own state in `build/state`. To see the app
-with another version of Hyprland, change the version in `build/fake-hyprctl`.
+`fake-hyprctl`, which CMake puts next to it, keeps its own state in `build/state`, and saves to
+`build/config` in place of `~/.config`. To see the app with another version of Hyprland, change the
+version in `build/fake-hyprctl`.
 
 ## Optional tools
 

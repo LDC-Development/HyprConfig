@@ -10,6 +10,9 @@
 //   exits with the number in $HOME/<FAKE_NAME>.exit (default 0);
 // - `flood`: prints 1 MiB of `x`;
 // - `hang`: sleeps for a minute, to be killed by the timeout.
+//
+// It also knows `-j status`, once there is a file $HOME/<FAKE_NAME>.status: it prints that file, or
+// sleeps for a minute when it holds only `hang`.
 
 #include <charconv>
 #include <chrono>
@@ -60,6 +63,14 @@ int main(int argc, char **argv)
             calls << (i == 0 ? "" : "\t") << args[i];
         }
         calls << '\n';
+    }
+
+    const std::string status = readFile(base + ".status");
+    if (!status.empty() && args == std::vector<std::string>{"-j", "status"}) {
+        if (status == "hang") {
+            std::this_thread::sleep_for(std::chrono::minutes(1));
+        }
+        return std::fwrite(status.data(), 1, status.size(), stdout) == status.size() ? 0 : 71;
     }
 
     const std::vector<std::string> known = {FAKE_ARGS};

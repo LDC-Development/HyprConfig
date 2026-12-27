@@ -28,6 +28,7 @@ inline constexpr std::size_t kMaxValueIssues = 100;
 //   the entry with that key.
 // - The items of a list, or the entries of a map, that holds too many are not checked: the count
 //   is the problem, and the value may be huge.
+// - A field that does not count (core/groupfields.h) is checked like any other: it is kept.
 // - A field that a group does not list is not a problem (§5.5): a newer version of the target may
 //   have added it. A schema's own `default` is checked more strictly, by parseValueSchema().
 [[nodiscard]] std::vector<Issue> validateValue(const ValueSchema &schema, const json::Value &value);

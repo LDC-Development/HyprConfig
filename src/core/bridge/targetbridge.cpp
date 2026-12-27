@@ -7,6 +7,7 @@
 #include "core/bridge/targetfiles.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
+#include "core/outsidevalues.h"
 #include "core/scalarcheck.h"
 #include "core/schemachoice.h"
 
@@ -44,6 +45,14 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
         return problem(core::IssueCode::TooOld,
                        TargetBridge::tr("%1 %2 is older than the versions that HyprConfig knows.")
                            .arg(title, version));
+    case version::UnsupportedReason::OldConfigFormat:
+        return problem(
+            core::IssueCode::OldConfigFormat,
+            TargetBridge::tr("%1 is using the old format of its configuration, hyprland.conf, and "
+                             "HyprConfig only works with the new one. Move your configuration to "
+                             "hyprland.lua and log in again. Move all of it: once there is a "
+                             "hyprland.lua, %1 ignores hyprland.conf.")
+                .arg(title));
     default:
         return problem(core::IssueCode::NoSchema,
                        TargetBridge::tr("HyprConfig has no options for %1.").arg(title));
@@ -87,6 +96,13 @@ TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
 }
 
 TargetBridge::~TargetBridge() = default;
+
+void TargetBridge::setHasOutsideConfig(bool has)
+{
+    Q_ASSERT(m_state.status == Detecting);
+    m_hasOutsideConfig = has;
+    m_state.outsideConfigKnown = !has;
+}
 
 void TargetBridge::setDetected(
     const version::Result &detected,
@@ -134,6 +150,17 @@ void TargetBridge::setDetected(
     become(std::move(next));
 }
 
+void TargetBridge::setModuleInvalid()
+{
+    Q_ASSERT(m_state.status == Detecting);
+    State next = m_state;
+    next.status = Failed;
+    // The code for a mistake in HyprConfig itself: the UI says that it is one.
+    const QString message = tr("HyprConfig can't work with the files of %1.").arg(next.title);
+    next.problems = {problem(core::IssueCode::SchemaInvalid, message)};
+    become(std::move(next));
+}
+
 void TargetBridge::setSaved(std::vector<schema::SavedValue> saved)
 {
     Q_ASSERT(m_loaded != nullptr);
@@ -171,6 +198,9 @@ void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
                 m_loaded->dependents[other].push_back(m_loaded->options.back().get());
             }
         }
+    }
+    if (m_hasOutsideConfig) {
+        m_loaded->values.setOutside(core::outsideBeforeAnswer(m_loaded->schema));
     }
     for (const schema::Page &page : catalog.pages) {
         m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
@@ -246,6 +276,7 @@ EditResultValue TargetBridge::discardChanges()
         m_loaded->values.discard();
         refresh(allOptions());
         lookAgain();
+        takeBackDropped();
     }
     return {};
 }
@@ -299,6 +330,7 @@ void TargetBridge::valueChanged(std::size_t index)
     options.insert(options.end(), dependents.begin(), dependents.end());
     refresh(options);
     lookAgain();
+    takeBackDropped();
 }
 
 void TargetBridge::become(State next, const std::function<void()> &tellLast)
@@ -340,12 +372,15 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::outsideConfigKnown, &TargetBridge::outsideConfigKnownChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
         emit restartNeededChanged();
     }
+    tell(&State::trying, &TargetBridge::tryingChanged);
+    tell(&State::trySecondsLeft, &TargetBridge::trySecondsLeftChanged);
     tell(&State::busy, &TargetBridge::busyChanged);
     tell(&State::status, &TargetBridge::statusChanged);
 }
