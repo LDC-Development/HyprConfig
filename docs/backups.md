@@ -137,7 +137,8 @@ compares each one with what the app last read (ui-bridge §10):
   then is the file read, with the user's changes on top. Where both changed the same option, the user
   chooses.
 - When one can't be read any more, nothing is read, and nothing can be saved until it is repaired.
-- A file that HyprConfig owns is not watched. The next save asks.
+- A file that HyprConfig owns is watched too, but only to notice whether it can be written. It is not
+  read, so when another program changes it, the next save asks.
 
 The watch only shows a change early. When it misses one, step 3 still finds it.
 

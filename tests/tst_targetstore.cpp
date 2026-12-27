@@ -569,7 +569,7 @@ class TestTargetStore : public QObject
                 parsed(R"({"size": 4, "monitors": {"DP-1": {"size": 5}}})"));
     }
 
-    // Only the files of the target. The app's own are not read, so nothing about them is told.
+    // Also the app's own file, only for whether it can be written.
     void placesToWatch()
     {
         const TargetStore files = store();
