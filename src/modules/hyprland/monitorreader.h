@@ -12,12 +12,13 @@
 
 namespace hyprconfig::modules::hyprland {
 
-// What `hyprctl -j monitors` said, or nothing when any of it is not as expected. The text is data
-// from another program: nothing in it is trusted.
+// What `hyprctl -j monitors all` said, or nothing when any of what the app needs is not as
+// expected. A description or a mode that is not is left out. The text is data from another program:
+// nothing in it is trusted.
 [[nodiscard]] core::ConnectedMonitors parseMonitors(std::string_view output);
 
-// Asks Hyprland for its monitors (docs/hyprland-module.md §2). It never asks by itself: the owner
-// calls read() when something may have changed.
+// Asks Hyprland for its monitors, also those that are turned off (docs/hyprland-module.md §2). It
+// never asks by itself: the owner calls read() when something may have changed.
 class MonitorReader : public QObject
 {
     Q_OBJECT

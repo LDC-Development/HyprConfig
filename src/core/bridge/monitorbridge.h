@@ -5,6 +5,7 @@
 #include <optional>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <string>
 
@@ -28,6 +29,13 @@ class MonitorBridge : public QObject
     Q_PROPERTY(int y READ y NOTIFY yChanged)
     Q_PROPERTY(int width READ width NOTIFY widthChanged)
     Q_PROPERTY(int height READ height NOTIFY heightChanged)
+    Q_PROPERTY(QString description READ description NOTIFY descriptionChanged)
+    Q_PROPERTY(bool turnedOn READ turnedOn NOTIFY turnedOnChanged)
+    Q_PROPERTY(QStringList modes READ modes NOTIFY modesChanged)
+    Q_PROPERTY(QString mode READ mode NOTIFY modeChanged)
+    Q_PROPERTY(double scale READ scale NOTIFY scaleChanged)
+    Q_PROPERTY(int rotation READ rotation NOTIFY rotationChanged)
+    Q_PROPERTY(QString mirrorOf READ mirrorOf NOTIFY mirrorOfChanged)
 
   public:
     struct State
@@ -50,12 +58,19 @@ class MonitorBridge : public QObject
     [[nodiscard]] bool supported() const;
     [[nodiscard]] bool connected() const { return m_state.connected.has_value(); }
     [[nodiscard]] bool hasOverrides() const { return m_state.hasOverrides; }
-    // Hyprland tells where each connected monitor is.
-    [[nodiscard]] bool geometryKnown() const { return connected(); }
-    [[nodiscard]] int x() const { return geometry().x; }
-    [[nodiscard]] int y() const { return geometry().y; }
-    [[nodiscard]] int width() const { return geometry().width; }
-    [[nodiscard]] int height() const { return geometry().height; }
+    // Hyprland tells where each monitor is that it uses.
+    [[nodiscard]] bool geometryKnown() const { return turnedOn(); }
+    [[nodiscard]] int x() const { return now().x; }
+    [[nodiscard]] int y() const { return now().y; }
+    [[nodiscard]] int width() const { return now().width; }
+    [[nodiscard]] int height() const { return now().height; }
+    [[nodiscard]] QString description() const;
+    [[nodiscard]] bool turnedOn() const { return isOn(m_state); }
+    [[nodiscard]] QStringList modes() const;
+    [[nodiscard]] QString mode() const;
+    [[nodiscard]] double scale() const { return now().scale; }
+    [[nodiscard]] int rotation() const { return now().rotation; }
+    [[nodiscard]] QString mirrorOf() const;
 
   signals:
     void connectedChanged();
@@ -65,9 +80,21 @@ class MonitorBridge : public QObject
     void yChanged();
     void widthChanged();
     void heightChanged();
+    void descriptionChanged();
+    void turnedOnChanged();
+    void modesChanged();
+    void modeChanged();
+    void scaleChanged();
+    void rotationChanged();
+    void mirrorOfChanged();
 
   private:
-    [[nodiscard]] core::ConnectedMonitor geometry() const
+    [[nodiscard]] static bool isOn(const State &state)
+    {
+        return state.connected.has_value() && state.connected->turnedOn;
+    }
+    // What Hyprland says of it, or what counts for a monitor that is not connected.
+    [[nodiscard]] core::ConnectedMonitor now() const
     {
         return m_state.connected.value_or(core::ConnectedMonitor{});
     }

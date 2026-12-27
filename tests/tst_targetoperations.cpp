@@ -358,8 +358,11 @@ class TestTargetOperations : public QObject
     {
         std::vector<core::ConnectedMonitor> monitors;
         for (const std::string &name : names) {
-            const int x = static_cast<int>(monitors.size()) * 1920;
-            monitors.push_back({.name = name, .x = x, .y = 0, .width = 1920, .height = 1080});
+            core::ConnectedMonitor &monitor = monitors.emplace_back();
+            monitor.name = name;
+            monitor.x = (static_cast<int>(monitors.size()) - 1) * 1920;
+            monitor.width = 1920;
+            monitor.height = 1080;
         }
         return monitors;
     }
@@ -1402,6 +1405,77 @@ class TestTargetOperations : public QObject
     }
 
     // Folders that name no monitor that HyprConfig can use, and one that Hyprland has.
+    // Each property that changes is told, and only those.
+    void whatAMonitorDoes()
+    {
+        open();
+        std::vector<core::ConnectedMonitor> now(2);
+        now[0].name = "DP-1";
+        now[1].name = "DP-2";
+        m_core->setConnectedMonitors(now);
+        MonitorBridge *monitor = m_target->monitors().value(0);
+        QVERIFY(monitor != nullptr);
+        QVERIFY(monitor->turnedOn() && monitor->geometryKnown());
+        QCOMPARE(monitor->scale(), 1.0);
+        QVERIFY(monitor->modes().isEmpty() && monitor->mode().isEmpty());
+        now[0].width = 1920;
+        now[0].height = 1080;
+        m_core->setConnectedMonitors(now);
+
+        std::vector<std::pair<QByteArray, std::unique_ptr<QSignalSpy>>> spies;
+        const QMetaObject &meta = MonitorBridge::staticMetaObject;
+        for (int i = meta.propertyOffset(); i < meta.propertyCount(); ++i) {
+            if (meta.property(i).hasNotifySignal()) {
+                const QMetaMethod signal = meta.property(i).notifySignal();
+                spies.emplace_back(signal.name(), std::make_unique<QSignalSpy>(monitor, signal));
+            }
+        }
+        // The signals since the last call, sorted.
+        const auto told = [&spies] {
+            QStringList names;
+            for (const auto &[name, spy] : spies) {
+                if (!spy->isEmpty()) {
+                    names.append(QString::fromLatin1(name));
+                    spy->clear();
+                }
+            }
+            names.sort();
+            return names.join(u' ');
+        };
+        now[0].description = "A Screen";
+        now[0].modes = {"1920x1080@60.00", "1280x720@60.00"};
+        now[0].mode = "1280x720@60.00";
+        now[0].scale = 1.5;
+        now[0].rotation = 1;
+        now[0].mirrorOf = "DP-2";
+        m_core->setConnectedMonitors(now);
+        QCOMPARE(told(),
+                 QStringLiteral("descriptionChanged mirrorOfChanged modeChanged modesChanged "
+                                "rotationChanged scaleChanged"));
+        QCOMPARE(monitor->description(), QStringLiteral("A Screen"));
+        QCOMPARE(monitor->modes(), (QStringList{QStringLiteral("1920x1080@60.00"),
+                                                QStringLiteral("1280x720@60.00")}));
+        QCOMPARE(monitor->mode(), QStringLiteral("1280x720@60.00"));
+        QCOMPARE(monitor->scale(), 1.5);
+        QCOMPARE(monitor->rotation(), 1);
+        QCOMPARE(monitor->mirrorOf(), QStringLiteral("DP-2"));
+
+        // Turned off: still connected, and its modes are known.
+        core::ConnectedMonitor off;
+        off.name = now[0].name;
+        off.description = now[0].description;
+        off.modes = now[0].modes;
+        off.turnedOn = false;
+        m_core->setConnectedMonitors(std::vector{off, now[1]});
+        QVERIFY(monitor->connected());
+        QVERIFY(!monitor->turnedOn() && !monitor->geometryKnown());
+        QCOMPARE(told(), QStringLiteral("geometryKnownChanged heightChanged mirrorOfChanged "
+                                        "modeChanged rotationChanged scaleChanged turnedOnChanged "
+                                        "widthChanged"));
+        QCOMPARE(m_core->connectedMonitors().size(), 2);
+        QCOMPARE(monitor->width(), 0);
+    }
+
     void monitorsThatAreNotSupported()
     {
         const fs::path folder = m_monitor.parent_path().parent_path();
