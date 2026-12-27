@@ -236,6 +236,7 @@ void ListCallsTest::otherListsAreRefused()
     for (const std::vector<std::string> &path : {
              std::vector<std::string>{kCallsKey, "monitor"},
              std::vector<std::string>{kCallsKey, "monitors", "one"},
+             std::vector<std::string>{kCallsKey, "one", "monitors"},
              std::vector<std::string>{kCallsKey},
              std::vector<std::string>{"monitors"},
              std::vector<std::string>{"other", "monitors"},
