@@ -52,6 +52,7 @@ class TestTargetStart : public QObject
 
   private slots:
     void init();
+    void cleanup();
     void versions_data();
     void versions();
     void hyprlandIsNotThere();
@@ -112,10 +113,17 @@ void TestTargetStart::init()
     qputenv("HOME", QFile::encodeName(m_home->path()));
     const QByteArray reload = qgetenv("HYPRCONFIG_TEST_HYPRCTL_RELOAD");
     QVERIFY2(!reload.isEmpty(), "run this test through ctest");
-    m_target.reset(); // it uses the module
     m_module = std::make_unique<hyprland::HyprlandModule>(at("config"), reload.toStdString());
     m_target = std::make_unique<TargetBridge>(QString::fromLatin1(hyprland::kId),
                                               QString::fromLatin1(hyprland::kName));
+}
+
+// The target first, because it uses the module. The module stops the programs that still run, which
+// write to the test's folder.
+void TestTargetStart::cleanup()
+{
+    m_target.reset();
+    m_module.reset();
 }
 
 void TestTargetStart::write(const QString &name, const QByteArray &content)

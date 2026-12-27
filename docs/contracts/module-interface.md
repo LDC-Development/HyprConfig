@@ -335,7 +335,7 @@ program there.
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
 | `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
-| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75), then `hyprctl -j` with `binds`, `animations`, `devices` and `globalshortcuts` | Not needed |
+| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75), then `hyprctl -j` with `binds`, `devices` and `globalshortcuts` | Not needed |
 | `tryValues`, `endTrial` | Runs `hyprctl eval <calls>`, and `hyprctl reload` (#190) | Not needed |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
