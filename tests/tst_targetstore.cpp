@@ -31,6 +31,7 @@
 #include <optional>
 #include <QTemporaryDir>
 #include <QTest>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -234,6 +235,15 @@ class TestModule : public FakeModule
                    : std::nullopt;
     }
 
+    [[nodiscard]] std::optional<RenderedItem> itemAt(const fs::path &path,
+                                                     std::span<const StoredValue> values,
+                                                     std::size_t line) const override
+    {
+        askedAbout.insert(path);
+        return FakeModule::itemAt(path, values, line);
+    }
+
+    mutable std::set<fs::path> askedAbout; // the files of itemAt()
     bool hasText = true;
     std::size_t padding = 0; // more bytes at the end of the text
     fs::path onlyPath;       // when set, there is a text for no other path
@@ -1183,6 +1193,7 @@ class TestTargetStore : public QObject
         QCOMPARE(place->option, indexOf("things"));
         QCOMPARE(place->item, std::size_t{1});
         QVERIFY(!files.itemAt(3).has_value());
+        QCOMPARE(m_module->askedAbout, std::set{m_own}); // never about a file of the target
     }
 
     void theStateOfAFile()
