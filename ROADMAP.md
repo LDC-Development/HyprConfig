@@ -12,21 +12,24 @@ Other distributions come later as modules.
 
 For people who already run Hyprland (0.56.2+, Lua config), whatever their own config looks like.
 
-Everything Hyprland needs for daily use, in two groups:
+Everything Hyprland needs for daily use, in two categories, each with its own pages:
 
-- **Essentials:** keyboard, mouse and touchpad, monitors, shortcuts, touchpad gestures,
-  appearance, and programs that start with Hyprland.
-- **Advanced:** every other option, at the end of each page.
+- **Essentials:** what people change often: keyboard, mouse and touchpad, monitors, shortcuts,
+  touchpad gestures, appearance, animations, and programs that start with Hyprland.
+- **Advanced:** everything else, below Essentials.
 
 Also in this phase:
 
 - Detect the installed Hyprland version and load the matching schema (0.56 and 0.57 today).
 - Schema-driven UI: controls are generated from `schemas/`, no option is hard-coded.
-- Monitors: resolution, refresh rate, scale, rotation and position, with a confirm-or-revert step.
-- Shortcuts and touchpad gestures. Built-in actions come first. Commands typed by the user
-  follow the rules in `CLAUDE.md`.
-- Window rules, workspace rules and environment variables.
-- A view of the generated file (`hyprconfig.lua`), and editing after it.
+- Search in both categories.
+- Monitors: resolution, refresh rate, scale, rotation and position. A change is tried first, and
+  only written when the user keeps it.
+- Shortcuts and touchpad gestures. Built-in actions come first. Commands follow the rules in
+  `CLAUDE.md`. The app also shows the shortcuts that are set elsewhere, and can replace them.
+- Window rules, workspace rules, environment variables, and settings for a single device, such as
+  the touchpad.
+- A view of the generated file (`hyprconfig.lua`), and a separate file for the user's own code.
 - Timestamped backups before every save, changes that apply on save, undo. A live preview, which
   shows a change before it is saved, may come later.
 - First release on the AUR.

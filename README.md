@@ -16,7 +16,8 @@ from outside yet: see [Contributing](#contributing).
 
 ## Goals
 
-- Pick your shell and configure everything it offers, without editing files by hand.
+- Everything Hyprland needs for daily use, without editing files by hand: keyboard, monitors,
+  shortcuts and more. Then the same for your shell.
 - Changes apply as soon as you save. If one needs a restart, the app tells you.
 - Safe by design: a backup before every save, one-click undo, and the app never touches
   your own `hyprland.lua` — it writes only its own generated file.
@@ -25,10 +26,11 @@ from outside yet: see [Contributing](#contributing).
 
 ## Roadmap
 
-1. **Configurator** for existing Hyprland users.
-2. **Welcome screen and setup session**: install Hyprland next to KDE, GNOME or any other
+1. **Hyprland**: everything for daily use, with the advanced options in a category of their own.
+2. **Shells**: the same for desktop shells, starting with Caelestia.
+3. **Welcome screen and setup session**: install Hyprland next to KDE, GNOME or any other
    desktop, without conflicts, and configure it graphically.
-3. **From a bare Arch install**: one or two commands after `archinstall`, then everything
+4. **From a bare Arch install**: one or two commands after `archinstall`, then everything
    happens in a graphical setup.
 
 Details in [ROADMAP.md](ROADMAP.md).
