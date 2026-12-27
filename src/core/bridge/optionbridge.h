@@ -113,6 +113,8 @@ class OptionBridge : public QObject
     Q_PROPERTY(Source effectiveSource READ effectiveSource NOTIFY effectiveSourceChanged)
     Q_PROPERTY(Outside outside READ outside NOTIFY outsideChanged)
     Q_PROPERTY(QVariant outsideValue READ outsideValue NOTIFY outsideValueChanged)
+    Q_PROPERTY(bool itemsOutsideKnown READ itemsOutsideKnown NOTIFY itemsOutsideChanged)
+    Q_PROPERTY(QVariantList itemsOutside READ itemsOutside NOTIFY itemsOutsideChanged)
     Q_PROPERTY(QStringList overriddenOn READ overriddenOn NOTIFY overriddenOnChanged)
     Q_PROPERTY(QVariant savedValue READ savedValue NOTIFY savedValueChanged)
     Q_PROPERTY(bool isModified READ isModified NOTIFY isModifiedChanged)
@@ -199,7 +201,12 @@ class OptionBridge : public QObject
     [[nodiscard]] QVariant effectiveValue() const { return forQml(m_state.effective.value); }
     [[nodiscard]] Source effectiveSource() const;
     [[nodiscard]] Outside outside() const;
-    [[nodiscard]] QVariant outsideValue() const { return forQml(m_state.outside.value); }
+    [[nodiscard]] QVariant outsideValue() const { return forQml(outsideValueOf(m_state)); }
+    [[nodiscard]] bool itemsOutsideKnown() const { return itemsOutsideOf(m_state) != nullptr; }
+    [[nodiscard]] QVariantList itemsOutside() const
+    {
+        return forQml(itemsOutsideOf(m_state)).toList();
+    }
     [[nodiscard]] QStringList overriddenOn() const { return m_state.overriddenOn; }
     [[nodiscard]] QVariant savedValue() const { return forQml(m_state.saved); }
     [[nodiscard]] bool isModified() const { return m_state.isModified; }
@@ -221,6 +228,8 @@ class OptionBridge : public QObject
     // An issue about a value of this option, and a value of it, or `undefined` for none.
     [[nodiscard]] IssueValue forQml(const core::Issue &issue);
     [[nodiscard]] QVariant forQml(const core::schema::SharedValue &value) const;
+    // A notice of the target about an item of the saved list, by its place there.
+    [[nodiscard]] IssueValue aboutItem(core::IssueCode code, std::size_t item) const;
     // Runs `change` on the values, for the current scope, and tells the target about it. Changes
     // nothing when the target takes no changes now, or when `change` returns issues, which say why.
     EditResultValue
@@ -259,6 +268,7 @@ class OptionBridge : public QObject
     void effectiveSourceChanged();
     void outsideChanged();
     void outsideValueChanged();
+    void itemsOutsideChanged();
     void overriddenOnChanged();
     void savedValueChanged();
     void isModifiedChanged();
@@ -271,6 +281,10 @@ class OptionBridge : public QObject
     void problemsChanged();
 
   private:
+    // What is set outside: the value of the option, or the items of a list that joins (§6.9). One
+    // of them is always null.
+    [[nodiscard]] static core::schema::SharedValue outsideValueOf(const State &state);
+    [[nodiscard]] static core::schema::SharedValue itemsOutsideOf(const State &state);
     [[nodiscard]] ValueSchemaBridge *nodeAt(const core::schema::ValuePath &path);
     EditResultValue edit(const core::schema::ValueEdit &edit);
     [[nodiscard]] EditResultValue badPath(const QVariantList &path);

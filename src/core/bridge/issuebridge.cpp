@@ -95,6 +95,18 @@ IssueValue IssueValue::aboutNotTakenBack()
     return issue;
 }
 
+IssueValue IssueValue::aboutItem(IssueCode code, const QString &item)
+{
+    IssueValue issue = about(code);
+    issue.message =
+        code == IssueCode::SetElsewhere
+            ? tr("Your own files already have this, so what is saved here does nothing: %1. Take "
+                 "one of the two away.")
+                  .arg(item)
+            : tr("The program does not accept this, so it does nothing: %1.").arg(item);
+    return issue;
+}
+
 IssueValue IssueValue::aboutNotLoaded(core::OutsideAnswer::UserConfig userConfig)
 {
     // Not translated: it is code.
@@ -231,6 +243,11 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
         return tr("There is no change to try.");
     case IssueCode::TryFailed:
         return tr("The program did not take this change, so it was taken back.");
+    case IssueCode::SetElsewhere:
+        return tr("Your own files already have something that is saved here. Take one of the two "
+                  "away.");
+    case IssueCode::RefusedByTarget:
+        return tr("The program does not accept a part of what is saved here.");
     case IssueCode::BackupFailed:
         return tr("The backup could not be made, so nothing was changed.");
     case IssueCode::ReadFailed: // that of a file has its name

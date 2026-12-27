@@ -3,6 +3,7 @@
 #include "core/programrun.h"
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/listcalls.h"
 #include "modules/hyprland/optionquery.h"
 #include "modules/hyprland/trialrequest.h"
 
@@ -86,6 +87,24 @@ std::optional<std::string> HyprlandModule::render(const std::filesystem::path &p
         return std::nullopt;
     }
     return configText(values);
+}
+
+std::optional<core::RenderedItem> HyprlandModule::itemAt(const std::filesystem::path &path,
+                                                         std::span<const core::StoredValue> values,
+                                                         std::size_t line) const
+{
+    if (path != m_info.files.front().path) {
+        return std::nullopt;
+    }
+    const auto lines = configLines(values);
+    return lines.has_value() && line > 0 && line <= lines->size() ? (*lines)[line - 1].from
+                                                                  : std::nullopt;
+}
+
+bool HyprlandModule::isListed(std::span<const std::string> path,
+                              const core::json::Value &item) const
+{
+    return isListedByHyprland(path, item);
 }
 
 void HyprlandModule::apply(const core::SaveReport &report)

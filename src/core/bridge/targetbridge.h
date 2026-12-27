@@ -2,6 +2,7 @@
 
 #include "core/backupstore.h"
 #include "core/bridge/issuebridge.h"
+#include "core/bridge/offersbridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/confirmedversions.h"
 #include "core/issue.h"
@@ -129,6 +130,8 @@ class TargetBridge : public QObject
                    restartOptionsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::GlobalShortcutValue> globalShortcuts READ globalShortcuts
+                   NOTIFY globalShortcutsChanged)
     Q_PROPERTY(bool trying READ trying NOTIFY tryingChanged)
     Q_PROPERTY(int trySecondsLeft READ trySecondsLeft NOTIFY trySecondsLeftChanged)
 
@@ -209,6 +212,10 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] bool canUndo() const;
+    [[nodiscard]] QList<GlobalShortcutValue> globalShortcuts() const
+    {
+        return m_state.globalShortcuts;
+    }
     [[nodiscard]] bool trying() const { return m_state.trying; }
     [[nodiscard]] int trySecondsLeft() const { return m_state.trySecondsLeft; }
 
@@ -281,6 +288,7 @@ class TargetBridge : public QObject
     void restartOptionsChanged();
     void backupsChanged();
     void canUndoChanged();
+    void globalShortcutsChanged();
     void tryingChanged();
     void trySecondsLeftChanged();
     // The changes that were tried are no longer on trial: the user keeps them, and a save of them
@@ -312,6 +320,7 @@ class TargetBridge : public QObject
         bool changedOnDisk = false;
         bool trying = false;
         int trySecondsLeft = 0;
+        QList<GlobalShortcutValue> globalShortcuts;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QList<BackupBridge *> backups;        // children of this object, newest first
@@ -370,6 +379,9 @@ class TargetBridge : public QObject
     // target is Ready. The options show them once finishOutside() has the answer.
     void askOutside();
     void finishOutside(const core::OutsideAnswer &answer);
+    // The notices for the errors that the target reported for HyprConfig's file.
+    [[nodiscard]] QList<IssueValue>
+    noticesFor(const std::vector<core::OutsideAnswer::Refused> &refused) const;
     // The steps of a trial, in targettrial.cpp. The module answers runTrial() with startCounting(),
     // and TrialCall::end() with finishTrial().
     void runTrial();

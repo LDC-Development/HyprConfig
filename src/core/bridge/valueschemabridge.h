@@ -191,6 +191,10 @@ class ValueSchemaBridge : public QObject
     Q_INVOKABLE [[nodiscard]] QStringList itemLabels(const QVariant &list) const;
     Q_INVOKABLE [[nodiscard]] QVariant newValue() const;
 
+    // For a list: what tells this item apart from the others, as the user reads it, such as
+    // `Fingers: 3, Direction: Left`. The fields of `uniqueBy`, or the one of `itemKey`.
+    [[nodiscard]] QString itemSummary(const QVariant &item) const;
+
     // The node one step below, or null (§6.7, schemaAt()).
     [[nodiscard]] ValueSchemaBridge *below(const core::ValuePathStep &step) const;
 

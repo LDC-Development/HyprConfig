@@ -1,8 +1,10 @@
 #include "modules/hyprland/listcalls.h"
 
-#include "core/json.h"
 #include "core/luacall.h"
+#include "modules/hyprland/callfields.h"
+#include "modules/hyprland/gesturecalls.h"
 #include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/shortcutcalls.h"
 
 #include <algorithm>
 #include <array>
@@ -15,52 +17,37 @@ namespace hyprconfig::modules::hyprland {
 namespace {
 
 namespace json = core::json;
-using core::LuaCode;
 using core::LuaFields;
 using core::LuaText;
 using core::StoredValue;
 
-// A field of an item whose value Hyprland takes as it is, and what Hyprland calls it.
-struct FieldName
+// Always written, and on when the item does not say: Hyprland joins this call with one of the
+// user's own files, which may have turned the monitor off.
+MadeValue isOff(const json::Value &monitor)
 {
-    std::string_view field;
-    LuaCode name;
-};
-
-// Those of the fields that the item has.
-void addFields(LuaFields &fields, const json::Value &item, std::span<const FieldName> names)
-{
-    for (const FieldName &entry : names) {
-        if (const json::Value *value = item.find(entry.field)) {
-            fields.add(entry.name, *value);
-        }
-    }
+    const json::Value *enabled = monitor.find("enabled");
+    return json::Value::fromBoolean(enabled != nullptr && !enabled->boolean());
 }
 
-std::vector<LuaText> monitorCalls(const json::Value &monitors)
+std::vector<ItemCall> monitorCalls(const json::Value &monitors)
 {
-    static constexpr auto kName = std::to_array<FieldName>({
-        {.field = "monitor", .name = "output"},
+    static constexpr auto kFields = std::to_array<CallField>({
+        {.name = "output", .field = "monitor"},
+        {.name = "disabled", .make = isOff},
+        {.name = "mode", .field = "mode"},
+        {.name = "position", .field = "position"},
+        {.name = "scale", .field = "scale"},
+        {.name = "transform", .field = "rotation"},
+        {.name = "mirror", .field = "mirror"},
+        {.name = "vrr", .field = "vrr"},
+        {.name = "bitdepth", .field = "bit_depth"},
     });
-    static constexpr auto kOthers = std::to_array<FieldName>({
-        {.field = "mode", .name = "mode"},
-        {.field = "position", .name = "position"},
-        {.field = "scale", .name = "scale"},
-        {.field = "rotation", .name = "transform"},
-        {.field = "mirror", .name = "mirror"},
-        {.field = "vrr", .name = "vrr"},
-        {.field = "bit_depth", .name = "bitdepth"},
-    });
-    std::vector<LuaText> calls;
-    for (const json::Value &monitor : monitors.items()) {
-        const json::Value *enabled = monitor.find("enabled");
+    std::vector<ItemCall> calls;
+    for (std::size_t i = 0; i < monitors.items().size(); ++i) {
         LuaFields fields;
-        addFields(fields, monitor, kName);
-        // Always written: Hyprland joins this call with one of the user's own files, which may have
-        // turned the monitor off.
-        fields.add("disabled", json::Value::fromBoolean(enabled != nullptr && !enabled->boolean()));
-        addFields(fields, monitor, kOthers);
-        calls.push_back(LuaText().add("hl.monitor(").add(fields.table()).add(")"));
+        addFields(fields, monitors.items()[i], kFields);
+        calls.push_back(
+            {.text = LuaText().add("hl.monitor(").add(fields.table()).add(")"), .item = i});
     }
     return calls;
 }
@@ -68,55 +55,68 @@ std::vector<LuaText> monitorCalls(const json::Value &monitors)
 struct List
 {
     std::string_view key; // the last one of its path, after `calls`
-    std::vector<LuaText> (*calls)(const json::Value &value);
+    std::vector<ItemCall> (*calls)(const json::Value &value);
+    // Whether Hyprland lists an item among its own things. Null when it always does.
+    bool (*isListed)(const json::Value &item) = nullptr;
 };
 
 // In the order of the file.
 constexpr auto kLists = std::to_array<List>({
     {.key = "monitors", .calls = monitorCalls},
+    {.key = "gestures", .calls = gestureCalls},
+    {.key = kShortcutsKey, .calls = shortcutCalls, .isListed = isShortcutListed},
 });
 
 // The place of its list in kLists, or nothing.
-std::optional<std::size_t> listOf(const StoredValue &stored)
+std::optional<std::size_t> listAt(std::span<const std::string> path)
 {
-    if (stored.path.size() != 2 || stored.path.front() != kCallsKey) {
+    if (path.size() != 2 || path.front() != kCallsKey) {
         return std::nullopt;
     }
-    const auto *const found = std::ranges::find(kLists, stored.path.back(), &List::key);
+    const auto *const found = std::ranges::find(kLists, path.back(), &List::key);
     return found != kLists.end() ? std::optional<std::size_t>(found - kLists.begin())
                                  : std::nullopt;
 }
 
 } // namespace
 
-std::optional<std::vector<std::vector<std::string>>>
+std::optional<std::vector<std::vector<ListCall>>>
 listCalls(std::span<const core::StoredValue> values)
 {
-    std::array<const json::Value *, kLists.size()> found{};
-    for (const StoredValue &stored : values) {
-        if (stored.location != kCallsLocation) {
+    std::array<std::optional<std::size_t>, kLists.size()> found; // the value of each list
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (values[i].location != kCallsLocation) {
             continue;
         }
-        const std::optional<std::size_t> list = listOf(stored);
+        const std::optional<std::size_t> list = listAt(values[i].path);
         if (!list.has_value()) {
             return std::nullopt;
         }
-        found.at(*list) = &stored.value;
+        found.at(*list) = i;
     }
-    std::vector<std::vector<std::string>> lines;
+    std::vector<std::vector<ListCall>> lists;
     for (std::size_t i = 0; i < kLists.size(); ++i) {
-        if (found.at(i) == nullptr) {
+        const std::optional<std::size_t> &at = found.at(i);
+        if (!at.has_value()) {
             continue;
         }
-        std::vector<std::string> &own = lines.emplace_back();
-        for (const LuaText &call : kLists.at(i).calls(*found.at(i))) {
-            if (!call.text().has_value()) {
+        std::vector<ListCall> &own = lists.emplace_back();
+        for (const auto &[call, item] : kLists.at(i).calls(values[*at].value)) {
+            const std::optional<std::string> &text = call.text();
+            if (!text.has_value()) {
                 return std::nullopt;
             }
-            own.push_back(*call.text());
+            own.push_back({.text = *text, .from = {.value = *at, .item = item}});
         }
     }
-    return lines;
+    return lists;
+}
+
+bool isListedByHyprland(std::span<const std::string> path, const json::Value &item)
+{
+    const std::optional<std::size_t> list = listAt(path);
+    return !list.has_value() || kLists.at(*list).isListed == nullptr ||
+           kLists.at(*list).isListed(item);
 }
 
 } // namespace hyprconfig::modules::hyprland

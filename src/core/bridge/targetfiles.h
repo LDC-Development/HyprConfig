@@ -31,8 +31,8 @@ struct TargetFiles
     TargetFiles(core::Module &module, const core::schema::SchemaFile &schema,
                 core::schema::Version version, const std::filesystem::path &state,
                 core::BackupStore::Clock clock)
-        : store(module, schema, version, state, std::move(clock)), call(module), outside(module),
-          trial(module)
+        : module(module), store(module, schema, version, state, std::move(clock)), call(module),
+          outside(module), trial(module)
     {
     }
 
@@ -44,6 +44,7 @@ struct TargetFiles
         Dropped,    // the user kept it, and then dropped the change
     };
 
+    const core::Module &module;
     core::TargetStore store;
     core::ModuleCall call;
     core::OutsideCall outside;

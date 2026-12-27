@@ -94,8 +94,10 @@ void OptionBridge::tellChanges(const State &before, const State &now)
          &OptionBridge::effectiveValueChanged);
     tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
     tell(before.outside.state != now.outside.state, &OptionBridge::outsideChanged);
-    tell(!schema::sameValue(before.outside.value, now.outside.value),
+    tell(!schema::sameValue(outsideValueOf(before), outsideValueOf(now)),
          &OptionBridge::outsideValueChanged);
+    tell(!schema::sameValue(itemsOutsideOf(before), itemsOutsideOf(now)),
+         &OptionBridge::itemsOutsideChanged);
     tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
     tell(!schema::sameValue(before.saved, now.saved), &OptionBridge::savedValueChanged);
     tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
@@ -198,6 +200,17 @@ OptionBridge::Outside OptionBridge::outside() const
         break;
     }
     return OutsideUnknown;
+}
+
+schema::SharedValue OptionBridge::outsideValueOf(const State &state)
+{
+    return state.outside.state == schema::OutsideValue::State::Set ? state.outside.value : nullptr;
+}
+
+schema::SharedValue OptionBridge::itemsOutsideOf(const State &state)
+{
+    return state.outside.state == schema::OutsideValue::State::Joins ? state.outside.value
+                                                                     : nullptr;
 }
 
 QVariant OptionBridge::valueIn(const QString &monitor) const
@@ -344,6 +357,16 @@ EditResultValue OptionBridge::revert()
 QVariant OptionBridge::forQml(const schema::SharedValue &value) const
 {
     return value != nullptr ? toQml(m_option.value, *value) : QVariant();
+}
+
+IssueValue OptionBridge::aboutItem(core::IssueCode code, std::size_t item) const
+{
+    const QVariant saved =
+        forQml(m_target->values().saved(m_index, {})).toList().value(static_cast<qsizetype>(item));
+    IssueValue notice = IssueValue::aboutItem(code, m_schema.itemSummary(saved));
+    notice.path = {static_cast<double>(item)};
+    notice.optionId = id();
+    return notice;
 }
 
 IssueValue OptionBridge::forQml(const core::Issue &issue)

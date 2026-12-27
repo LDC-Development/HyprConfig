@@ -25,10 +25,10 @@ std::optional<std::string> trialRequest(std::span<const core::StoredValue> value
         return std::nullopt;
     }
     std::string request;
-    for (const std::vector<std::string> &calls : *lists) {
-        for (const std::string &call : calls) {
+    for (const std::vector<ListCall> &calls : *lists) {
+        for (const ListCall &call : calls) {
             request += request.empty() ? "" : "; ";
-            request += call;
+            request += call.text;
         }
     }
     if (request.find('/') != std::string::npos) {

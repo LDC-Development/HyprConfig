@@ -80,6 +80,8 @@ enum Code : std::uint8_t
     NotTried,
     NothingToTry,
     TryFailed,
+    SetElsewhere,
+    RefusedByTarget,
 };
 Q_ENUM_NS(Code)
 } // namespace IssueCodes
@@ -111,6 +113,9 @@ class IssueValue
     [[nodiscard]] static IssueValue aboutHalfWritten(core::IssueCode code, const QString &file);
     // The target may go on using a change that was only tried (TryFailed).
     [[nodiscard]] static IssueValue aboutNotTakenBack();
+    // The target reported an error for an item of a list (SetElsewhere or RefusedByTarget), which
+    // `item` names for the user.
+    [[nodiscard]] static IssueValue aboutItem(core::IssueCode code, const QString &item);
     // The user's config does not load HyprConfig's file (OwnFileNotLoaded), with the line to add.
     [[nodiscard]] static IssueValue aboutNotLoaded(core::OutsideAnswer::UserConfig userConfig);
 

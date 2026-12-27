@@ -1,10 +1,20 @@
 #include "core/outsidevalues.h"
 
+#include "core/groupfields.h"
+#include "core/json.h"
 #include "core/optionrules.h"
 #include "core/ownstate.h"
+#include "core/scalarcheck.h"
 #include "core/valuecheck.h"
+#include "core/valueschema.h"
 
+#include <algorithm>
+#include <iterator>
+#include <memory>
 #include <optional>
+#include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace hyprconfig::core {
@@ -23,6 +33,67 @@ bool joins(const schema::SchemaFile &schema, std::size_t index)
 {
     const std::optional<schema::Place> &place = schema.bindings[index].global;
     return place.has_value() && place->joins;
+}
+
+// What makes each item of the option unique that HyprConfig's file has and the program lists.
+std::multiset<std::string> ownIdentities(const Module &module, const schema::SchemaFile &schema,
+                                         const schema::OptionValues &values, std::size_t index)
+{
+    std::multiset<std::string> own;
+    const schema::ValueSchema &node = schema.catalog.options[index].value;
+    const std::optional<schema::Place> &place = schema.bindings[index].global;
+    if (!place.has_value() || !isInFile(schema, values, index)) {
+        return own;
+    }
+    const json::Value ready = schema::withCountingFields(node, *values.saved(index, {}));
+    for (const json::Value &item : ready.items()) {
+        std::optional<std::string> identity = schema::identityOf(schema::resolved(node), item);
+        if (identity.has_value() && module.isListed(place->path, item)) {
+            own.insert(*std::move(identity));
+        }
+    }
+    return own;
+}
+
+// A listed thing with only its valid fields. Nothing without those that make it unique.
+std::optional<json::Value> validPart(const schema::ValueSchema &list, const json::Value &listed)
+{
+    const schema::ValueSchema &group = schema::resolved(*list.items);
+    std::vector<json::Member> members;
+    for (const json::Member &member : listed.members()) {
+        const schema::Field *field = group.findField(member.key);
+        if (field != nullptr && schema::validateValue(*field->schema, member.value).empty()) {
+            members.push_back({.key = member.key, .value = member.value.clone()});
+        }
+    }
+    std::optional<json::Value> item = json::Value::fromMembers(std::move(members));
+    const bool isWhole =
+        item.has_value() && std::ranges::all_of(list.uniqueBy, [&item](const std::string &name) {
+            return item->find(name) != nullptr;
+        });
+    return isWhole ? std::move(item) : std::nullopt;
+}
+
+// The listed things without those of `own`.
+schema::SharedValue setElsewhere(const schema::ValueSchema &node, const json::Value &listed,
+                                 std::multiset<std::string> own)
+{
+    const schema::ValueSchema &list = schema::resolved(node);
+    std::vector<json::Value> others;
+    for (const json::Value &thing : listed.items()) {
+        std::optional<json::Value> item = validPart(list, thing);
+        const std::optional<std::string> identity =
+            item.has_value() ? schema::identityOf(list, *item) : std::nullopt;
+        if (!identity.has_value()) {
+            continue;
+        }
+        if (const auto mine = own.find(*identity); mine != own.end()) {
+            own.erase(mine);
+        } else {
+            others.push_back(*std::move(item));
+        }
+    }
+    return std::make_shared<const json::Value>(json::Value::fromItems(std::move(others)));
 }
 
 } // namespace
@@ -61,7 +132,8 @@ OutsideOptions outsideOptions(const schema::SchemaFile &schema, const schema::Op
     return options;
 }
 
-OutsideReading readOutside(const schema::SchemaFile &schema, const schema::OptionValues &values,
+OutsideReading readOutside(const Module &module, const schema::SchemaFile &schema,
+                           const schema::OptionValues &values,
                            const std::vector<AskedOption> &asked, const OutsideAnswer &answer)
 {
     using Said = OutsideAnswer::Value::State;
@@ -72,12 +144,22 @@ OutsideReading readOutside(const schema::SchemaFile &schema, const schema::Optio
     if (!answer.known || answer.values.size() != asked.size()) {
         return reading;
     }
+    std::ranges::copy_if(answer.globalShortcuts, std::back_inserter(reading.globalShortcuts),
+                         [](const GlobalShortcut &shortcut) {
+                             return schema::isGlobalShortcut(shortcut.name) &&
+                                    !schema::checkString(shortcut.description, {}).has_value();
+                         });
     bool ownSet = false;
     bool ownNotSet = false;
     for (std::size_t i = 0; i < asked.size(); ++i) {
         const auto &[said, value] = answer.values[i];
         const auto [index, wasSaved, wasInFile] = asked[i];
         if (joins(schema, index)) {
+            if (said == Said::Listed && value != nullptr) {
+                reading.values[index].value =
+                    setElsewhere(schema.catalog.options[index].value, *value,
+                                 ownIdentities(module, schema, values, index));
+            }
             continue;
         }
         if (wasInFile && isInFile(schema, values, index)) {

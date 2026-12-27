@@ -23,5 +23,7 @@ inline constexpr std::size_t kCallsLocation = 1;
 
 // The first key of every path in `calls`. Hyprland has no option that is called so.
 inline constexpr const char *kCallsKey = "calls";
+// The second one, for the lists that more than one file knows.
+inline constexpr const char *kShortcutsKey = "shortcuts";
 
 } // namespace hyprconfig::modules::hyprland

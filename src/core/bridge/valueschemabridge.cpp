@@ -495,6 +495,30 @@ QStringList ValueSchemaBridge::itemLabels(const QVariant &list) const
     return labels;
 }
 
+QString ValueSchemaBridge::itemSummary(const QVariant &item) const
+{
+    QStringList names = uniqueBy();
+    if (names.isEmpty() && !m_shape.itemKey.empty()) {
+        names.append(itemKey());
+    }
+    QStringList parts;
+    for (const QString &name : std::as_const(names)) {
+        const ValueSchemaBridge *field = m_items != nullptr ? m_items->field(name) : nullptr;
+        const QVariant value =
+            item.toMap().value(name, field != nullptr ? field->defaultValue() : QVariant());
+        if (field == nullptr || !value.isValid()) {
+            continue;
+        }
+        const std::optional<double> number = numberIn(value);
+        const QString shown = field->enumLabels().value(
+            field->enumIndexOf(value),
+            number ? QLocale().toString(*number, 'f', QLocale::FloatingPointShortest)
+                   : value.toString());
+        parts.append(tr("%1: %2").arg(field->title(), shown));
+    }
+    return parts.join(QStringLiteral(", "));
+}
+
 // NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
 QVariant ValueSchemaBridge::newValue() const
 {

@@ -9,7 +9,9 @@
 #include <optional>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace hyprconfig::modules::hyprland {
@@ -32,7 +34,14 @@ inline constexpr std::size_t kMaxRequestBytes = 1000;
 // The names are the only part that is not fixed, and optionName() has checked them. An option whose
 // name is too long for a call of its own is left out and stays unknown. Hyprland answers all the
 // requests of a call in one go, so what it says about its configuration is true for the options
-// next to it. Destroying this object stops the program that runs.
+// next to it.
+//
+// Then come the lists that belong to the options which join (listanswer.h), such as
+//
+//     hyprctl -j binds
+//
+// One of these that gets no answer is unknown, and changes nothing else. Destroying this object
+// stops the program that runs.
 class OptionQuery : public QObject
 {
     Q_OBJECT
@@ -57,12 +66,25 @@ class OptionQuery : public QObject
         std::optional<AnswerForm> form;
     };
 
+    // A list to ask for, by the fixed name that `hyprctl` has for it, and what to do with the
+    // answer.
+    struct List
+    {
+        QString name;
+        std::function<void(const std::string &output)> read;
+    };
+
+    // Asks for what belongs to the option at `index` of the question, a list called `key`.
+    void addLists(std::size_t index, std::string_view key);
     void askNext();
     // Takes the answers about the next `count` options.
     void read(const std::string &output, std::size_t count);
-    // Runs `hyprctl` and hands over what it printed. When it does not end well, Hyprland does not
-    // answer, and that is the end of the query.
-    void run(const std::string &requests, const std::function<void(const std::string &)> &next);
+    void askNextList();
+    // Runs `hyprctl` and hands over what it printed. Nothing when it does not end well: Hyprland
+    // does not answer then.
+    using Output = std::optional<std::string>;
+    void run(const QStringList &arguments, std::size_t maxBytes,
+             const std::function<void(const Output &)> &next);
     void finish(bool known);
 
     QString m_hyprctl;
@@ -70,7 +92,9 @@ class OptionQuery : public QObject
     std::vector<Option> m_options; // those that Hyprland can be asked about
     std::size_t m_next = 0;        // the first of them without an answer
     std::size_t m_alone = 0;       // how many, from there on, are asked about one by one
-    core::OutsideAnswer m_answer;  // as far as it is known
+    std::vector<List> m_lists;     // those that come after the options
+    std::size_t m_nextList = 0;
+    core::OutsideAnswer m_answer; // as far as it is known
     bool m_started = false;
 };
 
