@@ -147,7 +147,7 @@ What the module writes:
 | `move_into_group` | `direction` | `hl.dsp.window.move({ into_group = … })` |
 | `move_out_of_group` | | `hl.dsp.window.move({ out_of_group = true })` |
 | `layout_command` | `layout_command` | `hl.dsp.layout(…)` |
-| `global_shortcut` | `global` | `hl.dsp.global(…)` |
+| `global_shortcut` | `app_shortcut` | `hl.dsp.global(…)` |
 | `screens` | `state` | `hl.dsp.dpms({ action = … })` |
 | `log_out` | | `hl.dsp.exit()` |
 | `nothing` | | No `hl.bind` at all, only `hl.unbind`: turns off a shortcut that is set elsewhere. |
@@ -164,7 +164,7 @@ What the module writes:
 | `to` | `left`, `right`, `up`, `down`, `next`, `previous`, or `named` | `next` |
 | `monitor` | `format: monitor`, only with `to` `named` | |
 | `layout_command` | a closed list of what the layouts take, such as `togglesplit` | `togglesplit` |
-| `global` | `format: global-shortcut`, such as `caelestia:launcher` | |
+| `app_shortcut` | `format: global-shortcut`, such as `caelestia:launcher` | |
 
 - Each value has an `x-when` on `action` (schema contract §5.5), so the user only sees those of the
   action they picked. An action whose value is missing, and has no default, is not written.
@@ -247,6 +247,12 @@ Hyprland's own example, and 2 is twice as fast.
 - Hyprland has no single speed. It keeps one for each animation, and most configurations set about 17
   of them. So with this option the module writes the animations of Hyprland's example configuration,
   with their curves and styles, and each duration divided by the number.
+- Hyprland does not use the duration of an animation with a spring. There, the spring itself changes:
+  its damping is multiplied by the number, and its stiffness by the square of the number.
+- An animation that the example leaves out follows another one in Hyprland, such as `windowsMove`, which
+  follows `windows`. The module writes it like that one, or it would keep the speed that the user's own
+  files give it. Only `borderangle`, `shadowangle` and `glowangle` are never written: they turn colors
+  around, and are off until somebody wants them.
 - They take the place of the ones that the user's own files set. The description of the option says so.
 - When it is not set, none of this is written.
 
@@ -255,10 +261,10 @@ the speed does not change them.
 
 | Field | Type | In the call |
 |---|---|---|
-| `animation`, required | one of the 32 names that Hyprland has, such as `windowsIn` | `leaf` |
+| `animation`, required | one of the 34 names that Hyprland has, such as `windowsIn` | `leaf` |
 | `enabled` | boolean, default `true` | `enabled` |
-| `duration` | 10 to 10000 ms, default 400 | `speed`, which counts in tenths of a second |
 | `curve` | a closed list of common curves, `custom` or `spring`; default `default` | `bezier` or `spring` |
+| `duration` | 10 to 10000 ms, default 400. Not with a spring | `speed`, which counts in tenths of a second |
 | `points` | four numbers from -1 to 2, for `custom` | `hl.curve` before it |
 | `stiffness`, `damping`, `mass` | numbers above 0.5, for `spring` | `hl.curve` before it |
 | `window_style`, `workspace_style`, `layer_style`, `angle_style` | what Hyprland takes for that kind of animation, such as `popin 80%` | `style` |
