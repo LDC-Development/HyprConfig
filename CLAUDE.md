@@ -92,12 +92,12 @@ app writes a command, and only in these ways:
 - The user chooses the command in the app, in one of three ways:
   - types it;
   - picks an installed program. The app fills in the command from the program's `.desktop` file,
-    the same files that application menus use. It puts quotes around each argument that needs
-    them, because Hyprland runs a command in a shell and menus don't;
+    the same files that application menus use. It quotes each argument so that the shell takes
+    it as plain text, because Hyprland runs a command in a shell and menus don't;
   - picks a ready-made one, such as volume, brightness or a screenshot. These are a fixed list in
     the code of the Hyprland module. A PR that changes this list has the `security` label.
-- Apart from those `.desktop` files, it never comes from a file: no schema, no preset, no shared
-  file and no file imported from elsewhere.
+- Apart from those `.desktop` files and the app's own state (below), it never comes from a file: no
+  schema, no preset, no shared file and no file imported from elsewhere.
 - The app shows the full command and asks the user to confirm it before saving, in all three
   cases. For a shortcut that also works on the lock screen (`locked`), it says so there.
 - The app refuses a command with characters that don't show on the screen, so the user sees what
@@ -112,8 +112,9 @@ app writes a command, and only in these ways:
 
   Nothing else is written around the command.
 - The app also keeps the command, as text, in its own state and in the backups. The state is not
-  trusted: before every save, the core checks each command again, and asks again about one that is
-  not what the user confirmed. Undo brings back a backup as it was, and does not ask.
+  trusted: before every save or migration, the core checks each command again, and asks again
+  about one that is not what the user confirmed. Undo brings back a backup as it was, and does
+  not ask.
 - The app never runs the command. Hyprland runs it, the same way it would run a line the user
   wrote by hand in `hyprland.lua`.
 - Any other source of commands, or any other form of code around one, needs a new decision in this
