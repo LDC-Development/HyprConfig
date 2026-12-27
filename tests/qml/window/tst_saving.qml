@@ -184,6 +184,19 @@ Item {
             compare(buttons(view), "Undo last save")
         }
 
+        // One that something else started, as a migration will be, is no save.
+        function test_operationOfSomethingElse() {
+            const target = Bench.target()
+            const view = show(target)
+            edit(target, "panel.height", 5)
+            save(view)
+            verify(/^Saved at/.test(status(view)))
+            verify(target.undoLastSave().ok)
+            tryCompare(target, "busy", false)
+            settle()
+            compare(status(view), "Everything is saved.")
+        }
+
         function test_whileASaveRuns() {
             const target = Bench.target()
             target.holdAnswer()
@@ -401,6 +414,22 @@ Item {
             verify(shown(view, "review")[0].activeFocus, "back where the user came from")
             compare(shown(view, "pageView").length, 1)
             compare(shown(view, "pageEntry").map(e => e.highlighted), [true, false])
+        }
+
+        // A page gets the focus when it opens, before it has a height. That must not scroll it.
+        function test_reviewStartsAtTheTop() {
+            const target = Bench.target()
+            const view = show(target)
+            view.anchors.fill = undefined
+            view.width = 1000
+            view.height = 300
+            for (const id of ["panel.height", "panel.gap"])
+                edit(target, id, 5)
+            edit(target, "system.slow", true)
+            press(view, "review")
+            const page = shown(view, "reviewPage")[0]
+            verify(page.contentHeight > page.height, "it scrolls")
+            compare(page.contentY, 0)
         }
 
         function test_reviewClosesWithAPage() {

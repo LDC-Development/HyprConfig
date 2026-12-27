@@ -72,7 +72,9 @@ Item {
             // With Done, the issues are notes that the target has in its notices too.
             targetView.resultIssues = done ? [] : result.issues
             if (done) {
-                targetView.resultText = targetView.doneText.arg(targetView.now())
+                // Something else may have started this one, and then there is nothing to say.
+                targetView.resultText = targetView.doneText.length > 0 ? targetView.doneText.arg(targetView.now()) : ""
+                targetView.doneText = ""
                 targetView.reviewing = false
             } else if (result.outcome === Operation.NeedsConfirmation && result.operation === Operation.Save) {
                 replaceDialog.message = qsTr("%1 The backup keeps the version that is there now.").arg(result.issues[0].message)

@@ -9,8 +9,11 @@ Flickable {
     // What has the keyboard focus, in here or anywhere else in the window.
     readonly property Item focusItem: Window.activeFocusItem
 
-    // Scrolls just enough to show `item`, with a line of space around it.
+    // Scrolls just enough to show `item`, with a line of space around it. A page that was just made
+    // has no height yet, and starts at the top.
     function reveal(item: Item) {
+        if (height <= 0)
+            return
         const top = item.mapToItem(contentItem, 0, 0).y - metrics.height
         const bottom = top + item.height + 2 * metrics.height
         const lowest = Math.max(0, contentHeight - height)
