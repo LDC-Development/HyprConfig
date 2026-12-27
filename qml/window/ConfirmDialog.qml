@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import HyprConfig.Controls
@@ -35,7 +37,7 @@ Dialog {
     header: PlainLabel {
         padding: dialog.edge
         bottomPadding: 0
-        wrapMode: Text.Wrap
+        elide: Text.ElideRight
         font.bold: true
         text: dialog.title
         Accessible.ignored: true // the dialog has this name
@@ -58,10 +60,16 @@ Dialog {
 
     FontMetrics { id: metrics }
 
-    PlainLabel {
-        objectName: "question"
-        width: dialog.availableWidth
-        wrapMode: Text.Wrap
-        text: dialog.message
+    // Only made while the dialog is open. The height of a text in several lines follows its width, and
+    // a dialog that is not in the window yet has none: it would change its height while it works it
+    // out.
+    Loader {
+        active: dialog.visible
+        sourceComponent: PlainLabel {
+            objectName: "question"
+            width: dialog.availableWidth
+            wrapMode: Text.Wrap
+            text: dialog.message
+        }
     }
 }

@@ -271,6 +271,25 @@ Item {
             compare(status(view), "Everything is saved.")
         }
 
+        // A question in several lines makes the dialog higher, and nothing is cut.
+        function test_longQuestion() {
+            const title = "A program with a name that does not fit in one line of the question, whatever the font is"
+            const target = Bench.target("", title)
+            const view = show(target)
+            view.anchors.fill = undefined
+            view.width = 700
+            view.height = 500
+            settle()
+            edit(target, "panel.height", 5)
+            press(view, "discard")
+            compare(dialog(view), "1 unsaved change to " + title + " will be lost.")
+            const question = shown(view.Overlay.overlay, "question")[0]
+            verify(question.lineCount > 1)
+            const bottom = question.mapToItem(root, 0, question.height).y
+            verify(shown(view.Overlay.overlay, "cancel")[0].mapToItem(root, 0, 0).y >= bottom, "the buttons are under it")
+            answer(view, "cancel")
+        }
+
         // Enter must not lose anything.
         function test_enterCancels() {
             const target = Bench.target()
