@@ -163,10 +163,10 @@ void ListAnswerTest::errorsInOurFile_data()
     row("none", R"([""])", "");
     row("a gesture",
         "[\"" + ours +
-            "12: hl.gesture: Gesture will be overshadowed by a previous gesture. "
-            "Previous SWIPE shadows new LEFT" R"("])",
+            R"(12: hl.gesture: Gesture will be overshadowed by a previous gesture. )"
+            R"(Previous SWIPE shadows new LEFT"])",
         "=12");
-    row("something else", "[\"" + ours + "7: hl.monitor: error applying field 'mode'\", \"\"]",
+    row("something else", "[\"" + ours + R"(7: hl.monitor: error applying field 'mode'", ""])",
         "!7");
     row("two", "[\"" + ours + "3: hl.bind: a\", \"" + ours + "4: hl.bind: b\"]", "!3 !4");
     row("another file", R"(["/home/x/.config/hypr/hyprland.lua:12: hl.bind: a"])", "");

@@ -33,7 +33,7 @@ std::vector<ItemCall> monitorCalls(const json::Value &monitors)
 {
     static constexpr auto kFields = std::to_array<CallField>({
         {.name = "output", .field = "monitor"},
-        {.name = "disabled", .make = isOff},
+        {.name = "disabled", .field = {}, .make = isOff},
         {.name = "mode", .field = "mode"},
         {.name = "position", .field = "position"},
         {.name = "scale", .field = "scale"},

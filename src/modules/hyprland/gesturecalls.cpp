@@ -87,11 +87,15 @@ constexpr auto kActions = std::to_array<Action>({
     {.name = "move_window", .word = "\"move\""},
     {.name = "resize_window", .word = "\"resize\""},
     {.name = "close_window", .word = "\"close\""},
-    {.name = "float_window", .word = "\"float\"", .more = {.name = "mode", .make = floatMode}},
+    {
+        .name = "float_window",
+        .word = "\"float\"",
+        .more = {.name = "mode", .field = {}, .make = floatMode},
+    },
     {
         .name = "fullscreen",
         .word = "\"fullscreen\"",
-        .more = {.name = "mode", .make = fullscreenMode},
+        .more = {.name = "mode", .field = {}, .make = fullscreenMode},
     },
     {
         .name = "zoom",

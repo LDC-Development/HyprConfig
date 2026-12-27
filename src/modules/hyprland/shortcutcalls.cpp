@@ -89,9 +89,9 @@ struct TableAction
 constexpr CallField kState{.name = "action", .field = "state"};
 constexpr CallField kDirection{.name = "direction", .field = "direction"};
 constexpr CallField kFollow{.name = "follow", .field = "follow"};
-constexpr CallField kMonitor{.name = "monitor", .make = monitorSelector};
+constexpr CallField kMonitor{.name = "monitor", .field = {}, .make = monitorSelector};
 constexpr CallField kWorkspace{.name = "workspace", .field = "workspace"};
-constexpr CallField kSpecial{.name = "workspace", .make = specialWorkspace};
+constexpr CallField kSpecial{.name = "workspace", .field = {}, .make = specialWorkspace};
 constexpr CallField kX{.name = "x", .field = "x"};
 constexpr CallField kY{.name = "y", .field = "y"};
 
