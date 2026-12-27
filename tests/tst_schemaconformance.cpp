@@ -129,7 +129,10 @@ std::vector<core::FileTree> filesOf(const schema::SchemaFile &schema,
 
     std::vector<core::FileTree> files;
     for (const schema::Location &location : locations.all()) {
-        if (location.scope == schema::Scope::Global) {
+        // Locations with the same path root are in one file.
+        const bool isNew =
+            std::ranges::find(files, location.pathRoot, &core::FileTree::pathRoot) == files.end();
+        if (location.scope == schema::Scope::Global && isNew) {
             auto file =
                 core::changeValues(schema, locations, location.pathRoot,
                                    json::Value::fromMembers({}).value_or(json::Value()), {}, saved);
