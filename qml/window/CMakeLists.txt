@@ -18,6 +18,7 @@ qt_add_qml_module(hyprconfig_window
         ConfirmDialog.qml
         ConflictRow.qml
         FocusFrame.qml
+        ListPage.qml
         MainView.qml
         MessagePage.qml
         MessageStrip.qml

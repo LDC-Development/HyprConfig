@@ -5,6 +5,9 @@
 
 #include <QFile>
 #include <QIODevice>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QLatin1StringView>
 #include <QQmlEngine>
 #include <QTimer>
@@ -66,6 +69,29 @@ constexpr std::string_view kSchema = R"({
   }
 })";
 
+// For Bench::targetFor(), which adds the option.
+constexpr const char *kOneOption = R"({
+  "hyprconfigSchema": 1,
+  "target": "bench",
+  "title": "Bench",
+  "versions": { "min": "1.0.0", "max": "2.0.0" },
+  "groups": [
+    {
+      "id": "page",
+      "title": "Page",
+      "sections": [{ "id": "main", "title": "Section", "options": ["the.option"] }]
+    }
+  ],
+  "storage": {
+    "bindings": {
+      "the.option": {
+        "global": { "location": "main", "path": ["value"] },
+        "monitor": { "location": "main_monitor", "path": ["value"] }
+      }
+    }
+  }
+})";
+
 const core::schema::Locations &locations()
 {
     static const auto all = core::schema::makeLocations({
@@ -84,12 +110,15 @@ const core::schema::Locations &locations()
     return *all;
 }
 
-std::vector<core::schema::SchemaFile> schemas()
+std::vector<core::schema::SchemaFile> schemas(std::string_view text)
 {
-    auto read = core::schema::parseSchemaFile(kSchema, "bench", locations());
+    auto read = core::schema::parseSchemaFile(text, "bench", locations());
     auto *file = std::get_if<core::schema::SchemaFile>(&read);
     if (file == nullptr) {
-        qFatal("the schema of the bench is not valid");
+        const auto *error =
+            std::get_if<core::schema::DocumentError>(&std::get<core::schema::FileError>(read));
+        qFatal("the schema of the bench is not valid at %s",
+               error != nullptr ? error->where.c_str() : "?");
     }
     std::vector<core::schema::SchemaFile> files;
     files.push_back(std::move(*file));
@@ -158,10 +187,11 @@ BenchFiles::BenchFiles()
     });
 }
 
-BenchTarget::BenchTarget(BenchFiles &files, const QString &id, const QString &title, bool untested)
+BenchTarget::BenchTarget(BenchFiles &files, const QString &id, const QString &title, bool untested,
+                         std::string_view schema)
     : TargetBridge(id, title), m_files(files)
 {
-    std::vector<core::schema::SchemaFile> read = schemas();
+    std::vector<core::schema::SchemaFile> read = schemas(schema);
     if (!title.isEmpty()) {
         read.front().catalog.title = title.toStdString();
     }
@@ -225,12 +255,33 @@ void BenchTarget::sayAfterSaving(bool reloadWorks, const QVariantList &notices) 
 
 TargetBridge *Bench::target(const QString &text, const QString &title, bool untested)
 {
+    return make(text, title, untested, kSchema);
+}
+
+TargetBridge *Bench::targetFor(const QVariantMap &node, const QString &text)
+{
+    QJsonObject schema = QJsonDocument::fromJson(kOneOption).object();
+    const QString id = QStringLiteral("the.option");
+    schema.insert(QStringLiteral("options"), QJsonObject{{id, QJsonObject::fromVariantMap(node)}});
+    if (!node.value(QStringLiteral("x-scopes")).toList().contains(QStringLiteral("monitor"))) {
+        // A place for a scope that the option does not have is a mistake.
+        QJsonObject binding = schema.value(u"storage")[u"bindings"][id].toObject();
+        binding.remove(QStringLiteral("monitor"));
+        schema.insert(QStringLiteral("storage"),
+                      QJsonObject{{QStringLiteral("bindings"), QJsonObject{{id, binding}}}});
+    }
+    return make(text, {}, false, QJsonDocument(schema).toJson().toStdString());
+}
+
+TargetBridge *Bench::make(const QString &text, const QString &title, bool untested,
+                          std::string_view schema)
+{
     const auto &files = m_files.emplace_back(std::make_unique<BenchFiles>());
     if (!text.isEmpty()) {
         write(files->shell, text);
     }
     const auto &target = m_targets.emplace_back(std::make_unique<BenchTarget>(
-        *files, QStringLiteral("bench%1").arg(m_files.size()), title, untested));
+        *files, QStringLiteral("bench%1").arg(m_files.size()), title, untested, schema));
     QQmlEngine::setObjectOwnership(target.get(), QQmlEngine::CppOwnership);
     return target.get();
 }

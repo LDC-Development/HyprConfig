@@ -11,6 +11,9 @@ ScrollPage {
 
     required property OptionPage page
 
+    // As in SectionView.
+    signal listRequested(option: Option)
+
     contentHeight: column.implicitHeight + 2 * column.y
 
     onPageChanged: contentY = 0
@@ -56,6 +59,7 @@ ScrollPage {
                 objectName: "section"
                 Layout.fillWidth: true
                 section: modelData
+                onListRequested: option => pageView.listRequested(option)
             }
         }
     }

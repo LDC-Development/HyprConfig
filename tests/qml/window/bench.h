@@ -14,6 +14,7 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QVariantList>
+#include <QVariantMap>
 #include <string_view>
 #include <vector>
 
@@ -53,7 +54,9 @@ class BenchTarget : public hyprconfig::bridge::TargetBridge
     Q_OBJECT
 
   public:
-    BenchTarget(BenchFiles &files, const QString &id, const QString &title, bool untested);
+    // `schema` is the text of the schema file.
+    BenchTarget(BenchFiles &files, const QString &id, const QString &title, bool untested,
+                std::string_view schema);
 
     // The text of a file, or of none, and what another program writes to it.
     Q_INVOKABLE [[nodiscard]] QString content() const;
@@ -72,7 +75,7 @@ class BenchTarget : public hyprconfig::bridge::TargetBridge
     BenchFiles &m_files;
 };
 
-// Makes targets for the tests of saving. The tests get it as `Bench`.
+// Makes targets for the tests of the window. The tests get it as `Bench`.
 class Bench : public QObject
 {
     Q_OBJECT
@@ -82,8 +85,15 @@ class Bench : public QObject
     // its version is newer than the schema.
     Q_INVOKABLE hyprconfig::bridge::TargetBridge *
     target(const QString &text = {}, const QString &title = {}, bool untested = false);
+    // A new target with one option, "the.option", on its only page. `node` is the schema of the
+    // option, and `text` is what its file has: the option is the member `value` there.
+    Q_INVOKABLE hyprconfig::bridge::TargetBridge *targetFor(const QVariantMap &node,
+                                                            const QString &text = {});
 
   private:
+    hyprconfig::bridge::TargetBridge *make(const QString &text, const QString &title, bool untested,
+                                           std::string_view schema);
+
     std::vector<std::unique_ptr<BenchFiles>> m_files;
     std::vector<std::unique_ptr<BenchTarget>> m_targets;
 };

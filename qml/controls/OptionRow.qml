@@ -68,6 +68,11 @@ Item {
     // Controls taller than one line (radio buttons) line up with the title instead of the middle.
     readonly property bool tallControl: inlineControl.implicitHeight > metrics.height * 2.5
     readonly property int rowAlignment: tallControl ? Qt.AlignTop : Qt.AlignVCenter
+    // Groups, maps and lists of short values go under the option (docs/ui-design.md §4.5).
+    readonly property bool wide: ControlUtil.isWide(option.schema)
+
+    // The user wants to edit the items of this list, which have a page of their own.
+    signal listRequested()
 
     implicitHeight: body.implicitHeight + metrics.height
     Accessible.role: Accessible.Grouping
@@ -213,13 +218,25 @@ Item {
             FieldControl {
                 id: inlineControl
                 objectName: "control"
-                active: !row.wrongTypeAtRoot
+                active: !row.wrongTypeAtRoot && !row.wide
                 visible: active
                 enabled: !row.automatic
                 opacity: row.option.disabled ? 0.55 : 1
                 Layout.alignment: Qt.AlignRight | row.rowAlignment
                 option: row.option
+                onListRequested: row.listRequested()
             }
+        }
+
+        FieldControl {
+            objectName: "wideControl"
+            Layout.fillWidth: true
+            Layout.leftMargin: metrics.averageCharacterWidth * 5
+            // The value that a program picks by itself is not there to be edited.
+            active: !row.wrongTypeAtRoot && row.wide && !row.automatic
+            visible: active
+            opacity: row.option.disabled ? 0.55 : 1
+            option: row.option
         }
     }
 }
