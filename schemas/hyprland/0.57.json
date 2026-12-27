@@ -670,7 +670,7 @@
     {
       "id": "gestures",
       "title": "Gestures",
-      "description": "What gestures on a touchpad or touch screen do. The touchpad gestures themselves are not set here.",
+      "description": "Your own gestures on the touchpad, and how gestures move between workspaces.",
       "sections": [
         {
           "id": "own",
@@ -765,8 +765,8 @@
     },
     {
       "id": "shortcuts",
-      "title": "Shortcut behavior",
-      "description": "What some shortcuts and commands do. The shortcuts themselves are not set here.",
+      "title": "Shortcuts",
+      "description": "Your own shortcuts, and how some shortcuts and commands work.",
       "sections": [
         {
           "id": "own",
