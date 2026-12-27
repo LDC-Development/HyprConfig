@@ -1,6 +1,6 @@
 # Roadmap
 
-HyprConfig grows in three phases. Each phase is releasable on its own and builds on the one
+HyprConfig grows in four phases. Each phase is releasable on its own and builds on the one
 before it; nothing from an earlier phase is thrown away.
 
 Target platform for all phases: **Arch Linux and derivatives** (EndeavourOS, CachyOS, …).
@@ -8,21 +8,43 @@ Other distributions come later as modules.
 
 ---
 
-## Phase 1 — Configurator
+## Phase 1 — Hyprland
 
-For people who already run Hyprland (0.56.2+, Lua config).
+For people who already run Hyprland (0.56.2+, Lua config), whatever their own config looks like.
 
-- Detect installed versions (Hyprland, Caelestia) and load the matching schemas.
+Everything Hyprland needs for daily use, in two groups:
+
+- **Essentials:** keyboard, mouse and touchpad, monitors, shortcuts, touchpad gestures,
+  appearance, and programs that start with Hyprland.
+- **Advanced:** every other option, at the end of each page.
+
+Also in this phase:
+
+- Detect the installed Hyprland version and load the matching schema (0.56 and 0.57 today).
 - Schema-driven UI: controls are generated from `schemas/`, no option is hard-coded.
-- Caelestia module: read/write `shell.json` and per-monitor files, keeping unknown keys.
-- Hyprland module: write only the app-owned `~/.config/hypr/hyprconfig.lua`.
+- Monitors: resolution, refresh rate, scale, rotation and position, with a confirm-or-revert step.
+- Shortcuts and touchpad gestures. Built-in actions come first. Commands typed by the user
+  follow the rules in `CLAUDE.md`.
+- Window rules, workspace rules and environment variables.
+- A view of the generated file (`hyprconfig.lua`), and editing after it.
 - Live preview, timestamped backups before every save, undo.
 - First release on the AUR.
 
-**Done when:** a Caelestia user can install the app, change options visually, see them
-apply live, and undo them.
+**Done when:** a Hyprland user does all of their daily use in HyprConfig, without opening
+`hyprland.lua`, and can undo every change.
 
-## Phase 2 — Welcome screen and setup session
+## Phase 2 — Shells
+
+Configure the shells that users run. Caelestia comes first: it has a schema (2.6) and its
+module is next. Other shells are decided one at a time.
+
+- Caelestia module: read/write `shell.json` and per-monitor files, keeping unknown keys.
+- The same rules as Phase 1: live preview, backups, undo.
+
+**Done when:** a Caelestia user can change its options in HyprConfig, see them apply live,
+and undo them.
+
+## Phase 3 — Welcome screen and setup session
 
 For people who already have Hyprland or another desktop (KDE, GNOME, …) installed.
 
@@ -32,14 +54,15 @@ For people who already have Hyprland or another desktop (KDE, GNOME, …) instal
   - opens HyprConfig fullscreen on the welcome screen,
   - restarts it automatically if it crashes,
   - always keeps emergency keybinds (open terminal, exit Hyprland, show help).
-- Welcome flow: language, keyboard, monitors, shell, login screen, theme, keybind preset.
+- Welcome flow: language, keyboard, monitors (built from the same pieces as the Phase 1
+  Displays page), shell, login screen, theme, keybind preset.
 - When finished: write the final config, reload Hyprland, land on the ready desktop.
   The app then becomes the normal configurator.
 
 **Done when:** a KDE or GNOME user can install Hyprland + Caelestia through the app and
 keep using their old desktop with nothing changed.
 
-## Phase 3 — From a bare Arch install
+## Phase 4 — From a bare Arch install
 
 For people who just finished `archinstall` (or a manual install) and only have a TTY.
 
@@ -58,7 +81,7 @@ the graphical welcome screen.
 
 ---
 
-## Coexistence rules (Phase 2 onwards)
+## Coexistence rules (Phase 3 onwards)
 
 Everything Hyprland-related lives **inside the Hyprland session**:
 
@@ -68,3 +91,8 @@ Everything Hyprland-related lives **inside the Hyprland session**:
 - Polkit agent, notifications, bar and other session services start only inside Hyprland.
 - Each desktop keeps its own portals.
 - Never touch the configuration of other desktops.
+
+## Not planned yet
+
+- **Audio** (microphone, headphones), **Bluetooth**, **Wi-Fi** and **power**. They are system
+  settings, not Hyprland settings. No phase yet; tracked in an issue.

@@ -23,13 +23,13 @@ qml/            UI. Builds itself from schemas. No file I/O, no business logic h
 src/core/       Detection, schema loading, validation, writers, backups, hyprctl IPC.
 src/modules/    One folder per target: hyprland/, caelestia/, ... Each module reads and
                 writes its own config files through the core.
-src/analysis/   System analysis and install flow (Phase 2+).
-src/setup/      Setup session config and first-run logic (Phase 2+).
-src/helper/     Privileged helper, run via polkit (Phase 3). Security-critical.
+src/analysis/   System analysis and install flow (Phase 3+).
+src/setup/      Setup session config and first-run logic (Phase 3+).
+src/helper/     Privileged helper, run via polkit (Phase 4). Security-critical.
 tests/          Automated tests.
 schemas/        Data files that describe every option (type, default, limits, docs).
                 One folder per target, one file per supported version range.
-data/           Other data files, e.g. roles.json for the system analysis (Phase 2+).
+data/           Other data files, e.g. roles.json for the system analysis (Phase 3+).
 docs/           Design documents. Read the relevant one before working on a feature.
 tools/          Python developer scripts. Not shipped.
 ```
@@ -71,7 +71,7 @@ never become code on a user's machine.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
    argument list, never through a shell string.
-6. **Privileged helper (Phase 3):** package installation from the GUI goes through a small,
+6. **Privileged helper (Phase 4):** package installation from the GUI goes through a small,
    separate helper started via polkit. It accepts only a fixed set of operations (install
    packages from an allowed list, enable a login manager). It never runs arbitrary commands
    or text coming from the UI, schemas or data files. Only this step runs as root.
@@ -81,7 +81,7 @@ When reviewing a PR, explicitly check for: code or commands hidden in schemas or
 changes to the Lua writer or escaping, new process launches, changes to the privileged
 helper, and changes to build or CI scripts.
 
-## System analysis and installation rules (Phase 2+)
+## System analysis and installation rules (Phase 3+)
 
 Full design: `docs/system-analysis.md`. Non-negotiable:
 
@@ -94,7 +94,7 @@ Full design: `docs/system-analysis.md`. Non-negotiable:
 - Roles (audio, network, login screen, GPU, polkit agent, …) accept several providers.
   Reuse an active provider; never add a second one for the same role.
 
-## Session and coexistence rules (Phase 2+)
+## Session and coexistence rules (Phase 3+)
 
 - Everything Hyprland-related lives inside the Hyprland session: env vars, theme settings,
   polkit agent, notifications, bar. Never write global files such as `/etc/environment`.
@@ -193,7 +193,7 @@ Code sessions) change this repository while you work. Areas, owners and contract
 **Branches:** `<github-user>/<short-topic>`, e.g. `cmos1155/caelestia-bar-schema`.
 
 **Labels:** every issue and PR gets one `area: …` label (matching `docs/team.md`) and, when
-relevant, `phase 1|2|3`, `security`, `contract` or `schema`.
+relevant, `phase 1|2|3|4`, `security`, `contract` or `schema`.
 
 **Style and checks:** format C++ with the repo's `.clang-format`, keep `.clang-tidy` clean,
 follow `.editorconfig`. CI (`.github/workflows/build.yml`) builds on Arch Linux with
