@@ -35,26 +35,41 @@ std::string placeOf(const schema::FileError &error)
     return "as it can't be read";
 }
 
+schema::Translation translationOf(const TargetBridge &target, const std::filesystem::path &schemas,
+                                  const QString &language)
+{
+    auto read = schema::loadTranslation(schemas, toText(target.id()), toText(language));
+    if (const auto *error = std::get_if<schema::LoadError>(&read)) {
+        qWarning("HyprConfig: the translation \"%s\" of %s is not valid, %s. Its texts are in "
+                 "English.",
+                 error->file.c_str(), qUtf8Printable(target.id()), placeOf(error->error).c_str());
+        return {};
+    }
+    return std::move(std::get<schema::Translation>(read));
+}
+
 // Starts one target, whose module breaks no rule.
-void start(TargetBridge &target, std::unique_ptr<version::Detector> detector,
-           std::filesystem::path schemas, core::Module &module, std::filesystem::path state)
+void start(TargetBridge &target, std::unique_ptr<version::Detector> detector, core::Module &module,
+           const core::AppPlaces &places, const QString &language)
 {
     version::Detector *running = detector.release();
     running->setParent(&target);
-    const auto load = [&target, &module, running, schemas = std::move(schemas),
-                       state = std::move(state)](const version::Result &detected) {
+    const auto load = [&target, &module, running, schemas = places.schemas, state = places.state,
+                       language](const version::Result &detected) {
         running->deleteLater();
         std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files;
+        schema::Translation translation;
         // A relative path would read the folder that the app was started in.
         if (detected.failure == version::Failure::None && schemas.is_absolute()) {
             files = schema::loadSchemas(schemas, toText(target.id()), module.info().locations);
+            translation = translationOf(target, schemas, language);
         }
         if (const auto *error = std::get_if<schema::LoadError>(&files)) {
             qWarning("HyprConfig: the schema file \"%s\" of %s is not valid, %s.",
                      error->file.c_str(), qUtf8Printable(target.id()),
                      placeOf(error->error).c_str());
         }
-        target.setDetected(detected, std::move(files));
+        target.setDetected(detected, std::move(files), std::move(translation));
         if (target.status() == TargetBridge::Loading) {
             target.openFiles(module, state);
         }
@@ -65,7 +80,8 @@ void start(TargetBridge &target, std::unique_ptr<version::Detector> detector,
 
 } // namespace
 
-void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places)
+void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places,
+                  const QString &language)
 {
     std::vector<const core::ModuleInfo *> modules;
     modules.reserve(targets.size());
@@ -83,8 +99,7 @@ void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &pl
             starting.target->setModuleInvalid();
             continue;
         }
-        start(*starting.target, std::move(starting.detector), places.schemas, *starting.module,
-              places.state);
+        start(*starting.target, std::move(starting.detector), *starting.module, places, language);
     }
 }
 
