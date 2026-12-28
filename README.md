@@ -17,7 +17,7 @@ from outside yet: see [Contributing](#contributing).
 ## Goals
 
 - Pick your shell and configure everything it offers, without editing files by hand.
-- Live preview: changes apply as you make them.
+- Changes apply as soon as you save. If one needs a restart, the app tells you.
 - Safe by design: a backup before every save, one-click undo, and the app never touches
   your own `hyprland.lua` — it writes only its own generated file.
 - Keeps up with fast-moving projects: options are described in data files (`schemas/`),

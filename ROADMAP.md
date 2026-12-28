@@ -16,11 +16,12 @@ For people who already run Hyprland (0.56.2+, Lua config).
 - Schema-driven UI: controls are generated from `schemas/`, no option is hard-coded.
 - Caelestia module: read/write `shell.json` and per-monitor files, keeping unknown keys.
 - Hyprland module: write only the app-owned `~/.config/hypr/hyprconfig.lua`.
-- Live preview, timestamped backups before every save, undo.
+- Timestamped backups before every save, changes that apply on save, undo. A live preview, which
+  shows a change before it is saved, may come later.
 - First release on the AUR.
 
-**Done when:** a Caelestia user can install the app, change options visually, see them
-apply live, and undo them.
+**Done when:** a Caelestia user can install the app, change options visually, save them, see
+them apply, and undo them.
 
 ## Phase 2 — Welcome screen and setup session
 
