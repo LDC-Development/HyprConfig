@@ -24,20 +24,9 @@ Item {
     readonly property bool showDefault: showChanges && scopeMonitor === "" && option.resettable
                                         && differsFromDefault && !option.defaultFromTarget
     readonly property bool showBackToGlobal: scopeMonitor !== "" && option.inScope && option.resettable
-    readonly property string beforeText: {
-        if (!showChanges || !option.isModified)
-            return ""
-        let before
-        if (option.savedValue !== undefined)
-            before = ControlUtil.formatValue(option, option.savedValue, null)
-        else if (scopeMonitor !== "" && option.scopes.indexOf("global") >= 0)
-            before = qsTr("the global value")
-        else if (option.defaultFromTarget)
-            before = qsTr("automatic")
-        else
-            before = qsTr("the default, %1").arg(ControlUtil.formatValue(option, option.defaultValue, null))
-        return qsTr("Before: %1").arg(before)
-    }
+    readonly property string beforeText: showChanges && option.isModified
+                                         ? qsTr("Before: %1").arg(ControlUtil.valueText(option, scopeMonitor, option.savedValue))
+                                         : ""
     // Short notes under the explanation. `own` marks the note that says this monitor has its own
     // value, which stands out.
     readonly property var notes: {

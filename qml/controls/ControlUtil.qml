@@ -172,6 +172,18 @@ QtObject {
         }
     }
 
+    // The value that an option has in a scope ("" is global) as plain text, or what counts there
+    // while it has none.
+    function valueText(option: Option, scope: string, value: var): string {
+        if (value !== undefined)
+            return formatValue(option, value, null)
+        if (scope.length > 0 && option.scopes.includes("global"))
+            return qsTr("the global value")
+        if (option.defaultFromTarget)
+            return qsTr("automatic")
+        return qsTr("the default, %1").arg(formatValue(option, option.defaultValue, null))
+    }
+
     // Two values from the bridge are the same (both are plain JavaScript values).
     function same(a: var, b: var): bool {
         return JSON.stringify(a) === JSON.stringify(b)

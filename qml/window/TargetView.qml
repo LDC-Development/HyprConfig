@@ -2,14 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import HyprConfig.Core
 
-// What the tab of one program shows: its pages on the left and the open page, or, while there are
-// no options to show, why.
+// What the tab of one program shows: its pages on the left, the messages, the open page, and the bar
+// that saves. While there are no options to show, it says why instead.
 Item {
     id: targetView
 
     required property Target target
+    property var others: [] // the programs of the other tabs
 
     // A status the UI does not know counts as not ready (ui-bridge.md §13).
     readonly property bool ready: target.status === Target.Ready
@@ -21,41 +23,196 @@ Item {
     property OptionPage pickedPage: null
     readonly property OptionPage currentPage: pages.includes(pickedPage) ? pickedPage
                                             : pages.length > 0 ? pages[0] : null
+    // The review page has the place of the open page.
+    property bool reviewing: false
+
+    // The operation that runs (ui-bridge.md §9.3): what to say meanwhile, and once it is done.
+    property string workingText: ""
+    property string doneText: ""
+    // What the last one did, or why it did nothing.
+    property string resultText: ""
+    property list<issue> resultIssues: []
+
+    function save() {
+        workingText = qsTr("Saving…")
+        doneText = qsTr("Saved at %1.")
+        resultIssues = target.save().issues
+    }
+    function undoLastSave() {
+        workingText = qsTr("Restoring the backup…")
+        doneText = bar.undone ? qsTr("Saved again at %1.") : qsTr("The last save was undone at %1.")
+        resultIssues = target.undoLastSave().issues
+    }
+    function discard() {
+        target.discardChanges()
+        resultIssues = []
+        reviewing = false
+    }
+    function openReview() {
+        // The keyboard goes on in the page when it was used to open it.
+        const opener = Window.activeFocusItem as T.Control
+        const reason = opener ? opener.focusReason : Qt.OtherFocusReason
+        reviewing = true
+        const page = reviewLoader.item as ReviewPage
+        page.takeFocus(reason)
+    }
+    function closeReview() {
+        reviewing = false
+        bar.forceActiveFocus()
+    }
+    function now(): string {
+        return new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+    }
+
+    Connections {
+        target: targetView.target
+
+        function onOperationFinished(result: operationResult) {
+            const done = result.outcome === Operation.Done
+            // With Done, the issues are notes that the target has in its notices too.
+            targetView.resultIssues = done ? [] : result.issues
+            if (done) {
+                // Something else may have started this one, and then there is nothing to say.
+                targetView.resultText = targetView.doneText.length > 0 ? targetView.doneText.arg(targetView.now()) : ""
+                targetView.doneText = ""
+                targetView.reviewing = false
+            } else if (result.outcome === Operation.NeedsConfirmation && result.operation === Operation.Save) {
+                replaceDialog.message = qsTr("%1 The backup keeps the version that is there now.").arg(result.issues[0].message)
+                replaceDialog.open()
+            } else if (WindowUtil.count(targetView.target.conflicts) > 0) {
+                targetView.openReview()
+            }
+        }
+        function onReloadedFromDisk(files: list<string>) {
+            targetView.resultText = qsTr("Another program changed %1 at %2.").arg(files.join(", ")).arg(targetView.now())
+        }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Save]
+        enabled: targetView.visible && targetView.ready
+        onActivated: {
+            WindowUtil.takeWhatIsTyped(bar)
+            if (bar.canSave)
+                targetView.save()
+        }
+    }
 
     FontMetrics { id: metrics }
 
-    StatusPage {
-        objectName: "statusPage"
+    ColumnLayout {
         anchors.fill: parent
-        visible: !targetView.ready
-        title: targetView.target.title
-        status: targetView.target.status
-        problems: targetView.target.problems
-    }
-
-    RowLayout {
-        anchors.fill: parent
-        visible: targetView.ready
         spacing: 0
 
-        Sidebar {
-            objectName: "sidebar"
-            Layout.preferredWidth: metrics.averageCharacterWidth * 26
-            Layout.fillHeight: true
-            pages: targetView.pages
-            currentPage: targetView.currentPage
-            onPagePicked: page => targetView.pickedPage = page
-        }
-        Rectangle {
-            Layout.fillHeight: true
-            implicitWidth: 1
-            color: targetView.palette.mid
-        }
-        PageView {
-            objectName: "pageView"
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            page: targetView.currentPage
+            spacing: 0
+
+            Sidebar {
+                objectName: "sidebar"
+                Layout.preferredWidth: metrics.averageCharacterWidth * 26
+                Layout.fillHeight: true
+                visible: targetView.ready
+                pages: targetView.pages
+                currentPage: targetView.currentPage
+                pageCovered: targetView.reviewing
+                onPagePicked: page => {
+                    targetView.pickedPage = page
+                    targetView.reviewing = false
+                }
+            }
+            Rectangle {
+                Layout.fillHeight: true
+                visible: targetView.ready
+                implicitWidth: 1
+                color: targetView.palette.mid
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                Messages {
+                    objectName: "messages"
+                    Layout.fillWidth: true
+                    // Many messages scroll, so there is always room for the options.
+                    Layout.maximumHeight: targetView.height * 0.4
+                    target: targetView.target
+                    resultIssues: targetView.resultIssues
+                    reviewing: targetView.reviewing
+                    onReviewRequested: targetView.openReview()
+                    onResultClosed: targetView.resultIssues = []
+                }
+                StatusPage {
+                    objectName: "statusPage"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !targetView.ready
+                    title: targetView.target.title
+                    status: targetView.target.status
+                    problems: targetView.target.problems
+                }
+                PageView {
+                    objectName: "pageView"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: targetView.ready && !targetView.reviewing
+                    page: targetView.currentPage
+                }
+                Loader {
+                    id: reviewLoader
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: targetView.reviewing
+                    visible: targetView.ready && active
+                    sourceComponent: ReviewPage {
+                        objectName: "reviewPage"
+                        target: targetView.target
+                        onBackRequested: targetView.closeReview()
+                    }
+                }
+            }
+        }
+
+        BottomBar {
+            id: bar
+            objectName: "bottomBar"
+            Layout.fillWidth: true
+            // Without options to show, only when there is something to discard or to put back.
+            visible: targetView.ready || targetView.target.hasUnsavedChanges || hasBackups
+            target: targetView.target
+            others: targetView.others
+            reviewing: targetView.reviewing
+            workingText: targetView.workingText
+            resultText: targetView.resultText
+            onReviewRequested: targetView.openReview()
+            onDiscardRequested: discardDialog.open()
+            onSaveRequested: targetView.save()
+            onUndoRequested: targetView.undoLastSave()
+        }
+    }
+
+    ConfirmDialog {
+        id: discardDialog
+        objectName: "discardDialog"
+        title: qsTr("Discard the changes?")
+        message: qsTr("%n unsaved change(s) to %1 will be lost.", "", WindowUtil.changeCount(targetView.target))
+                 .arg(targetView.target.title)
+        confirmText: qsTr("Discard")
+        onConfirmed: targetView.discard()
+    }
+    // The user, or another program, changed a file that HyprConfig writes (ui-bridge.md §10.3).
+    ConfirmDialog {
+        id: replaceDialog
+        objectName: "replaceDialog"
+        title: qsTr("Replace the changed file?")
+        message: ""
+        confirmText: qsTr("Replace it")
+        onConfirmed: {
+            targetView.target.acceptChangedOwnFile()
+            targetView.save()
         }
     }
 }

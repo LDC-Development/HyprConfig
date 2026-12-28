@@ -275,7 +275,10 @@ set_tests_properties(qmlcontrols PROPERTIES
 )
 
 # ---- The main window (#91), tested against the real bridge --------------------------------------
-qt_add_executable(tst_qmlwindow qml/window/tst_qmlwindow.cpp)
+qt_add_executable(tst_qmlwindow
+    qml/window/tst_qmlwindow.cpp qml/window/bench.cpp qml/window/bench.h fakemodule.h
+)
+target_include_directories(tst_qmlwindow PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(tst_qmlwindow PRIVATE
     hyprconfig_bridge hyprconfig_bridgeplugin hyprconfig_controlsplugin hyprconfig_windowplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
