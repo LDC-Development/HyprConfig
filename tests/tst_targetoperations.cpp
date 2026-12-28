@@ -638,6 +638,15 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->isModified());
         QCOMPARE(m_target->status(), TargetBridge::Ready);
 
+        // The yes is for what the user was asked about, not for what comes later.
+        QVERIFY(m_target->acceptChangedOwnFile().ok());
+        QVERIFY(m_target->discardChanges().ok());
+        put(m_own, "-- more of mine");
+        QVERIFY(option("gap")->set(3).ok());
+        saveAndWrite();
+        QCOMPARE(m_results.back().outcome, Operations::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), QStringLiteral("-- more of mine"));
+
         QVERIFY(m_target->acceptChangedOwnFile().ok());
         save();
         QCOMPARE(contentOf(m_own), QStringLiteral("return 1\n"));

@@ -298,6 +298,17 @@ class TestTargetStore : public QObject
         return store.save(changes);
     }
 
+    // The same, and when it asks about a file of HyprConfig, the user says yes.
+    static StoreResult saveWithYes(TargetStore &store, const std::vector<ValueChange> &changes)
+    {
+        StoreResult asked = store.save(changes);
+        if (asked.outcome != StoreOutcome::NeedsConfirmation) {
+            return asked;
+        }
+        store.acceptChangedOwnFile();
+        return store.save(changes);
+    }
+
     // Every file under the test's folder, with its content.
     [[nodiscard]] std::map<std::string, std::string> everything() const
     {
@@ -920,8 +931,7 @@ class TestTargetStore : public QObject
         // Then it works, and the oldest one goes.
         m_module->padding = 0;
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
-        const StoreResult result = undo ? files.restore(oldest) : save(files, small);
+        const StoreResult result = undo ? files.restore(oldest) : saveWithYes(files, small);
         QCOMPARE(result.outcome, StoreOutcome::Done);
         const std::vector<std::string> after = idsOf(files.backups());
         QCOMPARE(after.size(), kDefaultBackupsKept + 1);
@@ -978,7 +988,6 @@ class TestTargetStore : public QObject
         fs::create_symlink(mine, m_ownState);
 
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
         const StoreResult result = save(files, {change("gap", "3")});
         QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
         QVERIFY(result.file == m_ownState);
@@ -994,13 +1003,12 @@ class TestTargetStore : public QObject
         put(m_ownState, R"({"format": 1, "sha256": "", "values": {"rule": {"on": 5}}})");
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
         const StoreResult result = save(files, {change("rule", R"({"on": 5, "level": 2})")});
         QCOMPARE(result.outcome, StoreOutcome::Failed);
         QCOMPARE(codesOf(result), Codes{IssueCode::WrongType});
         QCOMPARE(result.issues.front().optionId, std::string("rule"));
         QVERIFY(!fs::exists(m_own));
-        QCOMPARE(save(files, {change("rule", R"({"on": true, "level": 2})")}).outcome,
+        QCOMPARE(saveWithYes(files, {change("rule", R"({"on": true, "level": 2})")}).outcome,
                  StoreOutcome::Done);
         QVERIFY(has(contentOf(m_own), R"(["level"] = 2)"));
     }
@@ -1099,6 +1107,98 @@ class TestTargetStore : public QObject
         }
     }
 
+    void aYesIsForOneVersionOfTheFile_data()
+    {
+        // What the user is asked about, and what is there later. <none> is no file.
+        QTest::addColumn<QByteArray>("asked");
+        QTest::addColumn<QByteArray>("later");
+        const QByteArray large(static_cast<qsizetype>(configFileLimits.maxBytes + 1), ' ');
+        QTest::newRow("edited again") << QByteArray("-- mine") << QByteArray("-- more");
+        QTest::newRow("then deleted") << QByteArray("-- mine") << QByteArray("<none>");
+        QTest::newRow("deleted, then made") << QByteArray("<none>") << QByteArray("-- mine");
+        QTest::newRow("then too large") << QByteArray("-- mine") << large;
+        QTest::newRow("too large, then larger") << large << (large + ' ');
+        QTest::newRow("too large, then not") << large << QByteArray("-- mine");
+    }
+
+    // The user can agree, drop the changes, and edit the file by hand again.
+    void aYesIsForOneVersionOfTheFile()
+    {
+        QFETCH(const QByteArray, asked);
+        QFETCH(const QByteArray, later);
+        const auto become = [this](const QByteArray &text) {
+            fs::remove(m_own);
+            if (text != "<none>") {
+                put(m_own, text.toStdString());
+            }
+        };
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        become(asked);
+        files.acceptChangedOwnFile(); // nobody was asked
+        QCOMPARE(save(files, {change("gap", "3")}).outcome, StoreOutcome::NeedsConfirmation);
+        files.acceptChangedOwnFile();
+
+        become(later);
+        const auto before = everything();
+        QCOMPARE(save(files, {change("gap", "4")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(everything(), before);
+
+        // Saying yes to the new one is enough, also for other changes.
+        files.acceptChangedOwnFile();
+        const StoreResult saved = save(files, {change("gap", "3")});
+        QCOMPARE(saved.outcome, StoreOutcome::Done);
+        QVERIFY(has(contentOf(m_own), "gap = 3"));
+        // It was for that save only, even when the same version comes back.
+        become(later);
+        QCOMPARE(save(files, {change("gap", "4")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(files.restore(saved.backupId).outcome, StoreOutcome::Done);
+        if (later != "<none>") { // an undo leaves a file that the user's config can load
+            QCOMPARE(contentOf(m_own), later.toStdString());
+        }
+    }
+
+    void aYesForOneFileLeavesThatForAnother()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        const std::vector both{change("gap", "2"), change("gap", "3", "DP-1")};
+        const std::vector later{change("gap", "4"), change("gap", "5", "DP-1")};
+        QCOMPARE(save(files, both).outcome, StoreOutcome::Done);
+
+        // One question for the two of them.
+        put(m_own, "-- mine");
+        put(m_ownMonitor, "-- mine");
+        QCOMPARE(save(files, later).outcome, StoreOutcome::NeedsConfirmation);
+        files.acceptChangedOwnFile();
+        // One changes again, and the yes for the other one stays.
+        put(m_own, "-- more");
+        const StoreResult asked = save(files, later);
+        QCOMPARE(asked.outcome, StoreOutcome::NeedsConfirmation);
+        QVERIFY(asked.file == m_own);
+        files.acceptChangedOwnFile();
+        QCOMPARE(save(files, later).outcome, StoreOutcome::Done);
+    }
+
+    // A save that stops for another reason asks nothing, so there is nothing to agree to.
+    void aYesNeedsAQuestion()
+    {
+        put(m_main, R"({ "panel": {"size": 3} })");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        put(m_own, "-- mine");
+        put(m_main, R"({ "panel": {"size": 4} })");
+        const StoreResult result = save(files, {change("gap", "3"), change("size", "5")});
+        QCOMPARE(result.outcome, StoreOutcome::ChangedOnDisk);
+        files.acceptChangedOwnFile();
+        QCOMPARE(save(files, {change("gap", "3")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), std::string("-- mine"));
+    }
+
     // It counts as changed, not as an error, and before that the other files are looked at.
     void theOrderOfTheQuestions()
     {
@@ -1127,8 +1227,7 @@ class TestTargetStore : public QObject
 })j");
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
-        QCOMPARE(save(files, {change("size", "2"), change("tint", kOtherTint)}).outcome,
+        QCOMPARE(saveWithYes(files, {change("size", "2"), change("tint", kOtherTint)}).outcome,
                  StoreOutcome::Done);
         QCOMPARE(contentOf(m_own), std::string("-- test\nset({\n"
                                                "    general = {\n"
@@ -1265,8 +1364,7 @@ class TestTargetStore : public QObject
         QVERIFY(!files.load().has_value());
         QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
         put(m_own, "-- mine");
-        files.acceptChangedOwnFile();
-        const StoreResult saved = save(files, {change("gap", "3")});
+        const StoreResult saved = saveWithYes(files, {change("gap", "3")});
         QCOMPARE(saved.outcome, StoreOutcome::Done);
 
         QCOMPARE(files.restore(saved.backupId).outcome, StoreOutcome::Done);

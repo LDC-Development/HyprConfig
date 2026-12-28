@@ -8,7 +8,9 @@
 #include "core/valuecheck.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <set>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <variant>
@@ -57,6 +59,22 @@ bool isLink(const fs::path &path)
 {
     std::error_code error;
     return fs::is_symlink(fs::symlink_status(path, error));
+}
+
+// Tells what a file holds now from what it holds after another change. `text` is null when there is
+// no file, or when it is too large to read.
+std::string versionOf(const fs::path &path, const std::string *text)
+{
+    if (text != nullptr) {
+        return textHashOf(*text);
+    }
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(path, error);
+    if (error) {
+        return "no file";
+    }
+    const auto time = fs::last_write_time(path, error).time_since_epoch().count();
+    return std::to_string(size) + " bytes, " + std::to_string(time);
 }
 
 // The options that are not set to the same in both, in some scope. Sorted.
@@ -484,7 +502,7 @@ std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Val
                                           group.pathRoot, values, id.monitor));
 }
 
-std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change) const
+std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change)
 {
     const fs::path path = pathOfFile(id);
     const auto found = m_files.find(id);
@@ -517,15 +535,21 @@ std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &chan
     const auto *text = std::get_if<std::string>(&now);
     const bool same =
         known.hasState ? text != nullptr && textHashOf(*text) == known.textHash : missing;
-    if (!same && !m_accepted) {
-        return ended(StoreOutcome::NeedsConfirmation, IssueCode::OwnFileChanged, path);
+    if (!same) {
+        std::string version = versionOf(path, text);
+        const auto accepted = m_accepted.find(id);
+        if (accepted == m_accepted.end() || accepted->second != version) {
+            m_asked.insert_or_assign(id, std::move(version));
+            return ended(StoreOutcome::NeedsConfirmation, IssueCode::OwnFileChanged, path);
+        }
     }
     change = missing ? FileChange::Created : FileChange::Replaced;
     return std::nullopt;
 }
 
-std::optional<StoreResult> TargetStore::checkAll(Plan &plan) const
+std::optional<StoreResult> TargetStore::checkAll(Plan &plan)
 {
+    m_asked.clear();
     std::optional<StoreResult> worst;
     for (WrittenFile &file : plan.files) {
         const FileId id{.group = m_groupOf[file.location], .monitor = file.monitor};
@@ -533,6 +557,9 @@ std::optional<StoreResult> TargetStore::checkAll(Plan &plan) const
         if (refused.has_value() && (!worst.has_value() || refused->outcome > worst->outcome)) {
             worst = std::move(refused);
         }
+    }
+    if (worst.has_value() && worst->outcome != StoreOutcome::NeedsConfirmation) {
+        m_asked.clear(); // the user is told about something else
     }
     return worst;
 }
@@ -610,6 +637,14 @@ std::optional<StoreResult> TargetStore::writeAll(const Plan &plan, const std::st
     return std::nullopt;
 }
 
+void TargetStore::acceptChangedOwnFile()
+{
+    // On top of an earlier yes: the last save does not ask again about a file that has one.
+    for (const auto &[id, version] : m_asked) {
+        m_accepted.insert_or_assign(id, version);
+    }
+}
+
 StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
 {
     StoreResult result;
@@ -634,7 +669,8 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         for (auto &[id, known] : plan.after) {
             m_files.insert_or_assign(std::move(id), std::move(known));
         }
-        m_accepted = false;
+        m_asked.clear();
+        m_accepted.clear();
         result.backupId = std::move(backup.id);
         result.report.files = std::move(plan.files);
     }
@@ -732,7 +768,8 @@ StoreResult TargetStore::restore(std::string_view id)
             .change = change,
         });
     }
-    m_accepted = false;
+    m_asked.clear();
+    m_accepted.clear();
     load();
     addApply(result, m_schema.catalog, differences(before.values, values().values));
     return result;
