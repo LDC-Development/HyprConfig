@@ -1,10 +1,13 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import HyprConfig.Core
 import HyprConfig.Controls
 
-// An unsaved change on the review page: the value before and after, and a button that undoes it.
+// An unsaved change on the review page: the value before and after, and a button that undoes it. For
+// a value with parts of its own, only the parts that changed.
 ColumnLayout {
     id: changeRow
 
@@ -12,8 +15,19 @@ ColumnLayout {
     required property string scope // "" for all monitors
     required property bool titled  // the name of the option comes first
     readonly property alias undoButton: undoButton
-    readonly property string before: ControlUtil.valueText(option, scope, option.savedValueIn(scope))
-    readonly property string after: ControlUtil.valueText(option, scope, option.valueIn(scope))
+    readonly property var saved: option.savedValueIn(scope)
+    readonly property var edited: option.valueIn(scope)
+    readonly property var parts: {
+        const all = [{ name: "", before: ControlUtil.valueText(option, scope, saved),
+                       after: ControlUtil.valueText(option, scope, edited) }]
+        // What applied before, where the scope had no value of its own.
+        const old = saved ?? (scope.length > 0 ? option.savedValueIn("") : undefined)
+                    ?? (option.defaultFromTarget ? undefined : option.defaultValue)
+        if (!ControlUtil.isComposite(option.schema) || old === undefined || edited === undefined || ControlUtil.same(old, edited))
+            return all
+        return ControlUtil.changedParts(option, option.schema, old, edited)
+    }
+    readonly property int most: 8 // parts that are shown
 
     signal undoPicked()
 
@@ -39,12 +53,30 @@ ColumnLayout {
             opacity: 0.8
             text: WindowUtil.scopeText(changeRow.scope)
         }
-        PlainLabel {
-            objectName: "changeValues"
+        ColumnLayout {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: changeRow.before + "  →  " + changeRow.after
-            Accessible.name: qsTr("Before: %1. After: %2.").arg(changeRow.before).arg(changeRow.after)
+            spacing: 2
+
+            Repeater {
+                model: changeRow.parts.slice(0, changeRow.most)
+
+                PlainLabel {
+                    required property var modelData
+                    readonly property string prefix: modelData.name.length > 0 ? modelData.name + ":  " : ""
+
+                    objectName: "changeValues"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: prefix + modelData.before + "  →  " + modelData.after
+                    Accessible.name: prefix + qsTr("Before: %1. After: %2.").arg(modelData.before).arg(modelData.after)
+                }
+            }
+            PlainLabel {
+                objectName: "changeMore"
+                visible: changeRow.parts.length > changeRow.most
+                opacity: 0.72
+                text: qsTr("And %n more change(s).", "", changeRow.parts.length - changeRow.most)
+            }
         }
         ToolButton {
             id: undoButton

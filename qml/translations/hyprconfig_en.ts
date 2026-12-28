@@ -19,7 +19,24 @@
     </message>
 </context>
 <context>
+    <name>ChangeRow</name>
+    <message numerus="yes">
+        <source>And %n more change(s).</source>
+        <translation>
+            <numerusform>And %n more change.</numerusform>
+            <numerusform>And %n more changes.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>ControlUtil</name>
+    <message numerus="yes">
+        <source>%1, and %n more</source>
+        <translation>
+            <numerusform>%1, and %n more</numerusform>
+            <numerusform>%1, and %n more</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n item(s)</source>
         <translation>
@@ -32,6 +49,50 @@
         <translation>
             <numerusform>%n field</numerusform>
             <numerusform>%n fields</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s), changed or moved</source>
+        <translation>
+            <numerusform>%n item, changed</numerusform>
+            <numerusform>%n items, changed or moved</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>FieldControl</name>
+    <message numerus="yes">
+        <source>Show %n item(s) ›</source>
+        <translation>
+            <numerusform>Show %n item ›</numerusform>
+            <numerusform>Show %n items ›</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Edit %n item(s) ›</source>
+        <translation>
+            <numerusform>Edit %n item ›</numerusform>
+            <numerusform>Edit %n items ›</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ListControl</name>
+    <message numerus="yes">
+        <source>There can be at most %n item(s).</source>
+        <translation>
+            <numerusform>There can be at most %n item.</numerusform>
+            <numerusform>There can be at most %n items.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>MapControl</name>
+    <message numerus="yes">
+        <source>There can be at most %n item(s).</source>
+        <translation>
+            <numerusform>There can be at most %n item.</numerusform>
+            <numerusform>There can be at most %n items.</numerusform>
         </translation>
     </message>
 </context>

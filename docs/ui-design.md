@@ -123,6 +123,10 @@ item (`PlainLabel`). Dialog titles are fixed UI text, never bridge text.
 | path | A text field and a "Choose…" button that opens the system's folder picker (§15). |
 | font family | An editable combo box with the installed families. |
 | command (`x-executes`) | Shown read-only in a monospace field, with the note "Commands can only be changed in <program>'s own file. HyprConfig never edits them." |
+| group, list, map | §4.5. |
+| several types (`x-anyType`) | A combo box with the types ("Number", "On or off", "Text", "List"), and the control for the one the value has. Whole and other numbers are one entry. |
+
+Where a number is typed, `0,5` and `0.5` are the same in a language that writes the first one.
 
 The mapping from schema node to control lives in one place, so the controls follow the schema
 (`kind`, `format`, `enumValues`, `items`, `executes`) and nothing else.
@@ -148,15 +152,38 @@ shows an **"Automatic"** check box before the control:
 
 ### 4.5 Groups and lists
 
-- **Groups** (e.g. margins) open right under the option: their fields in two columns.
-- **Lists of short texts** open right under the option: one row per item, `↑` `↓` when the list
-  is ordered, `✕` to remove, and "+ Add".
+- **Groups** (e.g. margins) open right under the option: their fields in two columns, or in one when
+  two don't fit, each with its explanation. A field that is not in the file shows its default.
+- **The four sides of something** (a group of the numbers `top`, `right`, `bottom` and `left`) are one
+  number while they are equal, with "The same on every side" next to it. Without the check mark, or
+  when they differ, each side has its own.
+- **Lists of short values** open right under the option: one row per item with the control of its
+  type, `↑` `↓` when the list is ordered, `×` to remove, and "+ Add".
+- **A few numbers that belong together** (a list of 2 to 4 numbers that always has all of them, such
+  as an offset) stay in the line of the option, next to each other, without buttons.
+
+  ![Two gradients, each with a list of colors and an angle](images/groups.png)
+
 - **Lists whose items have several fields** (e.g. panel entries) show "Edit 5 items ›", which
   opens a sub-page in the content area with "‹ Back". Each item is a box titled by its
-  `itemKey`, numbered when repeated ("Spacer (2)"). New items start from `newValue()`.
+  `itemKey`, numbered when repeated ("Spacer (2)"), or "Item 2".
+
+  ![The page of a list, with a box for each item](images/list-page.png)
+
+- **Maps** open right under the option: one row per entry, with its name in a field, its value, and
+  `×`. A value with fields goes under the name.
+
+  ![A map with a type and a value for each entry](images/map.png)
+
+- **New items and entries** start from `newValue()`. "+ Add" adds one at once when the schema has a
+  value for everything it needs. If not, it asks for the rest first, under the list.
 - A list that **contains commands** can't gain, lose or reorder items. Its sub-page says why in an
-  information strip; the other fields stay editable.
-- Editing a value never rebuilds the rows, so keyboard focus stays where it was.
+  information strip; the other fields stay editable, once the list is in the program's own file.
+- Editing a value never rebuilds the rows, so keyboard focus stays where it was. It also follows an
+  item that moves, and goes to the next one after a removal.
+- A part of the user's file that has the wrong type is shown as it is, and the parts around it stay
+  editable.
+- As text ("Before: …"), a value names its parts: "Colors: #33CCFFEE, #00FF99EE; Angle: 45 °".
 
 ### 4.6 Advanced options
 
@@ -199,7 +226,8 @@ the default value"); the mouse also gets a tooltip.
 - **Ctrl+S** saves too. A text that is being typed counts, there and when quitting.
 - **Review** replaces the content: each changed option with its page and section, then one line per
   monitor scope, "before → after", with `↺` (`revertIn`). Options that need a reload or a restart
-  say so. After a save, the options come back.
+  say so. Of a group, a list or a map, it shows only the parts that changed: "Clock, Shown: On →
+  Off". After a save, the options come back.
 
   ![The review page with four changes](images/review-page.png)
 

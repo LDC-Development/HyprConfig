@@ -23,8 +23,10 @@ Item {
     property OptionPage pickedPage: null
     readonly property OptionPage currentPage: pages.includes(pickedPage) ? pickedPage
                                             : pages.length > 0 ? pages[0] : null
-    // The review page has the place of the open page.
+    // What has the place of the open page: the review page, or the page of a list with its items.
     property bool reviewing: false
+    property Option openList: null
+    property Item listOpener: null // what opened the list, which gets the focus back
 
     // The operation that runs (ui-bridge.md §9.3): what to say meanwhile, and once it is done.
     property string workingText: ""
@@ -48,10 +50,15 @@ Item {
         resultIssues = []
         reviewing = false
     }
+    // Why the control in use has the focus. A page that opens goes on with it: after the keyboard,
+    // the user sees where the focus is.
+    function reasonOfFocus(): int {
+        const item = Window.activeFocusItem as T.Control
+        return item ? item.focusReason : Qt.OtherFocusReason
+    }
     function openReview() {
-        // The keyboard goes on in the page when it was used to open it.
-        const opener = Window.activeFocusItem as T.Control
-        const reason = opener ? opener.focusReason : Qt.OtherFocusReason
+        const reason = reasonOfFocus()
+        openList = null
         reviewing = true
         const page = reviewLoader.item as ReviewPage
         page.takeFocus(reason)
@@ -59,6 +66,19 @@ Item {
     function closeReview() {
         reviewing = false
         bar.forceActiveFocus()
+    }
+    function showList(option: Option) {
+        const reason = reasonOfFocus()
+        listOpener = Window.activeFocusItem
+        openList = option
+        const page = listLoader.item as ListPage
+        page.takeFocus(reason)
+    }
+    function closeList() {
+        const reason = reasonOfFocus()
+        openList = null
+        if (listOpener)
+            listOpener.forceActiveFocus(reason)
     }
     function now(): string {
         return new Date().toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
@@ -120,6 +140,7 @@ Item {
                 onPagePicked: page => {
                     targetView.pickedPage = page
                     targetView.reviewing = false
+                    targetView.openList = null
                 }
             }
             Rectangle {
@@ -158,8 +179,21 @@ Item {
                     objectName: "pageView"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    visible: targetView.ready && !targetView.reviewing
+                    visible: targetView.ready && !targetView.reviewing && targetView.openList === null
                     page: targetView.currentPage
+                    onListRequested: option => targetView.showList(option)
+                }
+                Loader {
+                    id: listLoader
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: targetView.openList !== null
+                    visible: targetView.ready && active
+                    sourceComponent: ListPage {
+                        objectName: "listPage"
+                        option: targetView.openList
+                        onBackRequested: targetView.closeList()
+                    }
                 }
                 Loader {
                     id: reviewLoader

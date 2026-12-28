@@ -232,6 +232,8 @@ A control receives the `Option` it edits as a required property (`docs/contracts
 - **Saving in tests.** `tst_saving.qml` gets a new target for each test from `Bench.target()`
   (`bench.h`), with real files in a temporary folder. The test plays the other program that changes
   them (`put()`), and says what the module answers after a save (`sayAfterSaving()`).
+- **One option of any kind.** `Bench.targetFor(node, text)` makes a target with one option, from a
+  schema node written in the test. `tst_lists.qml` tests groups, lists and maps this way.
 - **What the user sees.** The tests of the window share `WindowTestCase.qml`: `shown()` and `texts()`
   find only what is visible, by `objectName`.
 - **The fake bridge.** The real one can't edit yet (#90), so the tests of the controls use a
