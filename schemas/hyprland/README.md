@@ -7,8 +7,9 @@
 
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
-`binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen` also changed type: yes or
-no in 0.56, several choices in 0.57.
+`scrolling.follow_focus`, `binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen`
+also changed type: yes or no in 0.56, several choices in 0.57. A value saved for 0.56 is not valid
+in 0.57, so each of them has a migration in `0.57.json`. The next change like this needs one too.
 
 ## Sources
 
