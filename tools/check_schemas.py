@@ -905,7 +905,12 @@ class Nodes:
             yield Problem(step(where, "x-order"), "does not list every field")
 
     def below(self, node: dict[str, Any]) -> Iterator[dict[str, Any]]:
-        """The node and every node below it, with `$ref` resolved."""
+        """The node and every node below it, with `$ref` resolved.
+
+        Nothing for a `$ref` to an entry that $defs does not have: check() reports it.
+        """
+        if not self.values.can_resolve(node):
+            return
         node = self.values.resolve(node)
         yield node
         for child in node.get("properties", {}).values():
