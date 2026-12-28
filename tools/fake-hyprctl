@@ -1,10 +1,12 @@
 #!/bin/sh
 # Stands in for hyprctl when the app runs from the build tree, so it never reaches the Hyprland that
 # is running (src/core/appplaces.h). The build puts a copy next to the app; to see the app with
-# another version of Hyprland, change it there.
-if [ "$*" = "-j version" ]; then
-    echo '{"version": "0.57.2"}'
-else
-    echo "fake-hyprctl: it only knows '-j version'" >&2
+# another version of Hyprland, or with a reload that fails, change it there.
+case "$*" in
+"-j version") echo '{"version": "0.57.2"}' ;;
+"reload") echo ok ;;
+*)
+    echo "fake-hyprctl: it only knows '-j version' and 'reload'" >&2
     exit 64
-fi
+    ;;
+esac

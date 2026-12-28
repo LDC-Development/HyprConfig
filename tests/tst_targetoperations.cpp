@@ -785,7 +785,7 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->set(2).ok()); // in another file
         Watch watch(*m_core);
         connect(m_target, &TargetBridge::reloadedFromDisk, this,
-                [this, &watch] { QCOMPARE(watch.counts().size(), 4); });
+                [&watch] { QCOMPARE(watch.counts().size(), 4); });
         put(m_main, R"({"panel": {"size": 4}})");
         put(m_monitor, R"({"panel": {"size": 6}})");
         QTRY_COMPARE(m_reloaded.size(), 1);

@@ -152,6 +152,10 @@ class TargetBridge : public QObject
     setDetected(const core::version::Result &detected,
                 std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> files,
                 core::schema::Translation translation = {});
+    // Or, in place of this and all that follows: the target's module breaks a rule
+    // (core::checkModules()), a mistake in the app. The target is Failed, and nothing of it is read
+    // or written.
+    void setModuleInvalid();
     // Then, once, while it is Loading: reads the user's files. From here on it reads them again
     // when another program changes them, writes them, and nothing else calls the two steps below.
     // `module` is that of this target and outlives this object. For `state` and `clock`, see
