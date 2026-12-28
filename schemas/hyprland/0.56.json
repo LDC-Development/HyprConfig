@@ -427,13 +427,13 @@
       ]
     },
     {
-      "id": "input",
-      "title": "Input",
-      "description": "Keyboard, mouse, touchpad and focus.",
+      "id": "keyboard",
+      "title": "Keyboard",
+      "description": "Layout, key repeat and Num Lock.",
       "sections": [
         {
-          "id": "keyboard",
-          "title": "Keyboard",
+          "id": "layout",
+          "title": "Layout",
           "options": [
             "input.kb_layout",
             "input.kb_variant",
@@ -441,45 +441,54 @@
             "input.kb_model",
             "input.kb_rules",
             "input.kb_file",
-            "input.numlock_by_default",
-            "input.repeat_rate",
-            "input.repeat_delay",
             "input.resolve_binds_by_sym"
           ]
         },
         {
-          "id": "mouse",
-          "title": "Mouse",
+          "id": "typing",
+          "title": "Typing",
+          "options": [
+            "input.repeat_rate",
+            "input.repeat_delay",
+            "input.numlock_by_default"
+          ]
+        },
+        {
+          "id": "virtual_keyboards",
+          "title": "Virtual keyboards",
+          "options": [
+            "input.virtualkeyboard.share_states",
+            "input.virtualkeyboard.release_pressed_on_close"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mouse",
+      "title": "Mouse",
+      "description": "Movement, scrolling and focus. The options of the movement also count for the touchpad.",
+      "sections": [
+        {
+          "id": "movement",
+          "title": "Movement",
           "options": [
             "input.sensitivity",
             "input.accel_profile",
-            "input.force_no_accel",
             "input.left_handed",
+            "input.force_no_accel",
+            "input.rotation"
+          ]
+        },
+        {
+          "id": "scrolling",
+          "title": "Scrolling",
+          "options": [
             "input.natural_scroll",
             "input.scroll_factor",
             "input.scroll_method",
             "input.scroll_button",
             "input.scroll_button_lock",
-            "input.rotation",
             "input.emulate_discrete_scroll"
-          ]
-        },
-        {
-          "id": "touchpad",
-          "title": "Touchpad",
-          "options": [
-            "input.touchpad.natural_scroll",
-            "input.touchpad.tap_to_click",
-            "input.touchpad.disable_while_typing",
-            "input.touchpad.scroll_factor",
-            "input.touchpad.clickfinger_behavior",
-            "input.touchpad.tap_button_map",
-            "input.touchpad.middle_button_emulation",
-            "input.touchpad.tap_and_drag",
-            "input.touchpad.drag_lock",
-            "input.touchpad.drag_3fg",
-            "input.touchpad.flip_x",
-            "input.touchpad.flip_y"
           ]
         },
         {
@@ -497,17 +506,55 @@
           ]
         },
         {
-          "id": "virtual_keyboards",
-          "title": "Virtual keyboards",
+          "id": "input_sharing",
+          "title": "Sharing with another computer",
           "options": [
-            "input.virtualkeyboard.share_states",
-            "input.virtualkeyboard.release_pressed_on_close"
+            "input_capture.capture_modifiers",
+            "input_capture.enforce_barriers"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "touchpad",
+      "title": "Touchpad",
+      "description": "Taps, scrolling and dragging. The speed of the pointer is on the page of the mouse.",
+      "sections": [
+        {
+          "id": "taps",
+          "title": "Taps and clicks",
+          "options": [
+            "input.touchpad.tap_to_click",
+            "input.touchpad.tap_button_map",
+            "input.touchpad.clickfinger_behavior",
+            "input.touchpad.middle_button_emulation"
           ]
         },
         {
-          "id": "input_sharing",
-          "title": "Sharing with another computer",
-          "options": ["input_capture.capture_modifiers", "input_capture.enforce_barriers"]
+          "id": "scrolling",
+          "title": "Scrolling",
+          "options": [
+            "input.touchpad.natural_scroll",
+            "input.touchpad.scroll_factor"
+          ]
+        },
+        {
+          "id": "dragging",
+          "title": "Dragging",
+          "options": [
+            "input.touchpad.tap_and_drag",
+            "input.touchpad.drag_lock",
+            "input.touchpad.drag_3fg"
+          ]
+        },
+        {
+          "id": "other",
+          "title": "Other",
+          "options": [
+            "input.touchpad.disable_while_typing",
+            "input.touchpad.flip_x",
+            "input.touchpad.flip_y"
+          ]
         }
       ]
     },
@@ -921,7 +968,8 @@
       "default": false,
       "title": "Resize by dragging the border",
       "description": "Drag a window's border or the gap next to it to resize the window.",
-      "x-keywords": ["mouse", "drag"]
+      "x-keywords": ["mouse", "drag"],
+      "x-advanced": true
     },
     "general.extend_border_grab_area": {
       "type": "integer",
@@ -930,6 +978,7 @@
       "x-unit": "px",
       "default": 15,
       "title": "Extra grab area",
+      "x-advanced": true,
       "description": "How far from the border a drag still counts.",
       "x-when": {"option": "general.resize_on_border", "equals": true}
     },
@@ -937,6 +986,7 @@
       "type": "boolean",
       "default": true,
       "title": "Resize pointer over borders",
+      "x-advanced": true,
       "description": "Change the pointer when it is over a border that can be dragged.",
       "x-when": {"option": "general.resize_on_border", "equals": true}
     },
@@ -960,7 +1010,8 @@
       "default": false,
       "title": "Snap floating windows",
       "description": "Floating windows stick to other windows and to the monitor edges when they come close.",
-      "x-keywords": ["floating", "magnet"]
+      "x-keywords": ["floating", "magnet"],
+      "x-advanced": true
     },
     "general.snap.window_gap": {
       "type": "integer",
@@ -969,6 +1020,7 @@
       "x-unit": "px",
       "default": 10,
       "title": "Distance to other windows",
+      "x-advanced": true,
       "description": "How close a window has to be to another one to snap to it.",
       "x-when": {"option": "general.snap.enabled", "equals": true}
     },
@@ -979,6 +1031,7 @@
       "x-unit": "px",
       "default": 10,
       "title": "Distance to the monitor edges",
+      "x-advanced": true,
       "description": "How close a window has to be to an edge to snap to it.",
       "x-when": {"option": "general.snap.enabled", "equals": true}
     },
@@ -1012,12 +1065,14 @@
       "default": "",
       "title": "Language",
       "description": "For Hyprland's own texts, such as pt_BR. Empty uses the language of the system.",
-      "x-keywords": ["locale", "translation"]
+      "x-keywords": ["locale", "translation"],
+      "x-advanced": true
     },
     "dwindle.preserve_split": {
       "type": "boolean",
       "default": false,
       "title": "Keep the direction of splits",
+      "x-advanced": true,
       "description": "Windows side by side stay side by side, and stacked ones stay stacked, when their space changes shape. The command that turns a split only works with this on.",
       "x-when": {
         "all": [
@@ -1033,6 +1088,7 @@
       "x-enumLabels": ["Follow the pointer", "Left or top", "Right or bottom"],
       "default": 0,
       "title": "Side of new windows",
+      "x-advanced": true,
       "description": "Where a new window goes when it splits the space of another one.",
       "x-when": {"option": "dwindle.smart_split", "equals": false}
     },
@@ -1040,13 +1096,15 @@
       "type": "boolean",
       "default": false,
       "title": "Choose the side with the pointer",
-      "description": "A new window goes to the side of the other window the pointer is closest to: left, right, top or bottom. Splits then keep their direction."
+      "description": "A new window goes to the side of the other window the pointer is closest to: left, right, top or bottom. Splits then keep their direction.",
+      "x-advanced": true
     },
     "dwindle.use_active_for_splits": {
       "type": "boolean",
       "default": true,
       "title": "Split the window in use",
-      "description": "New windows share the space of the window in use. When off, they share the space of the window under the pointer."
+      "description": "New windows share the space of the window in use. When off, they share the space of the window under the pointer.",
+      "x-advanced": true
     },
     "dwindle.default_split_ratio": {
       "type": "number",
@@ -1056,7 +1114,8 @@
       "default": 1,
       "title": "Split ratio",
       "description": "How a space is divided when a window opens. 1 makes both parts equal, and 1.5 gives one of them three quarters.",
-      "$comment": "Hyprland says 0.1 to 1.9 and refuses those very numbers, because it compares them with rounded ones."
+      "$comment": "Hyprland says 0.1 to 1.9 and refuses those very numbers, because it compares them with rounded ones.",
+      "x-advanced": true
     },
     "dwindle.split_bias": {
       "type": "integer",
@@ -1108,7 +1167,8 @@
       "x-enumLabels": ["Left", "Right", "Top", "Bottom", "Center"],
       "default": "left",
       "title": "Place of the main window",
-      "description": "The other windows are stacked in the rest of the screen."
+      "description": "The other windows are stacked in the rest of the screen.",
+      "x-advanced": true
     },
     "master.mfact": {
       "type": "number",
@@ -1119,7 +1179,8 @@
       "title": "Size of the main window",
       "description": "Part of the screen the main window takes. 0.5 is half of it.",
       "x-keywords": ["ratio", "width"],
-      "$comment": "Hyprland takes 0 to 1, which would leave a window with no size. These are the limits it uses when the window is resized."
+      "$comment": "Hyprland takes 0 to 1, which would leave a window with no size. These are the limits it uses when the window is resized.",
+      "x-advanced": true
     },
     "master.new_status": {
       "type": "string",
@@ -1131,13 +1192,15 @@
         "The main window stays.",
         "The window that was there goes to the stack.",
         "Next to the window in use: as the main window when that is the main one, otherwise in the stack."
-      ]
+      ],
+      "x-advanced": true
     },
     "master.new_on_top": {
       "type": "boolean",
       "default": false,
       "title": "New windows at the top of the stack",
-      "description": "When off, they go to the end of it."
+      "description": "When off, they go to the end of it.",
+      "x-advanced": true
     },
     "master.new_on_active": {
       "type": "string",
@@ -1158,6 +1221,7 @@
       "maximum": 10,
       "default": 2,
       "title": "Windows needed to center the main one",
+      "x-advanced": true,
       "description": "With fewer windows in the stack, the main window goes to one side.",
       "x-when": {"option": "master.orientation", "equals": "center"}
     },
@@ -1183,13 +1247,15 @@
       "type": "boolean",
       "default": false,
       "title": "Keep the size of a lone main window",
-      "description": "A window alone on the workspace keeps the size and place of the main window instead of filling the screen."
+      "description": "A window alone on the workspace keeps the size and place of the main window instead of filling the screen.",
+      "x-advanced": true
     },
     "master.focus_master_on_close": {
       "type": "boolean",
       "default": false,
       "title": "Go to the main window after closing one",
-      "description": "When off, the closest window gets the focus."
+      "description": "When off, the closest window gets the focus.",
+      "x-advanced": true
     },
     "master.allow_small_split": {
       "type": "boolean",
@@ -1218,7 +1284,8 @@
       "x-enumLabels": ["Right", "Left", "Down", "Up"],
       "default": "right",
       "title": "Direction",
-      "description": "Where new columns appear and the view scrolls to."
+      "description": "Where new columns appear and the view scrolls to.",
+      "x-advanced": true
     },
     "scrolling.column_width": {
       "type": "number",
@@ -1228,7 +1295,8 @@
       "default": 0.5,
       "title": "Column width",
       "description": "Part of the screen a new column takes. 1 is the whole screen.",
-      "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one."
+      "$comment": "Hyprland says 0.1 and refuses that very number, because it compares it with a rounded one.",
+      "x-advanced": true
     },
     "scrolling.explicit_column_widths": {
       "type": "string",
@@ -1243,7 +1311,8 @@
       "type": "boolean",
       "default": true,
       "title": "A lone column fills the screen",
-      "description": "When off, a column alone on the workspace keeps its width."
+      "description": "When off, a column alone on the workspace keeps its width.",
+      "x-advanced": true
     },
     "scrolling.focus_fit_method": {
       "type": "integer",
@@ -1251,13 +1320,15 @@
       "x-enumLabels": ["As little as needed", "To the center"],
       "default": 1,
       "title": "How far the view moves",
-      "description": "Where a column ends up on the screen when the view moves to it."
+      "description": "Where a column ends up on the screen when the view moves to it.",
+      "x-advanced": true
     },
     "scrolling.follow_focus": {
       "type": "boolean",
       "default": true,
       "title": "The view follows the focus",
-      "description": "The view moves to the window that gets the focus. When off, it only moves in a few cases, such as when a window opens."
+      "description": "The view moves to the window that gets the focus. When off, it only moves in a few cases, such as when a window opens.",
+      "x-advanced": true
     },
     "scrolling.follow_min_visible": {
       "type": "number",
@@ -1294,7 +1365,8 @@
       "default": [0, 0],
       "title": "Proportion",
       "description": "Width and height, such as 4 and 3. The window is centered and the rest of the screen stays empty. 0 and 0 fill the screen. The Scrolling layout does not use it.",
-      "x-keywords": ["aspect ratio", "ultrawide"]
+      "x-keywords": ["aspect ratio", "ultrawide"],
+      "x-advanced": true
     },
     "layout.single_window_aspect_ratio_tolerance": {
       "type": "number",
@@ -1310,13 +1382,15 @@
       "type": "boolean",
       "default": true,
       "title": "New windows join the group in use",
-      "description": "When the window in use is in a group, a new window opens in that group."
+      "description": "When the window in use is in a group, a new window opens in that group.",
+      "x-advanced": true
     },
     "group.insert_after_current": {
       "type": "boolean",
       "default": true,
       "title": "New windows next to the current one",
-      "description": "When off, they go to the end of the group."
+      "description": "When off, they go to the end of the group.",
+      "x-advanced": true
     },
     "group.group_on_movetoworkspace": {
       "type": "boolean",
@@ -1337,12 +1411,14 @@
       "enum": [1, 2, 0],
       "x-enumLabels": ["Anywhere on the group", "Only on the tabs", "Never"],
       "default": 1,
-      "title": "Add windows dropped on a group"
+      "title": "Add windows dropped on a group",
+      "x-advanced": true
     },
     "group.merge_groups_on_drag": {
       "type": "boolean",
       "default": true,
       "title": "Join two groups",
+      "x-advanced": true,
       "description": "A group dropped on another one adds all its windows to it.",
       "x-when": {"option": "group.drag_into_group", "notEquals": 0}
     },
@@ -1378,14 +1454,16 @@
       "default": {"colors": ["#FFFF0066"], "angle": 0},
       "title": "Group in use",
       "description": "Color of the border of a group. More than one color makes a gradient.",
-      "x-keywords": ["color", "focus"]
+      "x-keywords": ["color", "focus"],
+      "x-advanced": true
     },
     "group.col.border_inactive": {
       "$ref": "#/$defs/gradient",
       "default": {"colors": ["#77770066"], "angle": 0},
       "title": "Other groups",
       "description": "Color of the border of every other group.",
-      "x-keywords": ["color"]
+      "x-keywords": ["color"],
+      "x-advanced": true
     },
     "group.col.border_locked_active": {
       "$ref": "#/$defs/gradient",
@@ -1408,12 +1486,14 @@
       "default": true,
       "title": "Show tabs",
       "description": "A bar above the group, with a tab for each window.",
-      "x-keywords": ["groupbar", "titles"]
+      "x-keywords": ["groupbar", "titles"],
+      "x-advanced": true
     },
     "group.groupbar.disable_when_only": {
       "type": "boolean",
       "default": false,
       "title": "Hide the tab of a single window",
+      "x-advanced": true,
       "description": "The bar only appears when the group has two windows or more.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true}
     },
@@ -1421,6 +1501,7 @@
       "type": "boolean",
       "default": false,
       "title": "One tab above the other",
+      "x-advanced": true,
       "description": "When off, the tabs are side by side.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["vertical"]
@@ -1432,6 +1513,7 @@
       "x-unit": "px",
       "default": 14,
       "title": "Tab height",
+      "x-advanced": true,
       "description": "Height of the part with the title, without the colored line.",
       "x-when": {
         "all": [
@@ -1452,6 +1534,7 @@
       "x-unit": "px",
       "default": 2,
       "title": "Space between tabs",
+      "x-advanced": true,
       "description": "Tabs one above the other use the distance to the window.",
       "x-when": {
         "all": [
@@ -1466,6 +1549,7 @@
       "maximum": 20,
       "x-unit": "px",
       "default": 2,
+      "x-advanced": true,
       "title": "Distance to the window",
       "x-when": {"option": "group.groupbar.enabled", "equals": true}
     },
@@ -1486,6 +1570,7 @@
       "type": "boolean",
       "default": true,
       "title": "Change window with the mouse wheel",
+      "x-advanced": true,
       "description": "Scrolling over the tabs goes through the windows of the group.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true}
     },
@@ -1493,6 +1578,7 @@
       "type": "boolean",
       "default": true,
       "title": "Close with the middle button",
+      "x-advanced": true,
       "description": "A middle click on a tab closes its window.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true}
     },
@@ -1500,6 +1586,7 @@
       "$ref": "#/$defs/tab_colors",
       "default": {"colors": ["#FFFF0066"]},
       "title": "Window in use",
+      "x-advanced": true,
       "description": "The line of the tab has the first color. The background has all of them, as a gradient.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["color", "focus"]
@@ -1508,6 +1595,7 @@
       "$ref": "#/$defs/tab_colors",
       "default": {"colors": ["#77770066"]},
       "title": "Other windows",
+      "x-advanced": true,
       "description": "Color of the tabs of every other window.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["color"]
@@ -1546,6 +1634,7 @@
       "x-unit": "px",
       "default": 3,
       "title": "Thickness",
+      "x-advanced": true,
       "description": "The line below each title.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["indicator"]
@@ -1567,6 +1656,7 @@
       "x-unit": "px",
       "default": 1,
       "title": "Corner radius",
+      "x-advanced": true,
       "description": "0 makes the corners square.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["rounded"]
@@ -1604,6 +1694,7 @@
       "type": "boolean",
       "default": false,
       "title": "Fill the tabs with color",
+      "x-advanced": true,
       "description": "The background of each tab has its color too, not only the line.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["gradient"]
@@ -1615,6 +1706,7 @@
       "x-unit": "px",
       "default": 2,
       "title": "Corner radius",
+      "x-advanced": true,
       "description": "0 makes the corners square.",
       "x-when": {
         "all": [
@@ -1659,6 +1751,7 @@
       "type": "boolean",
       "default": true,
       "title": "Show titles",
+      "x-advanced": true,
       "description": "The title of the window on its tab.",
       "x-when": {"option": "group.groupbar.enabled", "equals": true},
       "x-keywords": ["text"]
@@ -1669,6 +1762,7 @@
       "maximum": 64,
       "x-unit": "px",
       "default": 8,
+      "x-advanced": true,
       "title": "Text size",
       "x-when": {
         "all": [
@@ -1685,6 +1779,7 @@
       "maxLength": 256,
       "default": "Sans",
       "title": "Font",
+      "x-advanced": true,
       "description": "Until it is set, titles use the font of Hyprland's own messages.",
       "x-when": {
         "all": [
@@ -1754,6 +1849,7 @@
       "format": "color",
       "default": "#FFFFFFFF",
       "title": "Text color",
+      "x-advanced": true,
       "description": "Color of the title of the window in use.",
       "x-when": {
         "all": [
@@ -1767,6 +1863,7 @@
       "format": "color",
       "default": "#FFFFFFFF",
       "title": "Text color of other windows",
+      "x-advanced": true,
       "description": "Same as the text color until it is set.",
       "x-when": {
         "all": [
@@ -2011,6 +2108,7 @@
       "type": "boolean",
       "default": false,
       "title": "Blur behind menus",
+      "x-advanced": true,
       "description": "Also blurs behind popups, such as right-click menus.",
       "x-when": {"option": "decoration.blur.enabled", "equals": true}
     },
@@ -2130,7 +2228,8 @@
       "type": "boolean",
       "default": false,
       "title": "Inner glow",
-      "description": "Draws a glow along the inside edges of windows."
+      "description": "Draws a glow along the inside edges of windows.",
+      "x-advanced": true
     },
     "decoration.glow.range": {
       "type": "integer",
@@ -2138,6 +2237,7 @@
       "maximum": 100,
       "x-unit": "px",
       "default": 10,
+      "x-advanced": true,
       "title": "Glow size",
       "x-when": {"option": "decoration.glow.enabled", "equals": true}
     },
@@ -2155,6 +2255,7 @@
       "$ref": "#/$defs/gradient",
       "default": {"colors": ["#33CCFFEE"], "angle": 0},
       "title": "Glow color",
+      "x-advanced": true,
       "description": "The alpha of the color sets how strong the glow is.",
       "x-when": {"option": "decoration.glow.enabled", "equals": true}
     },
@@ -2171,7 +2272,8 @@
       "type": "boolean",
       "default": false,
       "title": "Dim other windows",
-      "description": "Darkens every window but the one in use."
+      "description": "Darkens every window but the one in use.",
+      "x-advanced": true
     },
     "decoration.dim_strength": {
       "type": "number",
@@ -2180,6 +2282,7 @@
       "x-step": 0.05,
       "default": 0.5,
       "title": "Dimming strength",
+      "x-advanced": true,
       "description": "0 changes nothing and 1 is black.",
       "x-when": {"option": "decoration.dim_inactive", "equals": true}
     },
@@ -2187,7 +2290,8 @@
       "type": "boolean",
       "default": true,
       "title": "Dim windows behind a dialog",
-      "description": "Darkens a window while a modal dialog it opened is on screen."
+      "description": "Darkens a window while a modal dialog it opened is on screen.",
+      "x-advanced": true
     },
     "decoration.dim_special": {
       "type": "number",
@@ -2197,7 +2301,8 @@
       "default": 0.2,
       "title": "Dimming behind the special workspace",
       "description": "How much the rest of the screen darkens while a special workspace is open.",
-      "x-keywords": ["scratchpad"]
+      "x-keywords": ["scratchpad"],
+      "x-advanced": true
     },
     "decoration.dim_around": {
       "type": "number",
@@ -2359,7 +2464,8 @@
       "type": "boolean",
       "default": false,
       "title": "Left-handed",
-      "description": "Swaps the left and right buttons."
+      "description": "Swaps the left and right buttons.",
+      "x-advanced": true
     },
     "input.natural_scroll": {
       "type": "boolean",
@@ -2375,7 +2481,8 @@
       "x-step": 0.05,
       "default": 1,
       "title": "Scrolling speed",
-      "description": "Multiplies how far each step of the wheel scrolls."
+      "description": "Multiplies how far each step of the wheel scrolls.",
+      "x-advanced": true
     },
     "input.scroll_method": {
       "type": "string",
@@ -2445,7 +2552,8 @@
       "default": true,
       "title": "Off while typing",
       "description": "Ignores the touchpad while keys are pressed.",
-      "x-keywords": ["palm"]
+      "x-keywords": ["palm"],
+      "x-advanced": true
     },
     "input.touchpad.scroll_factor": {
       "type": "number",
@@ -2454,13 +2562,15 @@
       "x-step": 0.05,
       "default": 1,
       "title": "Scrolling speed",
-      "description": "Multiplies how far a movement scrolls."
+      "description": "Multiplies how far a movement scrolls.",
+      "x-advanced": true
     },
     "input.touchpad.clickfinger_behavior": {
       "type": "boolean",
       "default": false,
       "title": "Click by number of fingers",
-      "description": "Pressing with one, two or three fingers is a left, right or middle click, wherever the fingers are."
+      "description": "Pressing with one, two or three fingers is a left, right or middle click, wherever the fingers are.",
+      "x-advanced": true
     },
     "input.touchpad.tap_button_map": {
       "type": "string",
@@ -2482,6 +2592,7 @@
       "type": "boolean",
       "default": true,
       "title": "Tap and drag",
+      "x-advanced": true,
       "description": "Tap, then touch again and move to drag.",
       "x-when": {"option": "input.touchpad.tap_to_click", "equals": true}
     },
@@ -2569,7 +2680,8 @@
       "enum": [0, 1, 2],
       "x-enumLabels": ["The next window", "The window under the pointer", "The last window used"],
       "default": 0,
-      "title": "Focus after closing a window"
+      "title": "Focus after closing a window",
+      "x-advanced": true
     },
     "input.float_switch_override_focus": {
       "type": "integer",
@@ -2630,7 +2742,8 @@
       "default": true,
       "title": "Use the touch screen",
       "description": "When off, touches do nothing.",
-      "x-keywords": ["touchscreen"]
+      "x-keywords": ["touchscreen"],
+      "x-advanced": true
     },
     "input.touchdevice.output": {
       "type": "string",
@@ -2638,6 +2751,7 @@
       "default": "DP-1",
       "title": "Monitor of the touch screen",
       "description": "Until it is set, touches go to the monitor in use.",
+      "x-advanced": true,
       "x-defaultFromTarget": true,
       "x-when": {"option": "input.touchdevice.enabled", "equals": true},
       "x-keywords": ["touchscreen"]
@@ -2667,6 +2781,7 @@
       "default": "DP-1",
       "title": "Monitor of the tablet",
       "description": "Until it is set, the tablet covers all monitors.",
+      "x-advanced": true,
       "x-defaultFromTarget": true,
       "x-when": {"option": "input.tablet.relative_input", "equals": false},
       "x-keywords": ["pen", "stylus"]
@@ -2676,14 +2791,16 @@
       "default": false,
       "title": "Move the pointer like a mouse",
       "description": "The pointer moves from where it is. When off, each point of the tablet is a point of the screen.",
-      "x-keywords": ["pen", "stylus"]
+      "x-keywords": ["pen", "stylus"],
+      "x-advanced": true
     },
     "input.tablet.left_handed": {
       "type": "boolean",
       "default": false,
       "title": "Left-handed tablet",
       "description": "Turns the tablet upside down, so its buttons are on the other side.",
-      "x-keywords": ["pen", "stylus"]
+      "x-keywords": ["pen", "stylus"],
+      "x-advanced": true
     },
     "input.tablet.transform": {
       "type": "integer",
@@ -2831,7 +2948,8 @@
       "default": true,
       "title": "Workspaces follow the fingers",
       "description": "On the touchpad, moving the fingers to the left shows the next workspace. When off, it shows the previous one.",
-      "x-keywords": ["swipe", "natural", "invert"]
+      "x-keywords": ["swipe", "natural", "invert"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_distance": {
       "type": "integer",
@@ -2842,7 +2960,8 @@
       "default": 300,
       "title": "Length of a swipe",
       "description": "How far the fingers move on the touchpad for a whole workspace.",
-      "x-keywords": ["swipe"]
+      "x-keywords": ["swipe"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_cancel_ratio": {
       "type": "number",
@@ -2852,7 +2971,8 @@
       "default": 0.5,
       "title": "How much is enough to change",
       "description": "0.5 is half of the way. A shorter swipe goes back.",
-      "x-keywords": ["swipe"]
+      "x-keywords": ["swipe"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_min_speed_to_force": {
       "type": "integer",
@@ -2870,7 +2990,8 @@
       "default": true,
       "title": "New workspace after the last one",
       "description": "A swipe past the last workspace opens a new one.",
-      "x-keywords": ["swipe"]
+      "x-keywords": ["swipe"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_use_r": {
       "type": "boolean",
@@ -2885,7 +3006,8 @@
       "default": false,
       "title": "Pass several workspaces in one swipe",
       "description": "The swipe goes on while the fingers move. When off, it stops at the next workspace.",
-      "x-keywords": ["swipe"]
+      "x-keywords": ["swipe"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_direction_lock": {
       "type": "boolean",
@@ -2912,7 +3034,8 @@
       "default": false,
       "title": "Swipe from the edge of the screen",
       "description": "The edge is as wide as the gap at the screen edges plus the border of the windows. Without them, there is no edge to touch.",
-      "x-keywords": ["touchscreen", "swipe"]
+      "x-keywords": ["touchscreen", "swipe"],
+      "x-advanced": true
     },
     "gestures.workspace_swipe_touch_invert": {
       "type": "boolean",
@@ -2939,7 +3062,8 @@
       "default": true,
       "title": "Stop at a column",
       "description": "When off, it can stop between two columns.",
-      "x-keywords": ["snap"]
+      "x-keywords": ["snap"],
+      "x-advanced": true
     },
     "gestures.scrolling.move_snap_cursor": {
       "type": "boolean",
@@ -2954,12 +3078,14 @@
       "default": false,
       "title": "Never move the pointer on its own",
       "description": "When off, the pointer jumps to the window that gets the focus from a shortcut.",
-      "x-keywords": ["cursor", "warp"]
+      "x-keywords": ["cursor", "warp"],
+      "x-advanced": true
     },
     "cursor.persistent_warps": {
       "type": "boolean",
       "default": false,
       "title": "Return to the last place in the window",
+      "x-advanced": true,
       "description": "A jump goes to where the pointer was the last time in that window, not to the middle.",
       "x-when": {"option": "cursor.no_warps", "equals": false},
       "x-keywords": ["cursor", "warp"]
@@ -2976,7 +3102,8 @@
       "default": 0,
       "title": "Jump after changing workspace",
       "description": "The pointer goes to the last window used there.",
-      "x-keywords": ["cursor", "warp"]
+      "x-keywords": ["cursor", "warp"],
+      "x-advanced": true
     },
     "binds.workspace_center_on": {
       "type": "integer",
@@ -3057,14 +3184,16 @@
       "default": true,
       "title": "Hide after a touch",
       "description": "It comes back when the mouse moves.",
-      "x-keywords": ["cursor", "touch screen"]
+      "x-keywords": ["cursor", "touch screen"],
+      "x-advanced": true
     },
     "cursor.hide_on_tablet": {
       "type": "boolean",
       "default": false,
       "title": "Hide after using a pen",
       "description": "It comes back when the mouse moves.",
-      "x-keywords": ["cursor", "tablet"]
+      "x-keywords": ["cursor", "tablet"],
+      "x-advanced": true
     },
     "cursor.invisible": {
       "type": "boolean",
@@ -3082,7 +3211,8 @@
       "default": 1,
       "title": "Zoom",
       "description": "How many times larger the screen is around the pointer. 1 is no zoom.",
-      "x-keywords": ["magnifier", "accessibility"]
+      "x-keywords": ["magnifier", "accessibility"],
+      "x-advanced": true
     },
     "cursor.zoom_detached_camera": {
       "type": "boolean",
@@ -3180,7 +3310,8 @@
       "type": "boolean",
       "default": true,
       "title": "Go on to the next monitor",
-      "description": "Moving the focus or a window past the edge of a monitor takes it to the next one."
+      "description": "Moving the focus or a window past the edge of a monitor takes it to the next one.",
+      "x-advanced": true
     },
     "binds.focus_preferred_method": {
       "type": "integer",
@@ -3196,7 +3327,8 @@
       "default": false,
       "title": "Go through the group first",
       "description": "Moving the focus left or right goes through the windows of a group before it leaves the group.",
-      "x-keywords": ["tabs"]
+      "x-keywords": ["tabs"],
+      "x-advanced": true
     },
     "binds.movefocus_cycles_fullscreen": {
       "type": "boolean",
@@ -3210,14 +3342,16 @@
       "default": false,
       "title": "Go back from the current workspace",
       "description": "Asking for the workspace that is already open goes to the one before it.",
-      "x-keywords": ["previous", "toggle"]
+      "x-keywords": ["previous", "toggle"],
+      "x-advanced": true
     },
     "binds.hide_special_on_workspace_change": {
       "type": "boolean",
       "default": false,
       "title": "Close the special workspace when changing",
       "description": "Changing workspace also hides the special one of that monitor.",
-      "x-keywords": ["scratchpad"]
+      "x-keywords": ["scratchpad"],
+      "x-advanced": true
     },
     "binds.drag_threshold": {
       "type": "integer",
@@ -3226,7 +3360,8 @@
       "x-unit": "px",
       "default": 0,
       "title": "Distance before dragging starts",
-      "description": "How far the pointer has to move for the window to come along. 0 starts at once. Shortcuts that tell a click from a drag use it too."
+      "description": "How far the pointer has to move for the window to come along. 0 starts at once. Shortcuts that tell a click from a drag use it too.",
+      "x-advanced": true
     },
     "binds.scroll_event_delay": {
       "type": "integer",
@@ -3237,7 +3372,8 @@
       "default": 300,
       "title": "Time between shortcuts with the wheel",
       "description": "How long until the mouse wheel can run a shortcut again.",
-      "x-keywords": ["scroll"]
+      "x-keywords": ["scroll"],
+      "x-advanced": true
     },
     "binds.pass_mouse_when_bound": {
       "type": "boolean",
@@ -3251,7 +3387,8 @@
       "default": false,
       "title": "Shortcuts always work",
       "description": "Some apps, such as virtual machines and remote desktops, ask to get every key. When on, shortcuts still work in them.",
-      "x-keywords": ["inhibit", "virtual machine"]
+      "x-keywords": ["inhibit", "virtual machine"],
+      "x-advanced": true
     },
     "binds.ignore_group_lock": {
       "type": "boolean",
@@ -3279,26 +3416,30 @@
       "default": 2,
       "title": "When a window behind a full-screen one gets the focus",
       "description": "Also when a new window opens there, and for maximized windows.",
-      "x-keywords": ["maximize"]
+      "x-keywords": ["maximize"],
+      "x-advanced": true
     },
     "misc.exit_window_retains_fullscreen": {
       "type": "boolean",
       "default": false,
       "title": "Next window becomes full screen",
-      "description": "When a full-screen window closes, the window that gets the focus takes its place. In a group, this always happens."
+      "description": "When a full-screen window closes, the window that gets the focus takes its place. In a group, this always happens.",
+      "x-advanced": true
     },
     "misc.focus_on_activate": {
       "type": "boolean",
       "default": false,
       "title": "Apps can take the focus",
       "description": "An app that asks for attention gets the focus. When off, its window is only marked as urgent.",
-      "x-keywords": ["urgent", "activate"]
+      "x-keywords": ["urgent", "activate"],
+      "x-advanced": true
     },
     "misc.mouse_move_focuses_monitor": {
       "type": "boolean",
       "default": true,
       "title": "Focus the monitor under the pointer",
-      "description": "Moving the pointer to another monitor gives it the focus."
+      "description": "Moving the pointer to another monitor gives it the focus.",
+      "x-advanced": true
     },
     "misc.always_follow_on_dnd": {
       "type": "boolean",
@@ -3320,7 +3461,8 @@
       ],
       "default": 1,
       "title": "Open apps on the workspace they were started from",
-      "description": "For apps that Hyprland starts. Changing workspace while one is loading does not change where it opens."
+      "description": "For apps that Hyprland starts. Changing workspace while one is loading does not change where it opens.",
+      "x-advanced": true
     },
     "misc.initial_workspace_token_timeout": {
       "type": "integer",
@@ -3338,14 +3480,16 @@
       "default": true,
       "title": "Close an empty special workspace",
       "description": "It closes when its last window closes or goes to another workspace.",
-      "x-keywords": ["scratchpad"]
+      "x-keywords": ["scratchpad"],
+      "x-advanced": true
     },
     "misc.enable_swallow": {
       "type": "boolean",
       "default": false,
       "title": "Replace the window an app was started from",
       "description": "Such as the terminal, for an app started in it. The window comes back when the app closes.",
-      "x-keywords": ["swallow", "terminal"]
+      "x-keywords": ["swallow", "terminal"],
+      "x-advanced": true
     },
     "misc.swallow_regex": {
       "type": "string",
@@ -3353,6 +3497,7 @@
       "maxLength": 1024,
       "default": "",
       "title": "Windows that can be replaced",
+      "x-advanced": true,
       "description": "A regular expression for the whole class of the window, such as kitty|foot. Nothing is replaced until it is set.",
       "x-when": {"option": "misc.enable_swallow", "equals": true},
       "x-keywords": ["swallow", "terminal"]
@@ -3380,7 +3525,8 @@
       "default": false,
       "title": "Hide Hyprland's wallpaper",
       "description": "Hyprland shows one of its own until a wallpaper app or a shell shows another.",
-      "x-keywords": ["logo", "wallpaper"]
+      "x-keywords": ["logo", "wallpaper"],
+      "x-advanced": true
     },
     "misc.force_default_wallpaper": {
       "type": "integer",
@@ -3389,6 +3535,7 @@
       "default": -1,
       "title": "Hyprland's wallpaper",
       "description": "Which of the three to show.",
+      "x-advanced": true,
       "x-apply": "restart",
       "x-when": {"option": "misc.disable_hyprland_logo", "equals": false},
       "x-keywords": ["logo", "anime"]
@@ -3400,14 +3547,16 @@
       "title": "Background color",
       "description": "Seen where there is no wallpaper.",
       "x-alpha": false,
-      "x-keywords": ["wallpaper"]
+      "x-keywords": ["wallpaper"],
+      "x-advanced": true
     },
     "misc.disable_splash_rendering": {
       "type": "boolean",
       "default": false,
       "title": "Hide the phrase on the background",
       "description": "Hyprland writes a short phrase at the bottom of the screen.",
-      "x-keywords": ["splash"]
+      "x-keywords": ["splash"],
+      "x-advanced": true
     },
     "misc.col.splash": {
       "type": "string",
@@ -3446,21 +3595,24 @@
       "default": 0,
       "title": "Variable refresh rate",
       "description": "The screen refreshes when an app has a new image. The monitor has to support it, and a rule for the monitor comes first.",
-      "x-keywords": ["vrr", "freesync", "g-sync", "adaptive sync"]
+      "x-keywords": ["vrr", "freesync", "g-sync", "adaptive sync"],
+      "x-advanced": true
     },
     "misc.mouse_move_enables_dpms": {
       "type": "boolean",
       "default": false,
       "title": "Turn the screens on with the mouse",
       "description": "After an idle app turned them off, for example. A touch counts too.",
-      "x-keywords": ["dpms", "wake"]
+      "x-keywords": ["dpms", "wake"],
+      "x-advanced": true
     },
     "misc.key_press_enables_dpms": {
       "type": "boolean",
       "default": false,
       "title": "Turn the screens on with the keyboard",
       "description": "After an idle app turned them off, for example.",
-      "x-keywords": ["dpms", "wake"]
+      "x-keywords": ["dpms", "wake"],
+      "x-advanced": true
     },
     "misc.screencopy_force_8b": {
       "type": "boolean",
@@ -3522,7 +3674,8 @@
       "default": true,
       "title": "Ask what to do with the app",
       "description": "A message offers to close the app or to wait.",
-      "x-keywords": ["anr", "frozen", "hang"]
+      "x-keywords": ["anr", "frozen", "hang"],
+      "x-advanced": true
     },
     "misc.anr_missed_pings": {
       "type": "integer",
@@ -3542,7 +3695,8 @@
       "default": "Sans",
       "title": "Font",
       "description": "For Hyprland's own texts, such as notifications and errors.",
-      "minLength": 1
+      "minLength": 1,
+      "x-advanced": true
     },
     "misc.disable_scale_notification": {
       "type": "boolean",
@@ -3580,7 +3734,8 @@
       "default": true,
       "title": "Paste with the middle button",
       "description": "A middle click pastes the selected text, without copying it first.",
-      "x-keywords": ["primary selection", "clipboard"]
+      "x-keywords": ["primary selection", "clipboard"],
+      "x-advanced": true
     },
     "misc.name_vk_after_proc": {
       "type": "boolean",
@@ -3596,7 +3751,8 @@
       "title": "Color management",
       "description": "Needed for HDR and for the color profiles of monitors.",
       "x-apply": "restart",
-      "x-keywords": ["hdr", "icc"]
+      "x-keywords": ["hdr", "icc"],
+      "x-advanced": true
     },
     "render.cm_auto_hdr": {
       "type": "integer",
@@ -3609,6 +3765,7 @@
       ],
       "default": 1,
       "title": "Turn HDR on for full-screen HDR apps",
+      "x-advanced": true,
       "description": "Only on monitors that have HDR.",
       "x-when": {"option": "render.cm_enabled", "equals": true},
       "x-keywords": ["hdr"]
@@ -3662,7 +3819,8 @@
       "default": 2,
       "title": "Fade when the colors change",
       "description": "For apps that change the colors of the whole screen, such as hyprsunset.",
-      "x-keywords": ["hyprsunset", "animation"]
+      "x-keywords": ["hyprsunset", "animation"],
+      "x-advanced": true
     },
     "render.non_shader_cm_interop": {
       "type": "integer",
@@ -3692,14 +3850,16 @@
       "default": 0,
       "title": "Send full-screen windows straight to the screen",
       "description": "Less delay. If the image has glitches, turn it off.",
-      "x-keywords": ["direct scanout", "latency", "games"]
+      "x-keywords": ["direct scanout", "latency", "games"],
+      "x-advanced": true
     },
     "render.new_render_scheduling": {
       "type": "boolean",
       "default": false,
       "title": "Triple buffering when needed",
       "description": "More frames per second on slower graphics cards.",
-      "x-keywords": ["fps", "performance"]
+      "x-keywords": ["fps", "performance"],
+      "x-advanced": true
     },
     "render.commit_timing_enabled": {
       "type": "boolean",
@@ -3845,12 +4005,14 @@
       "default": true,
       "title": "Run X11 apps",
       "description": "Older apps and many games need this. Turning it off closes the ones that are open.",
-      "x-keywords": ["xwayland"]
+      "x-keywords": ["xwayland"],
+      "x-advanced": true
     },
     "xwayland.force_zero_scaling": {
       "type": "boolean",
       "default": false,
       "title": "Do not scale X11 apps",
+      "x-advanced": true,
       "description": "On monitors with a scale, they become sharp but small, unless the app has a scale of its own.",
       "x-when": {"option": "xwayland.enabled", "equals": true},
       "x-keywords": ["xwayland", "hidpi", "blurry"]
@@ -3859,6 +4021,7 @@
       "type": "boolean",
       "default": true,
       "title": "Sharp pixels in scaled X11 apps",
+      "x-advanced": true,
       "description": "When off, they look blurry instead of pixelated.",
       "x-when": {"option": "xwayland.enabled", "equals": true},
       "x-keywords": ["xwayland", "hidpi", "blurry"]
@@ -3879,7 +4042,8 @@
       "title": "Hide the news after an update",
       "description": "Shown the first time a new version of Hyprland starts.",
       "x-apply": "restart",
-      "x-keywords": ["popup"]
+      "x-keywords": ["popup"],
+      "x-advanced": true
     },
     "ecosystem.no_donation_nag": {
       "type": "boolean",
@@ -3887,7 +4051,8 @@
       "title": "Hide the request for donations",
       "description": "Shown at startup, at most twice a year.",
       "x-apply": "restart",
-      "x-keywords": ["popup"]
+      "x-keywords": ["popup"],
+      "x-advanced": true
     },
     "ecosystem.enforce_permissions": {
       "type": "boolean",
