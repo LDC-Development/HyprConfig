@@ -77,9 +77,9 @@ void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &pl
     for (std::size_t i = 0; i < targets.size(); ++i) {
         StartingTarget &starting = targets[i];
         if (const auto &mistake = mistakes[i]) {
-            qWarning("HyprConfig: the module of %s breaks rule %d of core/modulecheck.h, so it is "
-                     "not used.",
-                     qUtf8Printable(starting.target->id()), static_cast<int>(*mistake));
+            qWarning("HyprConfig: the module of %s breaks the rule %s of core/modulecheck.h, so it "
+                     "is not used.",
+                     qUtf8Printable(starting.target->id()), core::nameOf(*mistake));
             starting.target->setModuleInvalid();
             continue;
         }
