@@ -25,8 +25,8 @@ std::optional<std::string> trialRequest(std::span<const core::StoredValue> value
         return std::nullopt;
     }
     std::string request;
-    for (const std::vector<ListCall> &calls : *lists) {
-        for (const ListCall &call : calls) {
+    for (const ListCalls &list : *lists) {
+        for (const ListCall &call : list.calls) {
             request += request.empty() ? "" : "; ";
             request += call.text;
         }

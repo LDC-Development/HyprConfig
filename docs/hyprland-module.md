@@ -27,6 +27,13 @@ fixed text there, of a type that only takes literals (`core/luacall.h`), so no n
 value can become code. A list that the module does not know makes a save fail. An action that it does
 not know is left out. A test checks that it knows all that the schemas offer.
 
+- **Rules** (`rulecalls.h`): a window rule that is turned off, is for no window or changes nothing is
+  left out. The name that the user gives a rule is never written. Hyprland joins rules with the same
+  name, also with one in the user's own files.
+- **Environment variables** come first in the file, before `hl.config`. Every program that Hyprland
+  starts gets them, so their names are a closed list in the schema. A test has the same list, so a new
+  name is always a change of both. The module also leaves out any name that starts with `LD_`.
+
 The user's own config loads it with `require("hyprconfig")`. The app shows that line and never
 opens the user's files (`CLAUDE.md`).
 

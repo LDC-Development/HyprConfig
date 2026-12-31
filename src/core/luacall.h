@@ -55,6 +55,7 @@ class LuaFields
   public:
     LuaFields &add(LuaCode name, const json::Value &value);
     LuaFields &add(LuaCode name, const LuaText &value);
+    LuaFields &add(const LuaFields &others); // after these ones
 
     [[nodiscard]] bool isEmpty() const { return m_isEmpty; }
     [[nodiscard]] LuaText table() const;

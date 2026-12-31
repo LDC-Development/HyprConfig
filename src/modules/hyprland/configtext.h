@@ -18,8 +18,8 @@ struct FileLine
 };
 
 // The lines of `hyprconfig.lua`, the one file HyprConfig writes for Hyprland: a comment, a call of
-// `hl.config` with the values of the options, and the calls for the lists (listcalls.h). The user's
-// own config loads it with `require`.
+// `hl.config` with the values of the options, and before and after it the calls for the lists
+// (listcalls.h). The user's own config loads it with `require`.
 //
 // They depend only on `values`, so the same values always give the same bytes. Without values the
 // file sets nothing, and Hyprland can still load it. Nothing when luaTable() or listCalls() refuses

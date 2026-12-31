@@ -49,6 +49,17 @@ LuaFields &LuaFields::add(LuaCode name, const LuaText &value)
     return *this;
 }
 
+LuaFields &LuaFields::add(const LuaFields &others)
+{
+    if (!others.m_isEmpty) {
+        if (!std::exchange(m_isEmpty, false)) {
+            m_inside.add(", ");
+        }
+        m_inside.add(others.m_inside);
+    }
+    return *this;
+}
+
 LuaText LuaFields::table() const
 {
     return m_isEmpty ? LuaText().add("{}") : LuaText().add("{ ").add(m_inside).add(" }");
