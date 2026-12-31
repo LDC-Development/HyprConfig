@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. `x-whenHint`, a sentence that says when an option has an effect (§4, §8, §10; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)). It is optional, and schemas ship with the app, so the format version stays 1. 8. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. 9. A migration waits while another one still needs something inside its old key, and one bad item no longer makes a whole list count as unused (§11.3; issue [#156](https://github.com/LDC-Development/HyprConfig/issues/156)). No migration in the repository changes. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. `x-whenHint`, a sentence that says when an option has an effect (§4, §8, §10; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)). It is optional, and schemas ship with the app, so the format version stays 1. 8. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. 9. A migration waits while another one still needs something inside its old key, and one bad item no longer makes a whole list count as unused (§11.3; issue [#156](https://github.com/LDC-Development/HyprConfig/issues/156)). No migration in the repository changes. 10. Lists of things such as monitors and shortcuts, each as one option: conditions between the fields of a group, `x-uniqueBy`, `x-tryFirst`, locations that join, and new formats, also for the keyboard layout (§4, §5.3, §5.5 to §5.7, §7, §8, §9.1, §12, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). All of it is optional, and schemas ship with the app, so the format version stays 1. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -152,6 +152,7 @@ Every option definition MUST have `type` (or `x-anyType`, §5.8, or `$ref`), `de
 |---|---|---|---|
 | `x-scopes` | array of scope names | `["global"]` | Where the option can have its own value (§7). |
 | `x-apply` | `"live"` \| `"reload"` \| `"restart"` | `"live"` | How a change takes effect (§8). |
+| `x-tryFirst` | boolean | `false` | A change is tried before it is saved (§8). |
 | `x-when` | condition | none | The option only matters when the condition holds (§8). |
 | `x-whenHint` | string | none | When the option matters, in words (§8). |
 | `x-keywords` | array of strings | `[]` | Extra search words, in English (§10). |
@@ -249,6 +250,15 @@ are allowed:
 | `identifier` | ASCII letters, digits, `_` and `-`, starting with a letter | Text field. |
 | `hyprland-option` | A Hyprland option name (rule below), e.g. `general:gaps_in` | Text field. |
 | `regex` | A regular expression that the target compiles | Text field, with a note that the target interprets the value. HyprConfig never compiles, runs or checks it (§13). |
+| `key-combination` | The keys of a shortcut (rule below), e.g. `SUPER + SHIFT + Q` | A field that takes the keys the user presses. |
+| `monitor-mode` | `preferred`, `highres`, `highrr`, `1920x1080` or `1920x1080@59.94` | The modes of the monitor. |
+| `monitor-position` | `auto`, `auto-left`, `auto-right`, `auto-up`, `auto-down`, or `<x>x<y>`, e.g. `-1920x0` | The picture of the monitors. |
+| `input-device` | The name of a mouse, touchpad or keyboard, as the target lists it | List of devices. |
+| `global-shortcut` | A shortcut that a running program offers, e.g. `caelestia:launcher` | List of the ones on offer. |
+| `environment-value` | The value of an environment variable: no `/` and no control character | Text field. |
+| `xkb-layouts` | Codes of keyboard layouts, e.g. `br` or `us,br` | List of layouts by name (below). |
+| `xkb-variants` | A variant for each of those layouts, e.g. `,dvorak` | Part of the same list. |
+| `xkb-options` | Options of the keyboard, e.g. `grp:alt_shift_toggle` | List of options by name. |
 
 `x-alpha` (boolean, default `true`) MAY be used next to `"format": "color"`. When `false`,
 the color has no alpha channel and the UI MUST NOT offer one.
@@ -285,6 +295,38 @@ not fit this check and are not supported in format version 1.
   Hyprland lowercases device names but keeps `:` and digits at the start of a part (a touchpad
   named `ELAN0001:00 04F3:3140 Touchpad` becomes `elan0001:00-04f3:3140-touchpad`), so they do
   not fit this format. Per-device settings are an open question (§17).
+
+`key-combination` has one form for each combination, so that two equal ones are the same text:
+
+- The modifiers come first: `SUPER`, `CTRL`, `ALT` and `SHIFT`, each at most once and in this order.
+  Then comes one key. ` + ` is between the parts: a space, a plus sign and a space.
+- The key is one of: the name that XKB gives it (ASCII letters, digits and `_`, at most 64), such as
+  `Q`, `Return` or `XF86AudioMute`; `code:` and a number from 1 to 65535; `mouse:` and a number from
+  272 to 65535; or `mouse_up`, `mouse_down`, `mouse_left` or `mouse_right`.
+- A word that is a modifier for the target is no key: the four above, `CONTROL`, `CAPS`, `WIN`,
+  `LOGO`, `META` and `MOD1` to `MOD5`, in either case. `Super_L` is one.
+- The core checks the syntax only. It does not check that a keyboard has the key.
+
+`monitor-mode`: the width and the height have 1 to 5 digits, and the refresh rate 1 to 4, with at
+most 3 after a point. None starts with `0`. `monitor-position`: each number has 1 to 6 digits, after
+a `-` when it is negative.
+
+`input-device` has 1 to 128 characters: no space, comma, uppercase ASCII letter or control character.
+Hyprland takes those out of the names it lists. `global-shortcut` has at most 256 characters, none of
+them a control character, and a `:` with something on both sides. `environment-value` has 1 to 256.
+
+**Keyboard layouts.** The three `xkb-` formats keep the text that the target's file has today: codes
+with a `,` between them and no spaces.
+
+- A layout has 1 to 64 ASCII letters, digits, `_` or `-`. A variant is the same, and may also be
+  empty. An option may also have `:`, `+` and `.`.
+- An empty text is valid, and means none.
+- The core checks the syntax only. A code that the system does not know is kept, and can still be
+  typed (bridge contract, [`ui-bridge.md`](ui-bridge.md), §4.1).
+- The variants belong to the layouts by position: in `us,br` and `,dvorak`, `br` has the variant
+  `dvorak`. So a control needs both. They belong together when they are options of the same section
+  (§6) or fields of the same group. A section or a group MUST NOT have two of the same `xkb-` format,
+  and one with `xkb-variants` MUST have `xkb-layouts`.
 
 ### 5.4 Enums
 
@@ -359,6 +401,11 @@ Rules for **lists**:
   `integer`.
 - `default` values inside `items` are used to fill a new item when the user adds one. They
   are never written on their own (§12), and they never fill an `x-executes` field (§13).
+- `x-uniqueBy` (an array of 1 to 4 field names), for lists of groups: no two items may have the same
+  values in all of these fields. Each one MUST be a field of the items, with a `type` that is not a
+  list, a group or a map. The later of two equal items is a `DuplicateItem`. A field that an item
+  does not have counts as its `default`, and without one, it equals only a field that is not there
+  either. Two `key-combination` texts are also equal when only the case of their letters differs.
 
 Rules for **groups**:
 
@@ -373,6 +420,30 @@ Rules for **groups**:
 - `required` lists the properties a valid value MUST contain.
 - Fields that the schema does not list are not an error. They are preserved as they are
   (§12), because a newer target version may have added them.
+- **`x-when` on a field** says that it only counts with certain values of another field of the same
+  group: a shortcut only has a direction when its action needs one.
+
+  ```json
+  "direction": {
+    "type": "string",
+    "enum": ["left", "right", "up", "down"],
+    "x-enumLabels": ["Left", "Right", "Up", "Down"],
+    "default": "left",
+    "title": "Direction",
+    "x-when": { "field": "action", "in": ["focus_direction", "move_window", "swap_window"] }
+  }
+  ```
+
+  - It has `field` and exactly one of `equals`, `notEquals`, `in` or `notIn`. There is no `all` or
+    `any`. The values follow the rules of §8 for the type and the `enum` of the other field.
+  - `field` MUST name a field that comes earlier in `x-order`, with `type` `boolean`, `integer`,
+    `number` or `string`. So conditions never form a cycle.
+  - The other field counts with its value, or its `default` when it is not there. When it has
+    neither, or does not count itself, the condition is false.
+  - A field with `x-when` MUST NOT be in `required`. One that the rest makes no sense without SHOULD
+    have a `default`.
+  - A field that does not count is still kept and still valid, like a disabled option (§8): the user
+    may go back to the other value. The UI does not show it (ui-bridge.md §7).
 
 Rules for **maps**:
 
@@ -455,7 +526,8 @@ example, one gradient shape for many border colors).
   `x-sensitive`, `x-defaultFromTarget`, `x-since`, `x-until`, `x-deprecation`).
 - No other keyword is allowed next to `$ref`, and no keyword of §5.7 either (`x-unit`,
   `x-step`, `x-alpha`, `x-enumLabels`, `x-enumDescriptions`, `x-enumCaseInsensitive`,
-  `x-ordered`, `x-itemKey`, `x-order`, `x-anyType`, `x-executes`). Those shape the value or
+  `x-ordered`, `x-itemKey`, `x-uniqueBy`, `x-order`, `x-anyType`, `x-executes`, and `x-when` on a
+  field). Those shape the value or
   how it is edited, and a shared definition is never changed for one use. A use that needs a
   different shape needs its own definition.
 
@@ -468,7 +540,8 @@ example, one gradient shape for many border colors).
 | `x-alpha` | `string` with `format: color` | §5.3. |
 | `x-enumLabels`, `x-enumDescriptions` | `enum` | §5.4. |
 | `x-enumCaseInsensitive` | `string` with `enum` | §5.4. |
-| `x-ordered`, `x-itemKey` | `array` | §5.5. |
+| `x-ordered`, `x-itemKey`, `x-uniqueBy` | `array` | §5.5. |
+| `x-when`, with `field` | a field of a group | §5.5. |
 | `x-order` | `object` with `properties` | §5.5. |
 | `x-anyType` | in place of `type` | §5.8. |
 | `x-executes` | `string`, an `array` of `string`, or an `x-anyType` that lists only `string` and `array-of-string` | The target runs this value as a command or a program. Read-only in format version 1. The rule applies to each such field on its own, at any nesting level, for example a `command` field inside the items of a list (§13, rule 4). |
@@ -579,6 +652,8 @@ each section lists option ids in display order.
   such as the user's own `hyprland.lua`. The core asks the running target which options are set
   there, and never reads those files to find out. When it cannot tell, `default` stands in as
   the effective value, and the UI does not present it as the value in use (ui-bridge.md §6.8).
+  An option in a location that joins (§9.1) is never set outside: what other files have there comes
+  next to it, not in its place.
 - **Presence matters.** An override that equals the inherited value is still an override; the
   UI MUST show it as one. "Reset" at the monitor scope removes the override, so the value is
   inherited again.
@@ -666,6 +741,7 @@ In short: **version ranges and deprecation hide, conditions disable.**
 | Keyword | Meaning |
 |---|---|
 | `x-apply` | `live`: the target picks up the change by itself. `reload`: the core asks the target to reload, through the module's fixed IPC call (never a command from the schema). `restart`: the target must be restarted; for Hyprland this means a new session. The UI tells the user which one applies. |
+| `x-tryFirst` | A wrong value can leave the user without a picture, so a change is tried before it is saved: the target gets it without a file being written, and it goes away by itself unless the user keeps it (ui-bridge.md §8.4). Only for an option whose only scope is `global`, in a location that joins. |
 | `x-keywords` | Extra English words for search. At most 16, each at most 32 characters. |
 | `x-advanced` | Hidden unless the user chooses to show advanced options. |
 | `x-sensitive` | API keys, locations and other personal data. The UI masks the value until the user reveals it. The core MUST NOT write it to logs, diagnostics or exports. Backups keep it, with the same file permissions as the original. |
@@ -704,6 +780,9 @@ of a file, or a set of files (one per monitor, for example).
   with no other location uses its own id as its path root. Module docs list every path root,
   and `files` or `keys` for every `monitor` location, so the schema checker (§17, item 6) can
   apply the same rules.
+- A location **joins** when what is there comes on top of what the user's own files have, and never
+  takes its place as a whole, such as the shortcuts of Hyprland. The module says which ones do. Only
+  a location in a file that HyprConfig owns can join, with the `global` scope.
 - **Schemas refer to locations only by id. A schema never contains a file path.** If schemas
   could hold paths, a bad schema could point the writer at `hyprland.lua`, at a file that
   `hyprland.lua` requires, or at `~/.bashrc`.
@@ -714,6 +793,7 @@ Non-normative examples of what module docs could define:
 | Module | Location id | Format | Scope | Monitors in | Path root | Meaning |
 |---|---|---|---|---|---|---|
 | hyprland | `config` | lua | global | | `config` | The `hl.config` table in the generated `hyprconfig.lua` |
+| hyprland | `calls` | lua | global | | `config` | The other calls in that file ([`hyprland-lists.md`](hyprland-lists.md)). It joins. |
 | a shell | `main` | json | global | | `main` | The shell's main config file |
 | a shell | `main_monitor` | json | monitor | `files` | `main_monitor` | The shell's per-monitor config files |
 | a shell | `extras` | lua | global | | `extras` | A Lua file the shell reads |
@@ -1144,6 +1224,10 @@ They apply in two ways:
      not the one that the state remembers (module contract,
      [`module-interface.md`](module-interface.md), §4), the UI warns before saving, and the
      backup keeps the changed version.
+9. **In a location that joins** (§9.1), the module writes each item of a list in its own way. For it,
+   a field that an item does not have counts as its `default`, when it has one, and a field that does
+   not count (§5.5) is as if it were not there. The core hands the values over like this. In the app's
+   own state, the items stay as the user left them.
 
 ---
 
@@ -1522,7 +1606,8 @@ These are not decided by this contract:
    only global and per-monitor values, and Hyprland workspace rules belong to item 5). If a
    later version adds it, the module declares the precedence between monitor and workspace
    values, and the UI offers only the scopes the loaded schema uses (§7).
-2. **Per-device options** (Hyprland input settings per device) could become a `device` scope.
+2. **Per-device options.** Decided: they are a list, not a scope
+   ([`hyprland-lists.md`](hyprland-lists.md), §6).
 3. **Editing `x-executes` fields**, including adding, removing and reordering list items or
    map entries that hold them (§13, rule 4), and moving them to another key with a migration
    (§11.3). This is the first item for format version 2:
@@ -1530,15 +1615,15 @@ These are not decided by this contract:
    providers.
 4. **A shared catalog** of options common to several shells. Not in version 1: the same idea
    (for example "bar position") has different values and defaults in each shell.
-5. **Hyprland objects that are not options**: keybinds, window rules, monitor rules. They are
-   lists of rules with their own meaning and need their own contract section.
+5. **Hyprland objects that are not options**: keybinds, window rules, monitor rules. Decided: each
+   kind is one option that holds a list ([`hyprland-lists.md`](hyprland-lists.md)).
 6. **Tooling** (follow-up PRs, `tools/` and CI): a machine-readable meta-schema for this format
    and a checker for the cross-references JSON Schema cannot express (every option in exactly
    one section, one binding per scope, `x-when` targets and cycles, non-overlapping ranges,
    translation keys). The core's loader and the Python checker run the same conformance cases
    in `tests/data/schemas/conformance/`, so they accept and reject the same files.
-7. **Conditions inside a list item.** `x-when` refers to options only, so a field cannot
-   depend on another field of the same list item.
+7. **Conditions inside a list item.** Decided: `x-when` on a field (§5.5). It has no `all` or `any`,
+   and it cannot refer to an option.
 8. **Fixed-length number lists**, such as animation curves of 6 numbers, render as generic
    lists, without a label for each position.
 9. **Global values next to per-monitor tables.** A layout with global values in

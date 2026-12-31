@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). 6. Lists such as monitors and shortcuts, the modes of each monitor, the files that HyprConfig writes, and the names of keyboard layouts (§4.1, §5.1, §5.4 to §5.7, §6.2, §6.9, §7, §8.1, §8.4, §9.4, §13, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188), [#189](https://github.com/LDC-Development/HyprConfig/issues/189), [#203](https://github.com/LDC-Development/HyprConfig/issues/203) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). It only adds members, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -152,6 +152,8 @@ in the core. Changes go through the edit methods (§6.7).
 | `connectedMonitors` | `list<string>` | Names of the connected monitors as Hyprland reports them, e.g. `DP-1`. The core keeps it up to date. It feeds the pickers for `format: monitor`. |
 | `monitorsKnown` | `bool` | `false` when the core cannot ask Hyprland (for example, Hyprland is not running). `connectedMonitors` is then empty. |
 | `language` | `string`, constant | The locale whose schema translations were loaded, e.g. `pt_BR`. Empty for English. |
+| `keyboardLayouts` | `list<keyboardLayout>`, constant | The keyboard layouts that the system knows, by name (§4.1). |
+| `keyboardOptions` | `list<keyboardOptionGroup>`, constant | The options of the keyboard that the system knows, such as the keys that switch between two layouts (§4.1). |
 
 | Method | Returns | Meaning |
 |---|---|---|
@@ -163,6 +165,25 @@ in the core. Changes go through the edit methods (§6.7).
 Why the color helpers: QML's own color strings put the alpha channel first (`#AARRGGBB`),
 while HyprConfig's values put it last (schema contract §5.3 and §9.3). A value assigned
 straight to a `color` property would swap the channels.
+
+### 4.1 Keyboard layouts
+
+The formats `xkb-layouts`, `xkb-variants` and `xkb-options` (schema contract §5.3) keep codes such as
+`br`. These lists give their names, so the user can pick "Portuguese (Brazil)". The core reads them
+from the system's own list, the first time that the UI asks. Both are empty when it can't.
+
+| Type | Fields |
+|---|---|
+| `keyboardLayout` | `code` (`br`), `name` (`Portuguese (Brazil)`), `variants`: `list<keyboardChoice>` |
+| `keyboardOptionGroup` | `name` (`Switching to another layout`), `several`: more than one of them can be on, `options`: `list<keyboardChoice>` |
+| `keyboardChoice` | `code`, `name` |
+
+- They are value types. The names are in `Core.language` where the system has them, and in English
+  where not. The order is that of the names.
+- A code that is not in the lists is valid. The UI shows the code itself, keeps it, and lets the user
+  type one.
+- A control for `xkb-layouts` also edits the `xkb-variants` that belongs to it, in the same section or
+  group (schema contract §5.3): the variant at a position is for the layout at that position.
 
 ---
 
@@ -228,6 +249,17 @@ a word. Caelestia does this when `~/.config/caelestia/` did not exist when it st
 file (module contract §5.2). Its `message` says to restart the target before changing anything in
 it. The options are in `restartOptions` too (§8.2), but "restart needed" alone does not say that
 the values can be lost.
+
+**`SetElsewhere` and `RefusedByTarget`.** The target reported an error for a line of the file that
+HyprConfig writes. The core finds out with the answer about the values set outside (§6.8), and names
+the option in `optionId` and the item in `path`, when the line belongs to one.
+
+- `SetElsewhere`: the user's own files already have the same thing, such as a gesture with the same
+  fingers and direction, and the target keeps that one. The `message` says which item it is, and to
+  take one of the two away.
+- `RefusedByTarget`: anything else.
+
+These notices go away with the next answer without the error.
 
 ### 5.2 Version detection
 
@@ -328,17 +360,28 @@ This is enough for #20: views that show several monitors side by side read
 | Property | Type | Meaning |
 |---|---|---|
 | `name` | `string` | The monitor name. |
-| `connected` | `bool` | It is connected right now. |
+| `connected` | `bool` | It is connected right now, also when it is turned off. |
 | `supported` | `bool` | The name passes schema contract §13, rule 3. When `false`, the UI shows the monitor as unsupported, and its values cannot be edited or removed; the core leaves them alone. |
 | `hasOverrides` | `bool` | The target's files, or the unsaved edits, hold per-monitor values for it. |
 | `geometryKnown` | `bool` | `x`, `y`, `width` and `height` are valid. `true` only while the monitor is connected and the core can ask Hyprland (`Core.monitorsKnown`). |
 | `x`, `y` | `int` | Top-left corner of the monitor in Hyprland's layout, in logical pixels, as Hyprland reports it. `0` when `geometryKnown` is `false`. |
 | `width`, `height` | `int` | Size of the monitor in Hyprland's layout, in logical pixels: after scale and rotation, so monitors placed side by side touch. `0` when `geometryKnown` is `false`. |
+| `description` | `string` | Its make and model, such as `Dell Inc. DELL U2720Q`. Empty when it is not known. |
+| `turnedOn` | `bool` | Hyprland uses it. `false` for one that is turned off or not connected. |
+| `modes` | `list<string>` | The modes it takes, in the order Hyprland gives them, each once and in the form of the format `monitor-mode`: `1920x1080@59.94`. Empty when they are not known. |
+| `mode` | `string` | The mode in use, in the same form. Empty while it is not turned on. |
+| `scale` | `real` | The scale in use. `1` while it is not turned on. |
+| `rotation` | `int` | 0 to 7, as in Wayland: normal, 90°, 180°, 270°, and the same four mirrored. |
+| `mirrorOf` | `string` | The monitor whose picture it shows, or empty. |
 
 The geometry is for drawing the monitors where they are, as the Displays pages of KDE and GNOME
 do. It is read-only: it says where Hyprland put each monitor, not a value the UI can edit. The
 core keeps it up to date while Hyprland runs and emits each property's change signal. The UI
-draws a monitor without known geometry apart from the picture (for example, not connected).
+draws a monitor without known geometry apart from the picture (for example, not connected or turned
+off).
+
+`modes` to `mirrorOf` say what is in use now, whoever set it. What HyprConfig sets is in the option
+`monitors` ([`hyprland-lists.md`](hyprland-lists.md), §3).
 
 ### 5.5 Edits, save and apply
 
@@ -356,7 +399,39 @@ draws a monitor without known geometry apart from the picture (for example, not 
 | `operationFinished(result: operationResult)` | signal | An operation ended (§9.3). |
 | `reloadedFromDisk(files: list<string>)` | signal | The core read files again after another program changed them (§10.1). `files` holds display names. |
 
-The other members of `Target` are in §8.3 (backups), §10 (conflicts) and §11 (migrations).
+The other members of `Target` are in §5.6, §5.7, §8.3 (backups), §8.4 (trying a change), §10
+(conflicts) and §11 (migrations).
+
+### 5.6 What the target offers
+
+For the pickers of two formats (schema contract §5.3). The core asks the running program for them
+together with the values set outside (§6.8). Both lists are empty when it does not answer.
+
+| Property | Type | Meaning |
+|---|---|---|
+| `inputDevices` | `list<inputDevice>` | For `input-device`. Each has a `name` and a `kind`: `mouse`, `touchpad` or `keyboard`. |
+| `globalShortcuts` | `list<globalShortcut>` | For `global-shortcut`. Each has a `name`, such as `caelestia:launcher`, and a `description`, which MAY be empty. |
+
+Hyprland does not say which mice are touchpads. The core goes by the name, so the user can still pick
+another kind.
+
+### 5.7 The files that HyprConfig writes
+
+| Property | Type | Meaning |
+|---|---|---|
+| `generatedFiles` | `list<generatedFile>` | The files of the target that only HyprConfig writes, such as `hyprconfig.lua`. Empty for a target without one. |
+
+`generatedFile` is a value type:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | `string` | Display name, such as `~/.config/hypr/hyprconfig.lua`. |
+| `state` | `GeneratedFile.State` | `Written`: as HyprConfig left it. `Changed`: something else changed it (§10.3). `Missing`: it is not there. `Unreadable`: it can't be read, or is too large. |
+| `text` | `string` | What is in the file now. Empty when it is `Missing` or `Unreadable`. |
+| `sensitive` | `bool` | HyprConfig wrote a value of a `sensitive` option into it. The UI covers the text until the user asks to see it, and never logs it. |
+
+It is for looking only: nothing on the bridge changes it. The core reads the file again when it
+changes. The text is not what the next save would write.
 
 ---
 
@@ -388,6 +463,8 @@ target's current scope (§5.4) and changes when the scope changes.
 | `readOnly` | `bool`, constant | The schema's `readOnly` at the root of the option. |
 | `executes` | `bool`, constant | The option itself is a command field (`x-executes` at the root, §6.6). |
 | `deprecated` | `bool`, constant | The schema's `deprecated`. |
+| `tryFirst` | `bool`, constant | `x-tryFirst`: a change is tried before it is saved (§8.4). |
+| `joins` | `bool`, constant | The option is in a location that joins (schema contract §9.1): its items come on top of what the user's own files have (§6.9). |
 | `deprecationMessage` | `string`, constant | `x-deprecation.message`, translated, or empty. |
 | `replacement` | `Option`, constant | The option named by `x-deprecation.replacement`, or `null`. |
 | `since`, `until` | `string`, constant | `x-since` and `x-until`, or empty. |
@@ -661,6 +738,24 @@ untrusted:
 - `outsideValue` follows §6.6 like any other value: masked when `sensitive`, shown as plain
   text, and never in a message or a log.
 
+### 6.9 Lists that join
+
+Some lists do not replace what the user's own files have: a shortcut of HyprConfig comes next to theirs.
+For such an option (`joins`):
+
+- `value` and `effectiveValue` are HyprConfig's own list, and nothing else. `outside` is always
+  `NotSetOutside`.
+- Where the target can list what it has, the core gives what is set elsewhere:
+
+  | Property | Type | Meaning |
+  |---|---|---|
+  | `itemsOutsideKnown` | `bool` | The target can list them, and answered. `false` for any other option. |
+  | `itemsOutside` | `list<var>` | What is set outside HyprConfig, each in the form of an item of the option, with only the fields that the target tells. |
+
+- They are for looking and for comparing. They come from another program, so the UI shows them as plain
+  text, and never writes one into the list by itself.
+- `reset()` takes away HyprConfig's list. What is set elsewhere stays.
+
 ---
 
 ## 7. `ValueSchema`
@@ -682,7 +777,7 @@ nodes. Properties that do not apply to a node's kind are `undefined`, empty or `
 | `enumValues` | `list<var>` | The allowed values, or empty when the node has no `enum`. |
 | `enumLabels`, `enumDescriptions` | `list<string>` | Translated, same order as `enumValues`. `enumDescriptions` MAY be empty. |
 | `enumCaseInsensitive` | `bool` | `x-enumCaseInsensitive`. |
-| `format` | `ValueSchema.Format` | `NoFormat`, `Color`, `Path`, `FontFamily`, `IconName`, `MonitorName`, `Workspace`, `Identifier`, `HyprlandOption` or `Regex` (schema contract §5.3). |
+| `format` | `ValueSchema.Format` | `NoFormat`, `Color`, `Path`, `FontFamily`, `IconName`, `MonitorName`, `Workspace`, `Identifier`, `HyprlandOption`, `Regex`, `KeyCombination`, `MonitorMode`, `MonitorPosition`, `InputDevice`, `GlobalShortcut`, `EnvironmentValue`, `XkbLayouts`, `XkbVariants` or `XkbOptions` (schema contract §5.3). |
 | `alpha` | `bool` | For colors: the value has an alpha channel (`x-alpha`). |
 | `minimum`, `maximum` | `var` | The lower and upper bound, or `undefined`. The core folds `exclusiveMinimum` and `exclusiveMaximum` into these. |
 | `minimumExclusive`, `maximumExclusive` | `bool` | The bound itself is not allowed. |
@@ -693,6 +788,7 @@ nodes. Properties that do not apply to a node's kind are `undefined`, empty or `
 | `minItems`, `maxItems` | `int` | For a list, and for an `AnyType` that lists `array-of-string`. |
 | `uniqueItems`, `ordered` | `bool` | For a list: `uniqueItems`, and `x-ordered` (the UI offers reordering). An `AnyType` that lists `array-of-string` has `ordered`, but never `uniqueItems` (below). |
 | `itemKey` | `string` | For a list of groups: `x-itemKey`, or empty. |
+| `uniqueBy` | `list<string>` | For a list of groups: `x-uniqueBy`, or empty. |
 | `fields` | `list<ValueSchema>` | For a group: one node per field, in `x-order`. |
 | `entries` | `ValueSchema` | For a map: the schema of every entry's value. |
 | `keyFormat` | `ValueSchema.Format` | For a map: the key format (`Identifier` when the schema sets none). |
@@ -722,10 +818,11 @@ Pure helpers (they read only their arguments, so they are safe in bindings):
 | Helper | Returns | Meaning |
 |---|---|---|
 | `field(name: string)` | `ValueSchema` | For a group: the field's node, or `null`. |
+| `fieldsFor(value: var)` | `list<ValueSchema>` | For a group: the `fields` that count for this value of it, by their `x-when` (schema contract §5.5). The UI shows only these. |
 | `enumIndexOf(value: var)` | `int` | The index in `enumValues` that `value` matches (with case folding when `enumCaseInsensitive`), or `-1`. |
 | `typeOf(value: var)` | `string` | For `AnyType`: the listed type that `value` is, by the rule of schema contract §5.8, or empty when it is none of them. |
 | `itemLabels(list: var)` | `list<string>` | For a list: one label per item, from `itemKey`, numbered when values repeat ("spacer (1)", "spacer (2)"; schema contract §5.5). Empty strings when the list has no `itemKey`. |
-| `newValue()` | `var` | A starting value for a new item, entry or value: defaults filled in from the schema (schema contract §5.5), the first listed type for `AnyType`. Command fields are never filled. It MAY be incomplete, for example when a required field has no default. |
+| `newValue()` | `var` | A starting value for a new item, entry or value: defaults filled in from the schema (schema contract §5.5), the first listed type for `AnyType`. Command fields are never filled, and neither are the fields of a group that do not count (`fieldsFor()`). It MAY be incomplete, for example when a required field has no default. |
 
 ---
 
@@ -737,7 +834,7 @@ Pure helpers (they read only their arguments, so they are safe in bindings):
 
 - `ok` is `true`: the save started. `busy` becomes `true`, and `operationFinished` follows.
 - `ok` is `false`: nothing started. The issues say why: `TargetNotReady`, `Busy`,
-  `NothingToSave`, `UnresolvedConflicts` (§10.2) or `UntestedVersion` (§5.2).
+  `NothingToSave`, `UnresolvedConflicts` (§10.2), `UntestedVersion` (§5.2) or `NotTried` (§8.4).
 
 Then the core, for every file the save would write:
 
@@ -816,6 +913,43 @@ writes the backup's files back, reads them again, applies the result as in §8.2
 backup it made: "undo" after an undo is a redo. The content of a backup never reaches QML: it
 can hold sensitive values.
 
+### 8.4 Trying a change
+
+A wrong mode can leave a monitor without a picture, and then the user can't undo it. So an option with
+`tryFirst` is tried before it is saved. The core does the counting and takes the change back, so it
+also goes away when the window can't be seen or used.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `trying` | `bool` | The target is using a change that is not saved. |
+| `trySecondsLeft` | `int` | How long until the core takes it back. `0` when nothing is being tried. |
+| `tryChanges()` | method, returns `editResult` | Tries the unsaved edits of every option with `tryFirst`. |
+| `keepTried()` | method, returns `editResult` | The user wants to keep them: starts a save. |
+| `stopTrying()` | method, returns `editResult` | Takes them back now. |
+| `tryEnded(kept: bool, issues: list<issue>)` | signal | It is over: kept, or taken back. |
+
+1. `tryChanges()` is refused with `TargetNotReady`, `Busy`, `NothingToTry` (no such edits),
+   `UnresolvedConflicts` or `UntestedVersion`. Otherwise `trying` and `busy` become `true`, and the
+   module gives the values to the target. **No file is written.**
+2. When the target takes them, the core counts down from 15 seconds. When it does not, the core takes
+   back what it can and emits `tryEnded(false, …)` with `TryFailed`.
+3. `keepTried()` ends the countdown, emits `tryEnded(true, [])` and starts a save of all unsaved edits
+   (§8.1).
+4. `stopTrying()`, or the end of the countdown, makes the target load its files again, and
+   `tryEnded(false, [])` follows. The edits stay, still not saved.
+
+- **`save()` is refused with `NotTried`** while an option with `tryFirst` has an unsaved edit that the
+  user has not kept from a trial. An edit that they kept counts until it changes again. So a save that
+  asks something first (`NeedsConfirmation`) does not need another trial.
+- When the user drops such a kept edit before it is saved, the core takes it back from the target.
+- While `trying`, `keepTried()` and `stopTrying()` are the only calls that are not refused with `Busy`.
+- An undo is not tried: it goes back to files that were in use before.
+- An item that was removed from the list can't be tried. The save takes it out of the file.
+- If the app ends in the middle, the change stays in use until the target loads its files again, at the
+  latest when it restarts.
+- A general control MUST NOT edit an option with `tryFirst`. Only a page that offers the trial does. Until
+  there is one, the schema marks the option `readOnly`.
+
 ---
 
 ## 9. Results and errors
@@ -876,8 +1010,8 @@ The list can grow (§19). Codes are grouped here only for reading.
 |---|---|
 | Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
 | Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
-| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `OldConfigFormat`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded` and `NewFileAtRisk` (notices, §5.1), `FileReadOnly` (§6.4) |
-| Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice` |
+| Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `OldConfigFormat`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded`, `NewFileAtRisk`, `SetElsewhere` and `RefusedByTarget` (notices, §5.1), `FileReadOnly` (§6.4) |
+| Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice`, `NotTried`, `NothingToTry` and `TryFailed` (§8.4) |
 
 ---
 
@@ -1012,6 +1146,8 @@ Rules:
   `FromTarget` (§6.3, §6.8).
 - Show command fields as read-only, with the explanation. Offer no add, remove, move or reset
   where §6.6 forbids it, and explain why on screen.
+- Of a group, show only the fields in `fieldsFor()` (§7).
+- Edit an option with `tryFirst` only on a page that offers the trial (§8.4).
 - Treat every value from a property as a copy. Change values only through the edit methods.
 - Convert colors with `Core.toColor` and `Core.fromColor`.
 - Show `message` for any issue, including codes the UI does not know, and treat an enum value
@@ -1228,6 +1364,18 @@ Both behave the same:
 - `hyprctl -j status` has `configProvider`: `lua`, or `hyprlang` for the old format, which only 0.56
   still has. Hyprland chooses the format when it starts: `hyprland.lua` when there is one, and
   `hyprland.conf` if not.
+
+For amendment 6, read on 2026-12-27 in the same versions:
+
+- `hyprctl -j monitors all` also lists monitors that are turned off. `availableModes` has texts such as
+  `1920x1080@60.00Hz`, and the same one can be there twice.
+- `hyprctl -j binds` lists every shortcut: the modifiers as a number, and the key. The text that the
+  user wrote is not there. In 0.57, `dispatcher` has the name of the action. A shortcut that is set
+  twice is listed twice.
+- `hyprctl -j configerrors` has one text for each error. It starts with the path of the file and the
+  number of the line.
+- `hyprctl eval <Lua>` runs in the state of the loaded configuration, answers `ok` or the errors, and
+  `hyprctl reload` starts again from the files.
 
 Choices made with Nullzeiger before this draft: one object per option (instead of a model
 with roles, or methods with a change signal), edits by path, explicit save with undo by backup,

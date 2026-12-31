@@ -16,6 +16,12 @@ Approved:
   core, and what the core does for it, interface version 1 (approved in
   [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127)).
 
+Waiting for approval:
+
+- [`hyprland-lists.md`](hyprland-lists.md) — monitors, shortcuts, gestures, rules and the other lists
+  of Hyprland: their fields, and the call that each one becomes
+  ([#188](https://github.com/LDC-Development/HyprConfig/issues/188)).
+
 Planned:
 
 - `analysis-helper.md` — the fixed operations the system analysis may ask the privileged
