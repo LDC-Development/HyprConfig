@@ -31,6 +31,9 @@ enum class ModuleMistake : std::uint8_t
     SharedFile,     // two path roots, or two modules, with the same file
 };
 
+// Its name in the list above, for the log.
+[[nodiscard]] const char *nameOf(ModuleMistake mistake);
+
 // The first mistake of each module, in the order of `modules`, or nothing for a good one. A module
 // with one is not used at all: nothing of its target is read or written, not even by an undo.
 // What two modules have in common is a mistake of both.

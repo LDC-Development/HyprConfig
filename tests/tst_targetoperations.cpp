@@ -199,12 +199,13 @@ class TestModule : public FakeModule
     }
 
     // Answers the last report, and waits until the target has the answer.
-    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {})
+    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {},
+                    std::vector<fs::path> needRestart = {})
     {
         emit applied({
             .number = reports.back().number,
             .reload = reload,
-            .needRestart = {},
+            .needRestart = std::move(needRestart),
             .notices = std::move(notices),
         });
         QCoreApplication::processEvents();
@@ -729,6 +730,15 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->isModified());
         QCOMPARE(m_target->status(), TargetBridge::Ready);
 
+        // The yes is for what the user was asked about, not for what comes later.
+        QVERIFY(m_target->acceptChangedOwnFile().ok());
+        QVERIFY(m_target->discardChanges().ok());
+        put(m_own, "-- more of mine");
+        QVERIFY(option("gap")->set(3).ok());
+        saveAndWrite();
+        QCOMPARE(m_results.back().outcome, Operations::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), QStringLiteral("-- more of mine"));
+
         QVERIFY(m_target->acceptChangedOwnFile().ok());
         save();
         QCOMPARE(contentOf(m_own), QStringLiteral("return 1\n"));
@@ -867,6 +877,52 @@ class TestTargetOperations : public QObject
         QVERIFY(m_results.back().restartNeeded);
     }
 
+    // The module knows files that the target only reads after a restart (§8.2). What changed in one
+    // waits, whatever the option usually needs.
+    void optionsInAFileThatNeedsARestart()
+    {
+        open();
+        QVERIFY(option("old")->set(true).ok());
+        QVERIFY(option("gap")->set(2).ok());
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        QVERIFY(!m_target->restartNeeded());
+        Watch watch(*m_core);
+        // One that the report does not have says nothing about an option.
+        m_module->answerLast(ReloadResult::NotNeeded, {},
+                             {m_monitor, m_monitor.parent_path() / "other.json"});
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // The file still waits, and so does the option.
+        QVERIFY(option("size")->set(6).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_monitor});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // Only what this operation changed: the save before changed "old" and "gap".
+        QVERIFY(option("size")->set(7).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_main, m_own});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // An undo changes files too.
+        QVERIFY(m_target->setScopeMonitor({}).ok());
+        QVERIFY(option("gap")->set(3).ok());
+        save();
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_own});
+        QCOMPARE(m_results.back().operation, Operations::Restore);
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(),
+                 (QList<OptionBridge *>{option("size"), option("gap")}));
+    }
+
     // ---- files that another program changes -----------------------------------------------------
 
     void aChangedFileIsShown()
@@ -876,7 +932,7 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->set(2).ok()); // in another file
         Watch watch(*m_core);
         connect(m_target, &TargetBridge::reloadedFromDisk, this,
-                [this, &watch] { QCOMPARE(watch.counts().size(), 4); });
+                [&watch] { QCOMPARE(watch.counts().size(), 4); });
         put(m_main, R"({"panel": {"size": 4}})");
         put(m_monitor, R"({"panel": {"size": 6}})");
         QTRY_COMPARE(m_reloaded.size(), 1);

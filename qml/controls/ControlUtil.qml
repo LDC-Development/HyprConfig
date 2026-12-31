@@ -35,10 +35,138 @@ QtObject {
             default:
                 return "text"
             }
+        case ValueSchema.List:
+            return isNumberRow(node) ? "numbers" : "list"
+        case ValueSchema.Group:
+            return "group"
+        case ValueSchema.Map:
+            return "map"
         default:
-            // Lists, groups, maps and values of several types get their editors in #19.
-            return "composite"
+            return "any"
         }
+    }
+
+    // A value with parts of its own: a list, a group or a map.
+    function isComposite(node: ValueSchema): bool {
+        return node.kind === ValueSchema.List || node.kind === ValueSchema.Group || node.kind === ValueSchema.Map
+    }
+
+    // A few numbers that belong together, such as the width and height of something. The list always
+    // has all of them, so they fit in one line, without buttons for items.
+    function isNumberRow(node: ValueSchema): bool {
+        return node.kind === ValueSchema.List && node.minItems === node.maxItems && node.maxItems <= 4
+               && (node.items.kind === ValueSchema.Integer || node.items.kind === ValueSchema.Number)
+               && node.items.enumValues.length === 0
+    }
+
+    // The space on the four sides of something, as numbers.
+    function hasSides(node: ValueSchema): bool {
+        const fields = Array.from(node.fields)
+        return fields.map(f => f.name).sort().join(" ") === "bottom left right top"
+               && fields.every(f => controlKind(f) === "number")
+    }
+
+    // A control that takes the width under the option, not the place next to its name.
+    function isWide(node: ValueSchema): bool {
+        switch (controlKind(node)) {
+        case "group":
+        case "map":
+            return true
+        case "list": // the ones whose items have fields open on a page of their own
+            return !isComposite(node.items)
+        case "any":
+            return node.anyTypes.includes("array-of-string")
+        default:
+            return false
+        }
+    }
+
+    // The value of a part, or what counts for a field that is not there: its default.
+    function partOf(value: var, path: var, node: ValueSchema): var {
+        const part = Core.valueAt(value, path)
+        return part === undefined && path.length > 0 && node ? node.defaultValue : part
+    }
+
+    // What a screen reader calls a part of a value: "Margins, Top", or "Border, Colors, item 2".
+    function partName(option: Option, path: var): string {
+        const names = [option.title]
+        for (let i = 0; i < path.length; ++i) {
+            const above = option.schemaAt(path.slice(0, i))
+            if (typeof path[i] === "number")
+                names.push(qsTr("item %1").arg(path[i] + 1))
+            else if (above && above.kind === ValueSchema.Group)
+                names.push(option.schemaAt(path.slice(0, i + 1)).title)
+            else
+                names.push(option.sensitive ? hiddenText : path[i]) // the key of a map
+        }
+        return names.join(", ")
+    }
+
+    // The names of a list's items: the value that names each one, as the user reads it, or "Item 2".
+    // The bridge numbers the ones that repeat (ui-bridge.md §7, itemLabels()).
+    function itemNames(option: Option, node: ValueSchema, items: var): var {
+        const labels = option.sensitive || node.kind !== ValueSchema.List ? [] : node.itemLabels(items)
+        const key = labels.length > 0 && node.itemKey.length > 0 ? node.items.field(node.itemKey) : null
+        return Array.from(items, (item, i) => {
+            if (!labels[i])
+                return qsTr("Item %1").arg(i + 1)
+            const raw = String(item[node.itemKey])
+            const entry = key.enumIndexOf(item[node.itemKey])
+            return entry >= 0 && labels[i].startsWith(raw) ? key.enumLabels[entry] + labels[i].slice(raw.length)
+                                                           : labels[i]
+        })
+    }
+
+    // What a new item, entry or field starts with: what the bridge has for it (newValue()), with lists
+    // as long as they have to be. `undefined` when only the user can say.
+    function startValue(node: ValueSchema): var {
+        return completed(node.newValue(), node)
+    }
+    function completed(value: var, node: ValueSchema): var {
+        switch (node.kind) {
+        case ValueSchema.Boolean:
+            return value === undefined ? false : value
+        case ValueSchema.String:
+            return value === undefined && node.format === ValueSchema.Color ? "#FFFFFFFF" : value
+        case ValueSchema.List: {
+            const items = value === undefined ? [] : Array.from(value)
+            while (items.length < node.minItems) {
+                const item = startValue(node.items)
+                if (item === undefined)
+                    break
+                items.push(item)
+            }
+            return items
+        }
+        case ValueSchema.Group: {
+            const group = Object.assign({}, value)
+            for (const field of node.fields) {
+                const part = field.required || group[field.name] !== undefined ? completed(group[field.name], field)
+                                                                               : undefined
+                if (part !== undefined)
+                    group[field.name] = part
+            }
+            return group
+        }
+        default:
+            return value
+        }
+    }
+    // The nodes that need the user before a new part is complete: the part itself, or its fields.
+    function openQuestions(node: ValueSchema, start: var): var {
+        if (node.kind === ValueSchema.Group)
+            return Array.from(node.fields).filter(f => f.required && start[f.name] === undefined)
+        return start === undefined ? [node] : []
+    }
+
+    // Why the core refused an edit, with the name of the field when it is about one.
+    function issueText(option: Option, issues: var): string {
+        if (issues.length === 0)
+            return ""
+        const path = issues[0].path
+        const last = path.length > 0 ? path[path.length - 1] : 0
+        const node = typeof last === "string" ? option.schemaAt(path) : null
+        return node && node.name === last ? qsTr("%1: %2").arg(node.title).arg(issues[0].message) : issues[0].message
     }
 
     function unitLabel(unit: int): string {
@@ -62,6 +190,19 @@ QtObject {
         const parts = String(number).split("e-") // 1.5e-7 needs 8
         const dot = parts[0].indexOf(".")
         return (dot < 0 ? 0 : parts[0].length - dot - 1) + (parts.length > 1 ? Number(parts[1]) : 0)
+    }
+
+    // The number that a text says, or `undefined`: as the user's language writes it, such as 0,5, or
+    // else as configuration files do, 0.5.
+    function numberFrom(text: string): var {
+        const typed = text.trim()
+        let number
+        try {
+            number = Number.fromLocaleString(Qt.locale(), typed)
+        } catch (e) {
+            number = typed.length > 0 ? Number(typed) : NaN
+        }
+        return isFinite(number) ? number : undefined
     }
 
     // A number with every digit it has, never fewer than `decimals`.
@@ -90,9 +231,11 @@ QtObject {
     }
 
     // A list from the bridge: a JavaScript array, or a list-like sequence. Array.isArray() is
-    // false for the second kind, which a QVariant list can arrive as.
+    // false for the second kind, which a QVariant list can arrive as. A group or a map can have a
+    // "length" of its own, which shows up among its keys.
     function isList(value: var): bool {
         return value !== null && typeof value === "object" && typeof value.length === "number"
+               && !Object.prototype.propertyIsEnumerable.call(value, "length")
     }
 
     function commandText(value: var): string {
@@ -114,6 +257,10 @@ QtObject {
         return decodeURIComponent(text.substring("file://".length))
     }
 
+    function isObject(value: var): bool {
+        return value !== null && typeof value === "object" && !isList(value)
+    }
+
     // Whether a value has the JSON type its node asks for. A value from the user's file may not.
     function fitsType(value: var, node: ValueSchema): bool {
         switch (node.kind) {
@@ -124,9 +271,22 @@ QtObject {
             return typeof value === "number"
         case ValueSchema.String:
             return typeof value === "string"
+        case ValueSchema.List:
+            return isList(value)
+        case ValueSchema.Group:
+        case ValueSchema.Map:
+            return isObject(value)
         default:
-            return true
+            return node.typeOf(value).length > 0
         }
+    }
+
+    // Several parts in one line, but not more than fit.
+    function joined(parts: var, separator: string): string {
+        const most = 12
+        if (parts.length <= most)
+            return parts.join(separator)
+        return qsTr("%1, and %n more", "", parts.length - most + 1).arg(parts.slice(0, most - 1).join(separator))
     }
 
     // A value shown by its own type, whatever the schema says.
@@ -165,11 +325,95 @@ QtObject {
             return colorText(value, n.alpha)
         case "command":
             return commandText(value)
+        case "numbers":
+            return Array.from(value, v => formatValue(option, v, n.items)).join(", ")
+        case "list":
+            if (value.length === 0)
+                return qsTr("empty")
+            return isComposite(n.items) ? joined(itemNames(option, n, value), ", ")
+                                        : joined(Array.from(value, v => formatValue(option, v, n.items)), ", ")
+        case "group": {
+            const fields = Array.from(n.fields).filter(f => value[f.name] !== undefined)
+            const first = fields.length > 0 ? value[fields[0].name] : undefined
+            if (hasSides(n) && fields.length === 4 && fields.every(f => value[f.name] === first))
+                return qsTr("%1 on every side").arg(formatValue(option, first, fields[0]))
+            return fields.map(f => f.title + ": " + formatValue(option, value[f.name], f)).join("; ")
+        }
+        case "map": {
+            const keys = Object.keys(value)
+            return keys.length === 0 ? qsTr("empty")
+                                     : joined(keys.map(k => k + ": " + formatValue(option, value[k], n.entries)), "; ")
+        }
         default:
             if (typeof value === "boolean") // one of the types of an x-anyType value
                 return value ? qsTr("On") : qsTr("Off")
+            if (isList(value))
+                return value.length === 0 ? qsTr("empty") : joined(Array.from(value, v => rawText(v)), ", ")
             return rawText(value)
         }
+    }
+
+    // The value that an option has in a scope ("" is global) as plain text, or what counts there
+    // while it has none.
+    function valueText(option: Option, scope: string, value: var): string {
+        if (value !== undefined)
+            return formatValue(option, value, null)
+        if (scope.length > 0 && option.scopes.includes("global"))
+            return qsTr("the global value")
+        if (option.defaultFromTarget)
+            return qsTr("automatic")
+        return qsTr("the default, %1").arg(formatValue(option, option.defaultValue, null))
+    }
+
+    // What is different between two values, part by part: { name, before, after } for each field, item
+    // or entry that changed. `name` is empty for the value as a whole, as for a list that got another
+    // item or another order.
+    function changedParts(option: Option, node: ValueSchema, before: var, after: var): var {
+        return option.sensitive ? [wholeChange(option, node, before, after)]
+                                : partsBelow(option, node, before, after, [])
+    }
+    function wholeChange(option: Option, node: ValueSchema, before: var, after: var): var {
+        const old = formatValue(option, before, node)
+        const now = formatValue(option, after, node)
+        // Items without a name of their own look the same in any order.
+        const moved = old === now && !option.sensitive && isList(after)
+        return { name: "", before: old, after: moved ? qsTr("%n item(s), changed or moved", "", after.length) : now }
+    }
+    function partsBelow(option: Option, node: ValueSchema, before: var, after: var, names: var): var {
+        const whole = () => [Object.assign(wholeChange(option, node, before, after), { name: names.join(", ") })]
+        if (!isComposite(node) || isNumberRow(node) || !fitsType(before, node) || !fitsType(after, node))
+            return whole()
+        const has = (map, key) => Object.prototype.hasOwnProperty.call(map, key)
+        const parts = []
+        switch (node.kind) {
+        case ValueSchema.Group:
+            for (const field of node.fields) {
+                const old = partOf(before, [field.name], field)
+                const now = partOf(after, [field.name], field)
+                if (!same(old, now))
+                    parts.push(...partsBelow(option, field, old, now, names.concat([field.title])))
+            }
+            break
+        case ValueSchema.Map:
+            for (const key of Object.keys(Object.assign({}, before, after))) {
+                const here = names.concat([key]).join(", ")
+                if (!has(before, key))
+                    parts.push({ name: here, before: qsTr("not there"), after: formatValue(option, after[key], node.entries) })
+                else if (!has(after, key))
+                    parts.push({ name: here, before: formatValue(option, before[key], node.entries), after: qsTr("removed") })
+                else if (!same(before[key], after[key]))
+                    parts.push(...partsBelow(option, node.entries, before[key], after[key], names.concat([key])))
+            }
+            break
+        default: {
+            const changed = Array.from(after, (v, i) => i).filter(i => !same(before[i], after[i]))
+            if (before.length !== after.length || changed.length !== 1)
+                return whole()
+            const i = changed[0]
+            parts.push(...partsBelow(option, node.items, before[i], after[i], names.concat([itemNames(option, node, after)[i]])))
+        }
+        }
+        return parts.length > 0 ? parts : whole()
     }
 
     // Two values from the bridge are the same (both are plain JavaScript values).

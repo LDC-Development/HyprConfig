@@ -85,6 +85,7 @@ struct Option
 
     ApplyMode apply = ApplyMode::Live;
     std::optional<Condition> when;
+    std::string whenHint; // `x-whenHint`; empty when absent, as it is without `when`
     std::vector<std::string> searchWords; // `x-keywords`
     bool advanced = false;
     bool sensitive = false;         // never in logs, diagnostics or exports (§8)

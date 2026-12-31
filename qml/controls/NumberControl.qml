@@ -15,10 +15,12 @@ ColumnLayout {
 
     required property Option option
     property var path: []
-    // Inside a group (#19): only the spin box, so the group stays small.
+    // Inside a group or a list: only the spin box, so they stay small.
     property bool compact: false
+    // Stores a new number. A group with four equal sides stores it in all of them.
+    property var store: v => path.length > 0 ? option.setAt(path, v) : option.set(v)
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: Core.valueAt(option.effectiveValue, path)
+    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
     readonly property bool isInt: node !== null && node.kind === ValueSchema.Integer
     readonly property real step: node && node.step !== undefined ? node.step : (isInt ? 1 : 0.1)
     // A SpinBox holds 32-bit integers, and its values are the real values times `factor`.
@@ -55,7 +57,7 @@ ColumnLayout {
     // What the control shows: the current value, or the lowest allowed one when there is none.
     readonly property real shown: Number(current !== undefined ? current : (low !== undefined ? low / factor : 0))
     readonly property int shownScaled: clampSpin(shown * factor)
-    readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
+    property string accessibleName: ControlUtil.partName(option, path)
     readonly property bool modified: option.isModified
     property string error: ""
 
@@ -88,8 +90,7 @@ ColumnLayout {
     }
     function commit(v: real): void {
         const rounded = isInt ? Math.round(v) : Math.round(v * factor) / factor
-        const result = path.length > 0 ? option.setAt(path, rounded) : option.set(rounded)
-        error = result.ok ? "" : result.issues[0].message
+        error = ControlUtil.issueText(option, store(rounded).issues)
         slider.value = Qt.binding(() => control.shown)
         spin.value = Qt.binding(() => control.spinValue())
     }
@@ -144,11 +145,8 @@ ColumnLayout {
             valueFromText: function(text, locale) {
                 if (text === displayText)
                     return value // not edited: keep the digits that do not fit here
-                try {
-                    return control.clampSpin(Number.fromLocaleString(locale, text) * control.factor)
-                } catch (e) {
-                    return value
-                }
+                const typed = ControlUtil.numberFrom(text)
+                return typed === undefined ? value : control.clampSpin(typed * control.factor)
             }
             // From outside the bounds, any change goes to an allowed value.
             onValueModified: control.commit(control.intoBounds(value) / control.factor)

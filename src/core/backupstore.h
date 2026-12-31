@@ -83,12 +83,6 @@ inline constexpr std::size_t kDefaultBackupsKept = 50;
 // The largest file a backup copies. Config files are far smaller.
 inline constexpr std::size_t kMaxBackupFileBytes = std::size_t{16} * 1024 * 1024;
 
-// The backup folder of a target: $XDG_STATE_HOME/hyprconfig/backups/<target>, or
-// $HOME/.local/state/hyprconfig/backups/<target> when XDG_STATE_HOME is unset or not absolute.
-// `target` is a fixed module name such as "caelestia": 1 to 32 characters from [a-z0-9_-],
-// starting with a letter or digit. Nothing when the name is not one, or HOME is not absolute.
-[[nodiscard]] std::optional<std::filesystem::path> defaultBackupDir(std::string_view target);
-
 class BackupStore
 {
   public:
