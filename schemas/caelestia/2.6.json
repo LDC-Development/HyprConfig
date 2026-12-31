@@ -4224,7 +4224,7 @@
       "title": "VPN connections",
       "description": "The VPNs the VPN toggle can use. Caelestia runs their program, interface and commands, so only the name shown can be changed here, and connections can't be added or removed: use Nexus.",
       "x-keywords": ["wireguard", "tailscale", "netbird", "warp"],
-      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. name and interface are commands too: VPN.qml starts an unknown name as a program (name up, name down), and pastes interface unescaped into two sh -c strings and passes it to pkexec wg-quick. The VPN service gives every entry an id when it starts (ensureProviderIds()), so id is read-only."
+      "$comment": "utilitiesconfig.hpp, UtilitiesVpnProvider. Global only. name and interface count as commands too, so both are x-executes. The VPN service gives every entry an id when it starts (ensureProviderIds()), so id is read-only."
     },
     "utilities.vpn.enabled": {
       "type": "boolean",
@@ -4261,7 +4261,7 @@
       "title": "Hyprland options in game mode",
       "description": "The Hyprland options game mode changes, and the values it sets. Values can only be numbers or true and false, because Caelestia passes them to Hyprland as they are.",
       "x-keywords": ["gaming", "performance", "animations"],
-      "$comment": "utilitiesconfig.hpp. Global only. Caelestia pastes keys and values into a Lua request without escaping (applyOptions() in hyprextras.cpp), so keys use format hyprland-option and string values are left out (contract section 13, rule 4)."
+      "$comment": "utilitiesconfig.hpp. Global only. Caelestia sends the keys and values to Hyprland, so keys use format hyprland-option and string values are left out (contract section 13, rule 4)."
     },
     "paths.wallpaperDir": {
       "type": "string",
