@@ -11,6 +11,9 @@ option(HYPRCONFIG_BUILD_TESTS "Build the automated tests" ON)
 
 # 6.7 for the options of qt_add_translations() used below.
 find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui LinguistTools Qml Quick QuickControls2)
+# The names of the keyboard layouts. It comes with libxkbcommon, which Qt needs too.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(XKBREGISTRY REQUIRED IMPORTED_TARGET xkbregistry)
 # REQUIRES 6.5 turns on the Qt policy that puts QML modules under :/qt/qml, where the engine looks
 # for them. Without it the app only starts from the build tree, next to the generated qmldir.
 qt_standard_project_setup(REQUIRES 6.5)

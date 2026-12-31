@@ -12,6 +12,7 @@ depends=(
   'glibc'
   'libgcc'
   'libstdc++'
+  'libxkbcommon'
   'qt6-base'
   'qt6-declarative'
 )

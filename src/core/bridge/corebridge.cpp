@@ -72,6 +72,32 @@ QList<TargetBridge *> CoreBridge::targets() const
     return targets;
 }
 
+const core::KeyboardNames &CoreBridge::keyboardNames()
+{
+    if (!m_keyboard) {
+        m_keyboard = core::readKeyboardNames(core::keyboardFolders(), toText(m_language));
+    }
+    return *m_keyboard;
+}
+
+QList<KeyboardLayoutValue> CoreBridge::keyboardLayouts()
+{
+    QList<KeyboardLayoutValue> all;
+    for (const core::KeyboardLayout &layout : keyboardNames().layouts) {
+        all.append(KeyboardLayoutValue::from(layout));
+    }
+    return all;
+}
+
+QList<KeyboardOptionGroupValue> CoreBridge::keyboardOptions()
+{
+    QList<KeyboardOptionGroupValue> all;
+    for (const core::KeyboardOptionGroup &group : keyboardNames().options) {
+        all.append(KeyboardOptionGroupValue::from(group));
+    }
+    return all;
+}
+
 TargetBridge *CoreBridge::target(const QString &id) const
 {
     const auto found = std::ranges::find(m_targets, id, &TargetBridge::id);
@@ -87,6 +113,29 @@ bool CoreBridge::hasUnsavedChanges() const
 bool CoreBridge::busy() const
 {
     return std::ranges::any_of(m_targets, [](const auto &target) { return target->busy(); });
+}
+
+void CoreBridge::setConnectedMonitors(const core::ConnectedMonitors &monitors)
+{
+    QStringList names;
+    if (monitors.has_value()) {
+        for (const core::ConnectedMonitor &monitor : *monitors) {
+            names.append(toQString(monitor.name));
+        }
+    }
+    const bool knownChanged =
+        monitors.has_value() != std::exchange(m_monitorsKnown, monitors.has_value());
+    const bool namesChanged = names != std::exchange(m_connectedMonitors, names);
+    // The targets first, so that a handler of either finds the same monitors in both.
+    for (const auto &target : m_targets) {
+        target->setConnectedMonitors(monitors);
+    }
+    if (knownChanged) {
+        emit monitorsKnownChanged();
+    }
+    if (namesChanged) {
+        emit connectedMonitorsChanged();
+    }
 }
 
 void CoreBridge::tellBusy()

@@ -38,9 +38,10 @@ Item {
                 { tag: "plain string", id: "weather.location", kind: "text" },
                 { tag: "command list", id: "idle.lock_command", kind: "command" },
                 { tag: "command string", id: "idle.before_sleep_command", kind: "command" },
-                { tag: "group", id: "panel.margins", kind: "composite" },
-                { tag: "list", id: "panel.entries", kind: "composite" },
-                { tag: "$ref group", id: "panel.border", kind: "composite" },
+                { tag: "group", id: "panel.margins", kind: "group" },
+                { tag: "list", id: "panel.entries", kind: "list" },
+                { tag: "$ref group", id: "panel.border", kind: "group" },
+                { tag: "map", id: "media.players", kind: "map" },
             ]
         }
 

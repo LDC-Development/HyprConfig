@@ -14,14 +14,14 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: Core.valueAt(option.effectiveValue, path)
+    readonly property var current: ControlUtil.partAt(option, path)
     readonly property bool alpha: node !== null && node.alpha
     readonly property string shown: ControlUtil.colorText(current, alpha)
-    readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
+    readonly property string accessibleName: ControlUtil.partName(option, path)
     readonly property alias error: field.error
 
     function submit(color: string): void {
-        field.finish(path.length > 0 ? option.setAt(path, color) : option.set(color))
+        field.finish(ControlUtil.storeText(option, path, color))
     }
 
     spacing: 2
@@ -71,6 +71,7 @@ ColumnLayout {
             font.family: "monospace"
             current: control.shown
             modified: control.option.isModified
+            placeholderText: ControlUtil.placeholder(control.option, control.path)
             Accessible.name: control.accessibleName
             onSubmitted: draft => control.submit(ControlUtil.normalizeColor(draft))
         }
