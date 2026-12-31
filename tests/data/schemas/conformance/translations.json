@@ -8,6 +8,7 @@
       "panel.height:title": "Altura",
       "panel.height:description": "Altura do painel.",
       "panel.height:keywords": ["tamanho", "espessura"],
+      "panel.height:whenHint": "Em cima ou embaixo.",
       "panel.position:enum.top": "Em cima",
       "panel.margins/properties/top:title": "Em cima",
       "panel.autohide:deprecation": "Substituída."
@@ -46,6 +47,9 @@
     {"name": "a text that is a number", "valid": false, "set": {"/strings/panel.height:title": 1}, "where": "/strings/panel.height:title"},
     {"name": "a text that is null", "valid": false, "set": {"/strings/panel.height:title": null}, "where": "/strings/panel.height:title"},
     {"name": "words instead of a text", "valid": false, "set": {"/strings/panel.height:title": ["x"]}, "where": "/strings/panel.height:title"},
+    {"name": "a line break in a hint", "valid": true, "set": {"/strings/panel.height:whenHint": "a\nb"}},
+    {"name": "a tag in a hint", "valid": false, "set": {"/strings/panel.height:whenHint": "<b>"}, "where": "/strings/panel.height:whenHint"},
+    {"name": "a hint as words", "valid": false, "set": {"/strings/panel.height:whenHint": ["x"]}, "where": "/strings/panel.height:whenHint"},
     {"name": "a text instead of words", "valid": false, "set": {"/strings/panel.height:keywords": "x"}, "where": "/strings/panel.height:keywords"},
     {"name": "no words", "valid": true, "set": {"/strings/panel.height:keywords": []}},
     {"name": "16 words", "valid": true, "set": {"/strings/panel.height:keywords": ["x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x", "x"]}},

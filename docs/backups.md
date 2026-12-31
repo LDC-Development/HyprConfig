@@ -109,7 +109,8 @@ undoes. A save has these steps, and any of them can stop it:
    whole save.
 2. The new bytes of every file are made.
 3. Every file to write is compared with what the app knows. A file of the target that changed gives
-   `ChangedOnDisk`, and one that HyprConfig owns gives `OwnFileChanged`, a question to the user.
+   `ChangedOnDisk`, and one that HyprConfig owns gives `OwnFileChanged`, a question to the user. A yes
+   is only for the file as it was then: when it changes again, the next save asks again.
 4. One backup of all of them (`BackupFailed`).
 5. The files are written. If one fails (`WriteFailed`), `putBack()` puts back the ones before it, and
    the backup is removed: as the newest one, it would make the next undo change nothing. If putting
@@ -137,7 +138,8 @@ compares each one with what the app last read (ui-bridge §10):
   then is the file read, with the user's changes on top. Where both changed the same option, the user
   chooses.
 - When one can't be read any more, nothing is read, and nothing can be saved until it is repaired.
-- A file that HyprConfig owns is not watched. The next save asks.
+- A file that HyprConfig owns is watched too, but only to notice whether it can be written. It is not
+  read, so when another program changes it, the next save asks.
 
 The watch only shows a change early. When it misses one, step 3 still finds it.
 

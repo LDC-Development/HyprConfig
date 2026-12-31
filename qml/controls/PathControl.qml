@@ -14,9 +14,9 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var currentValue: Core.valueAt(option.effectiveValue, path)
+    readonly property var currentValue: ControlUtil.partOf(option.effectiveValue, path, node)
     readonly property string current: currentValue !== undefined ? String(currentValue) : ""
-    readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
+    readonly property string accessibleName: ControlUtil.partName(option, path)
     readonly property alias error: field.error
 
     function submit(text: string): void {

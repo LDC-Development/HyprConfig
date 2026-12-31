@@ -3,8 +3,10 @@
 #include "core/backupstore.h"
 #include "core/issue.h"
 #include "core/json.h"
+#include "core/migrate.h"
 #include "core/module.h"
 #include "core/optionvalues.h"
+#include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schemasyntax.h"
 #include "core/targetedit.h"
@@ -52,6 +54,15 @@ enum class StoreOutcome : std::uint8_t
     Failed,
 };
 
+// An option that a save or an undo changed, in one of the files.
+struct ChangedOption
+{
+    std::size_t option = 0;     // index in Catalog::options
+    std::filesystem::path file; // as it is in the report
+
+    friend bool operator==(const ChangedOption &, const ChangedOption &) = default;
+};
+
 struct StoreResult
 {
     StoreOutcome outcome = StoreOutcome::Failed;
@@ -66,6 +77,29 @@ struct StoreResult
     SaveReport report; // for ModuleCall. Without files when there was nothing to write
     std::vector<std::size_t> needRestart; // the options that changed and have `"x-apply":
                                           // "restart"`, as indexes in Catalog::options, sorted
+    std::vector<ChangedOption> changed;   // by file, for ApplyResult::needRestart
+};
+
+// A migration that applies to the files of the target now (ui-bridge §11).
+struct PendingMigration
+{
+    std::size_t schema = 0;    // index in the schemas
+    std::size_t migration = 0; // index in SchemaFile::migrations
+    // The files it changes, with the one that a Rename leads to.
+    std::vector<std::filesystem::path> files;
+    // The option that its new key belongs to, as an index in Catalog::options of the target's own
+    // schema. None for a Remove, or when that schema has no such option.
+    std::optional<std::size_t> option;
+    bool conflict = false;       // a Rename that finds values at both keys: the user chooses
+    bool deletesCommand = false; // see core::deletesCommand()
+
+    friend bool operator==(const PendingMigration &, const PendingMigration &) = default;
+};
+
+struct MigrationAnswer
+{
+    std::string id; // Migration::id
+    MigrationChoice choice = MigrationChoice::Apply;
 };
 
 // What another program changed since the app read the files of the target.
@@ -98,6 +132,12 @@ class TargetStore
     // What the files set, as the last load(), readChanged(), save() or restore() left them.
     [[nodiscard]] TargetValues values() const;
 
+    // Whether the file that has the option in this scope can't be written, so no change of it can
+    // be saved (ui-bridge §6.4). False for a scope that the option does not have.
+    [[nodiscard]] bool isReadOnly(std::size_t option, std::string_view monitor) const;
+    // Those files, sorted. The folder stands for the files that monitors do not have yet.
+    [[nodiscard]] std::vector<std::filesystem::path> readOnlyFiles() const;
+
     // Looks at the files that the target owns, and reads those that another program changed, but
     // for the ones that `unsaved` has changes for (ui-bridge §10.1 and §10.2). A file that can't be
     // read any more is in problem(), as after a load(), and the next call of this reads every file
@@ -105,7 +145,8 @@ class TargetStore
     //
     // A file that HyprConfig owns is never read, so a change of it is for save() to find.
     [[nodiscard]] OutsideChanges readChanged(std::span<const ValueChange> unsaved);
-    // Where another program can change something that readChanged() finds, for FileWatch.
+    // Where another program can change something that readChanged() finds, for FileWatch. Also the
+    // files that HyprConfig owns, for whether they can be written.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
     // The values for Module::tryValues(), before a save() of the same changes: those of the options
@@ -120,7 +161,7 @@ class TargetStore
     //    that includes a part of the value that was already wrong;
     // 2. checks that no other program changed the files to write since they were read. For one that
     //    the target owns, ChangedOnDisk. For one that HyprConfig owns, NeedsConfirmation with
-    //    OwnFileChanged;
+    //    OwnFileChanged. And that each one can be written, or else FileReadOnly;
     // 3. makes one backup of all of them (BackupFailed).
     // When one of the writes fails, the files already written are put back from the backup
     // (WriteFailed), and then the backup goes away.
@@ -130,9 +171,26 @@ class TargetStore
     // TargetNotReady without a load() that worked.
     [[nodiscard]] StoreResult save(std::span<const ValueChange> changes);
 
-    // Lets the next save replace a file of HyprConfig that something else changed. It holds until
-    // a save or an undo has written.
-    void acceptChangedOwnFile() { m_accepted = true; }
+    // The migrations that apply to what the files hold, as values() has it, in the order they run
+    // in. None without a load() that worked. `schemas` are all the files of the target, from
+    // loadSchemas(), with the one of this object among them.
+    [[nodiscard]] std::vector<PendingMigration>
+    migrations(std::span<const schema::SchemaFile> schemas) const;
+
+    // Runs the chosen migrations, and leaves the others alone (applyMigrations()). A file that this
+    // creates can be read by nobody who could not read all the files that the migrations change,
+    // because a value may come from any of them. The files are
+    // checked, backed up and written as in a save(), from its step 2 on.
+    //
+    // NoSuchMigration, BadChoice and TargetNotReady come before anything is written.
+    [[nodiscard]] StoreResult migrate(std::span<const schema::SchemaFile> schemas,
+                                      std::span<const MigrationAnswer> answers);
+
+    // Lets a save or a migration replace the files of HyprConfig that the last one ended with
+    // NeedsConfirmation for. It holds until a save, a migration or an undo has written, and only
+    // while each of them is still what the user was asked about: one that changed again is asked
+    // about again.
+    void acceptChangedOwnFile();
 
     // The backups, newest first. The app's own state is not among their files.
     [[nodiscard]] std::vector<BackupInfo> backups() const;
@@ -173,6 +231,7 @@ class TargetStore
     {
         FileId id;
         json::Value values;
+        std::optional<std::filesystem::perms> limit; // of the permissions, when it is a new file
     };
     // What a save changes, or why it can't.
     struct Changed
@@ -190,8 +249,17 @@ class TargetStore
     // The file at `path`, one of the target's or the state of one.
     [[nodiscard]] std::optional<FileId> fileAt(const std::filesystem::path &path) const;
 
-    // The file that a change goes to. Nothing for an option that can't be set in that scope.
-    [[nodiscard]] std::optional<FileId> fileOf(const ValueChange &change) const;
+    // The file that has the option in a scope. Nothing when it can't be set in that scope.
+    [[nodiscard]] std::optional<FileId> fileOf(std::size_t option, std::string_view monitor) const;
+    // Finds out again which files can't be written.
+    void findReadOnly();
+
+    // What the files hold, for the migrations.
+    [[nodiscard]] std::vector<FileTree> trees() const;
+    // The file that a migration means, which may not be there.
+    [[nodiscard]] FileId fileOf(std::string_view pathRoot, std::string monitor) const;
+    // The option of the target's schema that the key at `place` belongs to.
+    [[nodiscard]] std::optional<std::size_t> optionOf(const schema::Place &place) const;
 
     // The files of a group: the one it has, or that of each monitor that has one.
     [[nodiscard]] std::variant<std::vector<FileId>, FileProblem>
@@ -209,6 +277,11 @@ class TargetStore
                                                            OutsideChanges &found) const;
     [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
                                                     const json::Value &values) const;
+    // What one file sets, as values() has it.
+    [[nodiscard]] std::vector<schema::SavedValue> valuesIn(const FileId &id) const;
+    // Adds the options that the file sets to something else than `before`.
+    void addChanged(StoreResult &result, const FileId &id,
+                    const std::vector<schema::SavedValue> &before) const;
 
     // Checks the changes, and puts them in the values of their files.
     [[nodiscard]] Changed change(std::span<const ValueChange> changes) const;
@@ -216,9 +289,11 @@ class TargetStore
     // back.
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);
     [[nodiscard]] std::optional<StoreResult> plan(std::vector<NewFile> files, Plan &plan) const;
+    // Why the file may not be written at all, or nothing.
+    [[nodiscard]] std::optional<StoreResult> refuseWrite(const FileId &id) const;
     // Whether the file is still as the app knows it. Sets how it is about to change.
-    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change) const;
-    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan) const;
+    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change);
+    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan);
     [[nodiscard]] std::optional<StoreResult> writeAll(const Plan &plan,
                                                       const std::string &backupId);
 
@@ -231,9 +306,12 @@ class TargetStore
 
     std::map<FileId, Known> m_files; // as last read, also while a problem() keeps them from it
     std::vector<std::string> m_unsupported; // the folders that name no monitor
+    std::set<FileId> m_readOnly;            // those of m_files that can't be written
     std::optional<FileProblem> m_problem;
     bool m_loaded = false;
-    bool m_accepted = false;
+    // For each file of HyprConfig that something else changed, which version of it (versionOf()).
+    std::map<FileId, std::string> m_asked;           // the user was asked about, by the last save
+    std::map<FileId, std::string> m_accepted;        // the user agreed to replace
     std::vector<std::filesystem::path> m_newFolders; // since the app started
 };
 

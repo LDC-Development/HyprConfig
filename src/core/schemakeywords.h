@@ -121,6 +121,7 @@ inline constexpr auto kRootOnlyKeywords = std::to_array<std::string_view>({
     "x-apply",
     "x-tryFirst",
     "x-when",
+    "x-whenHint",
     "x-keywords",
     "x-advanced",
     "x-sensitive",

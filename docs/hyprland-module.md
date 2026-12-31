@@ -37,6 +37,7 @@ One, `hyprctl`:
 |---|---|---|
 | `hyprctl reload` | After a save, an undo or a migration that wrote the file, and to take back a change that was tried (§6) | 4 seconds, 4 KiB of output |
 | `hyprctl eval <calls>` | When the user tries a change of the monitors (§6) | 4 seconds, 4 KiB of output |
+| `hyprctl -j monitors` | At the start, and when Qt says that a monitor came, went, moved or changed its size | 3 seconds, 256 KiB of output |
 | `hyprctl -j --batch "configerrors;getoption <name>;…"` | When the app starts, after each operation, and when the user comes back to the window: as often as it takes to ask about every option, about 15 times (§5) | 2 seconds, 64 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
@@ -48,6 +49,8 @@ One, `hyprctl`:
   another. An option with any other path is not asked about.
 - The output of `reload` and `eval` is only compared with `ok`. That of the others is read as data
   (§5). None of it is ever logged.
+- That of `monitors` is untrusted text (`monitorreader.h`). The app takes the name, the place and
+  the size of each monitor, and uses none of it when a part is not as expected.
 
 The core also runs `hyprctl -j version` to find the version, and `hyprctl -j status` to find out which
 configuration Hyprland uses (`src/core/versiondetect.h`). All of them go through
