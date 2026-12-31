@@ -26,9 +26,18 @@ answer() {
 
 case "$*" in
 "-j version") echo '{"version": "0.57.2"}' ;;
-"-j monitors")
-    echo '[{"name": "DP-1", "width": 2560, "height": 1440, "x": 0, "y": 0, "scale": 1, "transform": 0},'
-    echo ' {"name": "HDMI-A-1", "width": 3840, "height": 2160, "x": 2560, "y": 0, "scale": 2, "transform": 0}]'
+"-j monitors all")
+    cat <<'END'
+[{"id": 0, "name": "DP-1", "description": "Example Corp. Wide 27", "disabled": false, "mirrorOf": "none",
+  "width": 2560, "height": 1440, "refreshRate": 143.97300, "x": 0, "y": 0, "scale": 1, "transform": 0,
+  "availableModes": ["2560x1440@143.97Hz", "2560x1440@59.95Hz", "1920x1080@60.00Hz"]},
+ {"id": 1, "name": "HDMI-A-1", "description": "Example Corp. TV 43", "disabled": false, "mirrorOf": "none",
+  "width": 3840, "height": 2160, "refreshRate": 60.00000, "x": 2560, "y": 0, "scale": 2, "transform": 0,
+  "availableModes": ["3840x2160@60.00Hz", "1920x1080@120.00Hz", "1920x1080@60.00Hz"]},
+ {"id": 2, "name": "eDP-1", "description": "Example Corp. Laptop", "disabled": true, "mirrorOf": "none",
+  "width": 1920, "height": 1080, "refreshRate": 60.00000, "x": 0, "y": 0, "scale": 1, "transform": 0,
+  "availableModes": ["1920x1080@60.00Hz"]}]
+END
     ;;
 "-j status") echo '{"configProvider": "lua", "backend": "wayland"}' ;;
 "-j --batch "*)

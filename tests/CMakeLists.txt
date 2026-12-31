@@ -88,7 +88,7 @@ hyprconfig_set_compile_options(fake_hyprctl_reload)
 add_executable(fake_hyprctl_monitors fakes/fake_version_program.cpp)
 target_compile_definitions(fake_hyprctl_monitors PRIVATE
     FAKE_NAME="fake_hyprctl_monitors"
-    "FAKE_ARGS=\"-j\", \"monitors\""
+    "FAKE_ARGS=\"-j\", \"monitors\", \"all\""
 )
 hyprconfig_set_compile_options(fake_hyprctl_monitors)
 
