@@ -314,11 +314,13 @@ same workspace.
 | `value`, required | `format: environment-value` | The second argument. |
 
 - The variables reach every program that Hyprland starts. Some variables make programs load code or
-  look for programs in another place, such as `LD_PRELOAD` and `PATH`. So the names are **a closed
-  list in the schema**: cursors, Qt, GTK, SDL and Electron on Wayland, scale, and the drivers of the
-  graphics card. A new name is a change of the schema, which both maintainers see.
+  look for programs in another place, such as `LD_PRELOAD` and `PATH`, and with `PROMPT_COMMAND` every
+  shell runs a command. So the names are **a closed list**, in the schema and in the module
+  (`agreedVariables()`): cursors, Qt, GTK, SDL and Electron on Wayland, scale, and the drivers of the
+  graphics card. The module leaves out any other name, so a schema alone can't add one. Both
+  maintainers have to agree to a new name.
 - `environment-value` has no `/` and no control character, so a value never names a file. The name of
-  a driver can then only lead to a driver that is installed.
+  a driver can then only lead to a driver that is installed. The module checks this too.
 - The third argument is never written. With it, Hyprland puts the name into a shell command.
 - A program only gets the variables when it starts, and one that is taken out of the file stays set
   until Hyprland restarts. So the option has `"x-apply": "restart"`.

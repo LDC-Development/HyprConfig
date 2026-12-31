@@ -3,6 +3,8 @@
 #include "core/json.h"
 #include "modules/hyprland/callfields.h"
 
+#include <span>
+#include <string_view>
 #include <vector>
 
 // The calls for the rules and the environment variables (docs/contracts/hyprland-lists.md §8 and
@@ -17,8 +19,13 @@ namespace hyprconfig::modules::hyprland {
 // `workspace_rules`: one `hl.workspace_rule` for each rule that changes something.
 [[nodiscard]] std::vector<ItemCall> workspaceRuleCalls(const core::json::Value &rules);
 
-// `variables`: one `hl.env` for each one. The schema has a closed list of names. Here, one that
-// can't be the name of a variable, or that the loader of programs reads (`LD_…`), is left out.
+// The names that `variables` can have. Everything that Hyprland starts gets them, and with some
+// others every shell runs a command. So they are here too, and not only in the schema: a new one is
+// a decision of both maintainers (§9).
+[[nodiscard]] std::span<const std::string_view> agreedVariables();
+
+// `variables`: one `hl.env` for each one. Any other name is left out, and so is a value that is no
+// `environment-value`.
 [[nodiscard]] std::vector<ItemCall> variableCalls(const core::json::Value &variables);
 
 } // namespace hyprconfig::modules::hyprland
