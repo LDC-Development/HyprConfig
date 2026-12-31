@@ -395,6 +395,24 @@ class TestTargetTrial : public QObject
         QCOMPARE(trying.count(), 2);
     }
 
+    // What the file already has of the other options is no part of a trial.
+    void onlyWhatIsTriedIsSent()
+    {
+        open();
+        QVERIFY(option("gap")->set(4).ok());
+        QVERIFY(m_target->save().ok());
+        finishSave();
+        QVERIFY(setScreens({screen("DP-1", 3)}));
+        startTrial();
+        QCOMPARE(m_module->trials.back().values,
+                 Lines{R"(screens = { { ["name"] = "DP-1", ["on"] = true, ["size"] = 3 } })"});
+        QVERIFY(m_target->keepTried().ok());
+        finishSave();
+        QFile file(m_own);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("return 2\n")); // the fake module writes how many
+    }
+
     void aTrialThatIsStopped()
     {
         open();
