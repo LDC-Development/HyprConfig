@@ -128,6 +128,8 @@ struct OutsideQuestion
         std::vector<std::string> path; // the keys that lead to the option in the target's config
         // Never null, and only there until askOutside() returns.
         const schema::ValueSchema *schema = nullptr;
+        // Its location joins, so nobody can ask whether it is set.
+        bool joins = false;
     };
 
     std::uint64_t number = 0; // a different one for each question
@@ -164,6 +166,14 @@ struct OutsideAnswer
     bool known = false;
     std::vector<Value> values; // one for each option of the question, in the same order
     UserConfig userConfig = UserConfig::Own;
+};
+
+// A change to try before any file has it (§5.4).
+struct Trial
+{
+    std::uint64_t number = 0; // a different one for each trial
+    // As render() would get them: those of the options with `x-tryFirst`. There may be none.
+    std::vector<StoredValue> values;
 };
 
 // A module lives in the GUI thread, like the bridge, so none of these functions waits for a program
@@ -203,9 +213,21 @@ class Module : public QObject
     // only for a module with ModuleInfo::hasOutsideConfig. One without it does not implement this.
     virtual void askOutside(const OutsideQuestion &question);
 
+    // Has the target use these values for a while. The answer is one tried(), and `ok` is false
+    // when the target did not take all of them. What it sends is made as in render(), and it
+    // writes no file. Only TrialCall (core/trialcall.h) calls this and endTrial(), and never while
+    // apply() or askOutside() has no answer. A module whose schemas have no `x-tryFirst` does not
+    // implement them.
+    virtual void tryValues(const Trial &trial);
+    // Has the target go back to what its files say, after a trial that was not saved. The answer
+    // is one trialEnded(). Both come later, and never from in here.
+    virtual void endTrial(std::uint64_t number);
+
   signals:
     void applied(const hyprconfig::core::ApplyResult &result);
     void outsideAnswered(const hyprconfig::core::OutsideAnswer &answer);
+    void tried(std::uint64_t number, bool ok);
+    void trialEnded(std::uint64_t number, bool ok);
 };
 
 } // namespace hyprconfig::core

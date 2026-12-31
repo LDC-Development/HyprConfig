@@ -59,6 +59,9 @@ void TargetBridge::openFiles(core::Module &module, const std::filesystem::path &
                                             std::move(clock));
     connect(&m_files->call, &core::ModuleCall::finished, this, &TargetBridge::finishApplied);
     connect(&m_files->outside, &core::OutsideCall::finished, this, &TargetBridge::finishOutside);
+    connect(&m_files->trial, &core::TrialCall::started, this, &TargetBridge::startCounting);
+    connect(&m_files->trial, &core::TrialCall::ended, this, &TargetBridge::finishTrial);
+    connect(&m_files->countdown, &QTimer::timeout, this, &TargetBridge::countDown);
     connect(&m_files->watch, &core::FileWatch::changed, this, &TargetBridge::readChangedFiles);
     m_files->watch.watch(m_files->store.placesToWatch());
     m_files->store.load();
@@ -155,6 +158,9 @@ EditResultValue TargetBridge::save()
     }
     if (!m_loaded->values.conflicts().empty()) {
         return EditResultValue::refused(core::IssueCode::UnresolvedConflicts);
+    }
+    if (hasUntried()) {
+        return EditResultValue::refused(core::IssueCode::NotTried);
     }
     if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
         return EditResultValue::refused(core::IssueCode::UntestedVersion);
@@ -266,6 +272,7 @@ void TargetBridge::run(const std::function<core::StoreResult()> &write)
 
     State next = m_state;
     if (done.outcome == core::StoreOutcome::Done) {
+        m_files->kept.clear();
         // All of them are in the files now, whatever form they have there, so none is left to put
         // back on top.
         m_loaded->values.discard();

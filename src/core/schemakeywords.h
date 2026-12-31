@@ -64,9 +64,10 @@ enum class Keyword : std::uint8_t
     MaxProperties,
     Order,
     ItemKey,
+    UniqueBy,
 };
 
-inline constexpr std::size_t kKeywordCount = static_cast<std::size_t>(Keyword::ItemKey) + 1;
+inline constexpr std::size_t kKeywordCount = static_cast<std::size_t>(Keyword::UniqueBy) + 1;
 
 using KeywordEntry = std::pair<std::string_view, Keyword>;
 
@@ -108,12 +109,17 @@ inline constexpr auto kKeywords = std::to_array<KeywordEntry>({
     {"maxProperties", Keyword::MaxProperties},
     {"x-order", Keyword::Order},
     {"x-itemKey", Keyword::ItemKey},
+    {"x-uniqueBy", Keyword::UniqueBy},
 });
+
+// §5.5: also a keyword of a field of a group. The reader of the group reads it.
+inline constexpr std::string_view kFieldCondition = "x-when";
 
 // §4: the keywords only an option's root may have. The catalog reads them.
 inline constexpr auto kRootOnlyKeywords = std::to_array<std::string_view>({
     "x-scopes",
     "x-apply",
+    "x-tryFirst",
     "x-when",
     "x-whenHint",
     "x-keywords",
@@ -206,8 +212,16 @@ readVersion(const json::Value &object, std::string_view name, std::optional<Vers
 [[nodiscard]] std::optional<SchemaError> readCount(const Members &members, Keyword keyword,
                                                    std::optional<std::size_t> &out);
 
+// Reads the value that a condition (§5.5, §8) compares with, or with `isList` the list of them,
+// from the member `at` of `node`. Each one must have the type `type` and, when `allowed`, an
+// `enum`, is not empty, be in it.
+[[nodiscard]] std::optional<SchemaError> readComparedValues(const json::Value &node, std::size_t at,
+                                                            bool isList, ScalarType type,
+                                                            std::span<const json::Value> allowed,
+                                                            std::vector<json::Value> &out);
+
 // Finds every keyword of the node. A key that is no keyword is UnknownKeyword, except a root-only
-// keyword at an option's root, which the catalog reads.
+// keyword at an option's root, which the catalog reads, and kFieldCondition on a field.
 [[nodiscard]] std::optional<SchemaError> findKeywords(const json::Value &node, NodeContext context,
                                                       Members &members);
 

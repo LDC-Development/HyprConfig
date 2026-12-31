@@ -736,6 +736,18 @@
       ]
     },
     {
+      "id": "displays",
+      "title": "Displays",
+      "description": "What each monitor shows, and where it is.",
+      "sections": [
+        {
+          "id": "monitors",
+          "title": "Monitors",
+          "options": ["monitors"]
+        }
+      ]
+    },
+    {
       "id": "graphics",
       "title": "Graphics",
       "description": "Color, HDR and how frames reach the screen. The defaults suit most computers.",
@@ -864,6 +876,103 @@
     }
   ],
   "options": {
+    "monitors": {
+      "$comment": "readOnly until the window can try a change first: docs/contracts/hyprland-lists.md §10.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "monitor": {"type": "string", "format": "monitor", "title": "Monitor"},
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "title": "Turned on",
+            "description": "A monitor that is off shows nothing, and no window goes there."
+          },
+          "mode": {
+            "type": "string",
+            "format": "monitor-mode",
+            "title": "Resolution and refresh rate",
+            "description": "Without one, the monitor uses the mode that it prefers."
+          },
+          "position": {
+            "type": "string",
+            "format": "monitor-position",
+            "title": "Place",
+            "description": "Where its top left corner is, next to the other monitors. Without one, it goes to the right of them."
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 4,
+            "title": "Size of everything",
+            "description": "2 makes everything twice as large. Without one, Hyprland chooses it.",
+            "x-step": 0.05
+          },
+          "rotation": {
+            "type": "integer",
+            "enum": [0, 1, 2, 3, 4, 5, 6, 7],
+            "x-enumLabels": [
+              "None",
+              "90 degrees",
+              "180 degrees",
+              "270 degrees",
+              "Mirrored",
+              "Mirrored, 90 degrees",
+              "Mirrored, 180 degrees",
+              "Mirrored, 270 degrees"
+            ],
+            "title": "Rotation"
+          },
+          "mirror": {
+            "type": "string",
+            "format": "monitor",
+            "title": "Same picture as",
+            "description": "Shows what another monitor shows."
+          },
+          "vrr": {
+            "type": "integer",
+            "enum": [0, 1, 2, 3],
+            "x-enumLabels": [
+              "Never",
+              "Always",
+              "With a full-screen app",
+              "With a full-screen game or video"
+            ],
+            "title": "Variable refresh rate",
+            "description": "For this monitor, instead of the setting for all of them."
+          },
+          "bit_depth": {
+            "type": "integer",
+            "enum": [8, 10],
+            "x-enumLabels": ["8 bits", "10 bits"],
+            "title": "Color depth",
+            "description": "10 bits shows finer colors, if the monitor can."
+          }
+        },
+        "x-order": [
+          "monitor",
+          "enabled",
+          "mode",
+          "position",
+          "scale",
+          "rotation",
+          "mirror",
+          "vrr",
+          "bit_depth"
+        ],
+        "required": ["monitor"]
+      },
+      "default": [],
+      "maxItems": 16,
+      "x-itemKey": "monitor",
+      "x-uniqueBy": ["monitor"],
+      "title": "Monitors",
+      "description": "Resolution, place and size for each monitor. One that is not here stays as Hyprland or your own files set it up.",
+      "x-tryFirst": true,
+      "readOnly": true,
+      "x-keywords": ["display", "screen", "resolution", "refresh rate", "scale", "rotation"]
+    },
     "general.gaps_in": {
       "$ref": "#/$defs/gaps",
       "default": {"top": 5, "right": 5, "bottom": 5, "left": 5},
@@ -4185,6 +4294,7 @@
   },
   "storage": {
     "bindings": {
+      "monitors": {"global": {"location": "calls", "path": ["calls", "monitors"]}},
       "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
       "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
       "general.float_gaps": {"global": {"location": "config", "path": ["general", "float_gaps"]}},

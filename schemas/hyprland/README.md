@@ -5,6 +5,11 @@
 | `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds`, `misc`, `render`, `xwayland`, `ecosystem`, `opengl`, `quirks` and `experimental` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble, `cursor.warp_on_monitor_change` and `layers` |
 
+Both also have the lists of [`docs/contracts/hyprland-lists.md`](../../docs/contracts/hyprland-lists.md),
+in the location `calls`: things that the user adds, such as `monitors`. They are the same in both files,
+but for what a comment there says. `monitors` is `readOnly` until the window can try a change before it
+saves it (#191).
+
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
 `scrolling.follow_focus`, `binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen`

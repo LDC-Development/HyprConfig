@@ -13,6 +13,10 @@
 // §6.8).
 namespace hyprconfig::core {
 
+// What is known before the target answers: nothing, but for the options in a location that joins.
+[[nodiscard]] std::vector<schema::OutsideValue>
+outsideBeforeAnswer(const schema::SchemaFile &schema);
+
 struct AskedOption
 {
     std::size_t index = 0; // in Catalog::options

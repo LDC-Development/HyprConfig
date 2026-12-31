@@ -25,4 +25,17 @@ std::optional<std::string> Module::render(const std::filesystem::path & /*path*/
 
 void Module::askOutside(const OutsideQuestion & /*question*/) {}
 
+void Module::tryValues(const Trial &trial)
+{
+    // Nothing was changed, so there is nothing to take back either.
+    QMetaObject::invokeMethod(
+        this, [this, number = trial.number] { emit tried(number, false); }, Qt::QueuedConnection);
+}
+
+void Module::endTrial(std::uint64_t number)
+{
+    QMetaObject::invokeMethod(
+        this, [this, number] { emit trialEnded(number, true); }, Qt::QueuedConnection);
+}
+
 } // namespace hyprconfig::core

@@ -31,6 +31,7 @@ defines a fake `example_shell` module with these locations:
 | `secrets` | json | global | | `secrets` | A separate file for tokens. |
 | `extras` | lua | global | | `extras` | A Lua file the shell reads. |
 | `extras_monitor` | lua | monitor | `keys` | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
+| `joined` | lua | global | | `joined` | What is there comes on top of what the user's own files have (it joins, contract §9.1). Only for the cases in `conformance/`: this file does not use it. |
 
 `locations.json`, next to this file, holds the same table for the tests and for
 `tools/check_schemas.py`.

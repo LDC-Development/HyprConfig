@@ -81,7 +81,9 @@ OutsideValue OptionValues::outside(std::size_t option) const
     if (m_outside.empty()) {
         return {.state = OutsideValue::State::NotSet, .value = nullptr};
     }
-    return isSaved(option) ? OutsideValue{} : m_outside[option];
+    const OutsideValue &outside = m_outside[option];
+    return isSaved(option) && outside.state != OutsideValue::State::Joins ? OutsideValue{}
+                                                                          : outside;
 }
 
 void OptionValues::setOutside(std::vector<OutsideValue> values)

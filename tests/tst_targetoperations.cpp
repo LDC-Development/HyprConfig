@@ -933,9 +933,10 @@ class TestTargetOperations : public QObject
         QVERIFY(!m_target->outsideConfigKnown());
         QCOMPARE(m_module->questions.size(), std::size_t{1});
         QStringList asked;
-        for (const auto &[path, schema] : m_module->questions.back().options) {
-            QVERIFY(schema != nullptr);
-            asked.append(QString::fromStdString(path.back()));
+        for (const core::OutsideQuestion::Option &asking : m_module->questions.back().options) {
+            QVERIFY(asking.schema != nullptr);
+            QVERIFY(!asking.joins);
+            asked.append(QString::fromStdString(asking.path.back()));
         }
         QCOMPARE(asked.join(u' '), QStringLiteral("size slow slower old gap tint"));
         QCOMPARE(option("gap")->outside(), OptionBridge::OutsideUnknown);

@@ -149,6 +149,13 @@ class TargetStore
     // files that HyprConfig owns, for whether they can be written.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
+    // The values for Module::tryValues(), before a save() of the same changes: those of the options
+    // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is
+    // not among them. Or why save() would refuse one of these changes. Needs a load() that worked,
+    // and reads and writes nothing.
+    [[nodiscard]] std::variant<std::vector<StoredValue>, std::vector<Issue>>
+    valuesToTry(std::span<const ValueChange> changes) const;
+
     // Writes the changes, each made from what values() has. Before that:
     // 1. checks them (changeValues()). Failed, with the issues. In a file that HyprConfig owns,
     //    that includes a part of the value that was already wrong;
@@ -226,6 +233,13 @@ class TargetStore
         json::Value values;
         std::optional<std::filesystem::perms> limit; // of the permissions, when it is a new file
     };
+    // What a save changes, or why it can't.
+    struct Changed
+    {
+        std::vector<NewFile> files; // only those that become different
+        std::set<std::size_t> options;
+        std::vector<Issue> issues;
+    };
     struct Plan;
 
     [[nodiscard]] std::filesystem::path pathOfFile(const FileId &id) const;
@@ -269,6 +283,8 @@ class TargetStore
     void addChanged(StoreResult &result, const FileId &id,
                     const std::vector<schema::SavedValue> &before) const;
 
+    // Checks the changes, and puts them in the values of their files.
+    [[nodiscard]] Changed change(std::span<const ValueChange> changes) const;
     // The steps of a save. Each says why it stops, and then nothing was written, or it was put
     // back.
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);

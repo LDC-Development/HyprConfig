@@ -5,6 +5,7 @@
 #include "core/bridge/targetbridge.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
+#include "core/schemabindings.h"
 #include "core/valuecheck.h"
 
 #include <optional>
@@ -164,6 +165,12 @@ QString OptionBridge::until() const
     return m_option.until ? toQString(*m_option.until) : QString();
 }
 
+bool OptionBridge::joins() const
+{
+    const std::optional<schema::Place> &place = m_target->bindingAt(m_index).global;
+    return place.has_value() && place->joins;
+}
+
 OptionBridge::Source OptionBridge::effectiveSource() const
 {
     switch (m_state.effective.source) {
@@ -187,6 +194,7 @@ OptionBridge::Outside OptionBridge::outside() const
 {
     switch (m_state.outside.state) {
     case schema::OutsideValue::State::NotSet:
+    case schema::OutsideValue::State::Joins:
         return NotSetOutside;
     case schema::OutsideValue::State::Set:
         return SetOutside;

@@ -193,17 +193,33 @@ class TestOptionQuery : public QObject
         reply("configerrors", kNoErrors);
     }
 
-    // Every option of the schemas has a form that Hyprland can answer in, and a name.
+    // Every option of the schemas has a form that Hyprland can answer in, and a name. The lists
+    // are no options of Hyprland, so nobody asks about them.
     void everyOptionHasAForm()
     {
         for (const schema::SchemaFile &file : schemas()) {
             for (std::size_t i = 0; i < file.catalog.options.size(); ++i) {
                 const schema::Option &option = file.catalog.options[i];
-                QVERIFY2(answerForm(option.value).has_value(), option.id.c_str());
                 const auto &place = file.bindings[i].global;
+                const bool joins = place && place->joins;
                 QVERIFY2(place && optionName(place->path).has_value(), option.id.c_str());
+                QVERIFY2(joins || answerForm(option.value).has_value(), option.id.c_str());
             }
         }
+    }
+
+    void listsAreNotAskedAbout()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        core::OutsideQuestion question = questionAbout({"decoration.rounding", "monitors"});
+        question.options.at(1).joins = true;
+        reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
+        const OutsideAnswer said = ask(module, question);
+        QVERIFY(said.known);
+        QCOMPARE(said.values.size(), std::size_t{2});
+        QCOMPARE(said.values.at(0).state, State::Set);
+        QCOMPARE(said.values.at(1).state, State::Unknown);
+        QCOMPARE(calls(), QByteArray("-j --batch configerrors;getoption decoration.rounding\n"));
     }
 
     void namesAreOnlyNames()

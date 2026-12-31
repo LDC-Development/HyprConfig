@@ -104,6 +104,8 @@ class OptionBridge : public QObject
     Q_PROPERTY(QString since READ since CONSTANT)
     Q_PROPERTY(QString until READ until CONSTANT)
     Q_PROPERTY(QVariant defaultValue READ defaultValue CONSTANT)
+    Q_PROPERTY(bool tryFirst READ tryFirst CONSTANT)
+    Q_PROPERTY(bool joins READ joins CONSTANT)
     // §6.3
     Q_PROPERTY(bool inScope READ inScope NOTIFY inScopeChanged)
     Q_PROPERTY(bool isSet READ isSet NOTIFY isSetChanged)
@@ -191,6 +193,8 @@ class OptionBridge : public QObject
     [[nodiscard]] QString since() const;
     [[nodiscard]] QString until() const;
     [[nodiscard]] QVariant defaultValue() const { return m_schema.defaultValue(); }
+    [[nodiscard]] bool tryFirst() const { return m_option.tryFirst; }
+    [[nodiscard]] bool joins() const;
 
     [[nodiscard]] bool inScope() const { return m_state.inScope; }
     [[nodiscard]] bool isSet() const { return m_state.value != nullptr; }

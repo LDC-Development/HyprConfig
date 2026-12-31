@@ -5,7 +5,7 @@
 # change it there.
 #
 # Its Hyprland loads the hyprconfig.lua of the build tree, and the user has set the rounding of the
-# windows in a file of their own.
+# windows in a file of their own. It takes every change that is tried, and does nothing with it.
 
 # The answer to one request of a batch.
 answer() {
@@ -41,7 +41,7 @@ case "$*" in
     done
     echo
     ;;
-"reload") echo ok ;;
+"reload" | "eval "*) echo ok ;;
 *)
     echo "fake-hyprctl: it does not know this call" >&2
     exit 64

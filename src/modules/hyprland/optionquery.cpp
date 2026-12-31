@@ -50,6 +50,9 @@ OptionQuery::OptionQuery(const core::OutsideQuestion &question, QString hyprctl,
     m_answer.values.resize(question.options.size()); // all unknown
     for (std::size_t i = 0; i < question.options.size(); ++i) {
         const core::OutsideQuestion::Option &option = question.options[i];
+        if (option.joins) {
+            continue; // Hyprland has no option of this name
+        }
         auto name = optionName(option.path);
         if (name && kErrorsBytes + bytesFor(*name) <= kMaxRequestBytes) {
             m_options.push_back(

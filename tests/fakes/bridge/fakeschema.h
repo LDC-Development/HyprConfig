@@ -136,6 +136,12 @@ class FakeValueSchema : public QObject
         Identifier,
         HyprlandOption,
         Regex,
+        KeyCombination,
+        MonitorMode,
+        MonitorPosition,
+        InputDevice,
+        GlobalShortcut,
+        EnvironmentValue,
     };
     Q_ENUM(Format)
     enum Unit : std::uint8_t

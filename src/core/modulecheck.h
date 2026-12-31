@@ -18,15 +18,15 @@ inline constexpr std::size_t kMaxModuleIdLength = 32;
 
 enum class ModuleMistake : std::uint8_t
 {
-    BadId,          // not a lowercase letter and then lowercase letters, digits and `_`, at most
-                    // kMaxModuleIdLength in all; or the id of another module too
-    FileCount,      // not one file for each location
-    BadPath,        // not absolute, or has a part that is empty, `.` or `..`
-    OutsideConfig,  // not inside the user's config folder
-    BadFileName,    // not one plain name, or not set exactly when each monitor has a file
-    WrongFormat,    // a file of the target that is not JSON, or one of HyprConfig that is neither
-                    // JSON nor Lua
-    NotOurName,     // a file of HyprConfig not called `hyprconfig.lua` or `hyprconfig.json`
+    BadId,         // not a lowercase letter and then lowercase letters, digits and `_`, at most
+                   // kMaxModuleIdLength in all; or the id of another module too
+    FileCount,     // not one file for each location
+    BadPath,       // not absolute, or has a part that is empty, `.` or `..`
+    OutsideConfig, // not inside the user's config folder
+    BadFileName,   // not one plain name, or not set exactly when each monitor has a file
+    WrongFormat,   // a file of the target that is not JSON, or where a location joins, or a file of
+                   // HyprConfig that is neither JSON nor Lua
+    NotOurName,    // a file of HyprConfig not called `hyprconfig.lua` or `hyprconfig.json`
     DifferentFiles, // locations with the same path root that do not have the same file
     SharedFile,     // two path roots, or two modules, with the same file
 };

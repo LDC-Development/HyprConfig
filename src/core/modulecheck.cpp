@@ -77,6 +77,9 @@ std::optional<ModuleMistake> mistakeIn(const schema::Location &location, const L
     if (location.format != schema::FileFormat::Json && (!isOurs || !isLua)) {
         return WrongFormat;
     }
+    if (location.joins && !isOurs) {
+        return WrongFormat;
+    }
     const std::string name = isForEach ? file.fileName : file.path.filename().string();
     if (isOurs && name != "hyprconfig.lua" && name != "hyprconfig.json") {
         return NotOurName;

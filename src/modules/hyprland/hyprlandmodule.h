@@ -4,10 +4,13 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <QObject>
+#include <QStringList>
 #include <span>
 #include <string>
 
@@ -21,15 +24,16 @@ class OptionQuery;
 // core gives up on a module after 5 (core/modulecall.h), so the module answers before that.
 inline constexpr std::chrono::milliseconds kReloadTimeout{4000};
 
-// The most that is read from it. The answer is one word, or one line about what went wrong.
+// The most that is read from it. The answer is one word, or some lines about what went wrong.
 inline constexpr std::size_t kMaxReloadOutputBytes = std::size_t{4} * 1024;
 
 // Hyprland, as the core sees it (docs/contracts/module-interface.md, docs/hyprland-module.md). It
 // has one file, `<config>/hypr/hyprconfig.lua`, which only HyprConfig writes.
 //
 // It never opens a file. Of the user's own config, it only looks whether Caelestia's hypr-user.lua
-// is there. The only program it starts is
-// `hyprctl`, with the one argument `reload` or as in OptionQuery (modules/hyprland/optionquery.h).
+// is there. The only program it starts is `hyprctl`: with the one argument `reload`, with `eval`
+// and the text of trialRequest() (modules/hyprland/trialrequest.h), or as in OptionQuery
+// (modules/hyprland/optionquery.h).
 class HyprlandModule : public core::Module
 {
     Q_OBJECT
@@ -44,7 +48,7 @@ class HyprlandModule : public core::Module
     HyprlandModule &operator=(HyprlandModule &&) = delete;
     ~HyprlandModule() override;
 
-    // Instead of kReloadTimeout. For tests.
+    // Instead of kReloadTimeout, also for `hyprctl eval`. For tests.
     void setReloadTimeout(std::chrono::milliseconds timeout);
     // Instead of core::kOutsideTimeLimit. For tests.
     void setOutsideTimeLimit(std::chrono::milliseconds limit);
@@ -66,7 +70,15 @@ class HyprlandModule : public core::Module
     // gives no answer: the core has gone on without it.
     void askOutside(const core::OutsideQuestion &question) override;
 
+    // Has Hyprland make the calls of these values now, and then forget them: it loads its files
+    // again.
+    void tryValues(const core::Trial &trial) override;
+    void endTrial(std::uint64_t number) override;
+
   private:
+    // Runs `hyprctl` with these arguments, and tells whether Hyprland answered that it did it.
+    void ask(const QStringList &arguments, const std::function<void(bool done)> &tell);
+
     core::ModuleInfo m_info;
     std::filesystem::path m_caelestiaUserFile; // the Caelestia dotfiles make it, and load it last
     std::unique_ptr<OptionQuery> m_query;      // the last one, which may still run

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Status** | Describes the code in `src/modules/hyprland/`. Not a contract. Owner: Nullzeiger (`docs/team.md`). |
-| **Issues** | #15 (writing and reloading), #75 (values set outside HyprConfig) |
-| **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-23 and 2026-12-24. Both behave the same in everything below. |
+| **Issues** | #15 (writing and reloading), #75 (values set outside HyprConfig), #190 (lists, and trying a change) |
+| **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-23, 2026-12-24 and 2026-12-27. Both behave the same in everything below. |
 
-Everything about Hyprland below comes from reading its source (§6). Nothing was tested with a real
+Everything about Hyprland below comes from reading its source (§7). Nothing was tested with a real
 Hyprland yet. Points marked **(lab)** must be confirmed in the test lab.
 
 The contracts win over this file.
@@ -16,8 +16,15 @@ The contracts win over this file.
 ## 1. The file
 
 The module has one file, `<config>/hypr/hyprconfig.lua`. Only HyprConfig writes it, always whole:
-one call of `hl.config` with the values that the user changed. The core writes it. The module only
-makes its text (`configtext.h`).
+one call of `hl.config` with the values that the user changed, and the calls for the lists, such as
+one `hl.monitor` for each monitor. The core writes it. The module only makes its text
+(`configtext.h`).
+
+**The lists** ([`contracts/hyprland-lists.md`](contracts/hyprland-lists.md)) are options in the
+location `calls`. `listcalls.h` turns each one into its calls, one on each line. The function of
+Hyprland and the names of its fields are fixed text there, of a type that only takes literals
+(`core/luacall.h`), so no name from a schema or a value can become code. A list that the module does
+not know makes a save fail, and a test checks that it knows all of them.
 
 The user's own config loads it with `require("hyprconfig")`. The app shows that line and never
 opens the user's files (`CLAUDE.md`).
@@ -28,18 +35,20 @@ One, `hyprctl`:
 
 | Call | When | Limits |
 |---|---|---|
-| `hyprctl reload` | After a save, an undo or a migration that wrote the file | 4 seconds, 4 KiB of output |
+| `hyprctl reload` | After a save, an undo or a migration that wrote the file, and to take back a change that was tried (§6) | 4 seconds, 4 KiB of output |
+| `hyprctl eval <calls>` | When the user tries a change of the monitors (§6) | 4 seconds, 4 KiB of output |
 | `hyprctl -j monitors` | At the start, and when Qt says that a monitor came, went, moved or changed its size | 3 seconds, 256 KiB of output |
 | `hyprctl -j --batch "configerrors;getoption <name>;…"` | When the app starts, after each operation, and when the user comes back to the window: as often as it takes to ask about every option, about 15 times (§5) | 2 seconds, 64 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
-- There is no shell, and nothing from the user or from their files goes into a call.
+- There is no shell, and nothing from the user or from their files goes into a call, but for `eval`
+  (§6).
 - In the questions, the names are the only part that changes. Each comes from the schema that the app ships: the path
   of the option, joined with `.`. Each part of it may only have letters, digits and `_`, and does not
   start with a digit, so it can't be read as a flag, or as the end of a request and the start of
   another. An option with any other path is not asked about.
-- The output of `reload` is only compared with `ok`. That of the others is read as data (§5). None
-  of it is ever logged.
+- The output of `reload` and `eval` is only compared with `ok`. That of the others is read as data
+  (§5). None of it is ever logged.
 - That of `monitors` is untrusted text (`monitorreader.h`). The app takes the name, the place and
   the size of each monitor, and uses none of it when a part is not as expected.
 
@@ -117,6 +126,9 @@ it. So each call asks for the errors too, and nothing is known when there is one
 or when one gets no answer in 2 seconds. The same goes when all of it takes longer than 30 seconds,
 and then the module stops asking. A newer question or a save ends the one before.
 
+**The lists are not asked about.** They are no options of Hyprland, and what the user's own files have
+comes on top of them.
+
 **One option that can't be read is unknown,** and the others still count. The answer must be the
 whole JSON object with just the three members above, for the option that was asked about, with the
 value in the member that the type of the schema expects:
@@ -157,7 +169,31 @@ exists. It never opens it.
   that file.
 - **(lab)**: how long the calls take on a real system, and that they do not make Hyprland stutter.
 
-## 6. Where this is in Hyprland's source
+## 6. Trying a change of the monitors
+
+The core has the user try a change of the monitors before any file has it, and counts down (bridge
+contract §8.4). The module gives Hyprland the same calls that the file would have, on one line
+(`trialrequest.h`):
+
+```sh
+hyprctl eval 'hl.monitor({ output = "DP-1", disabled = false, scale = 1.25 }); hl.monitor({ … })'
+```
+
+Hyprland uses them at once and answers `ok`, or a line for each mistake. `hyprctl reload` takes them
+back: Hyprland forgets everything that it did not read from its files.
+
+- **The text has no `/`.** `hyprctl` and Hyprland look for `/` and a word anywhere in a request to
+  tell what it asks for, so `/dispatch` inside a text would count as another request. No valid value of
+  these lists has one. The module looks once more, and does not send a text with one.
+- **Its length is never a multiple of 1023** with what `hyprctl` puts in front of it, for the reason of
+  §5. When it is, there is one more space at the end.
+- **What is taken away can't be tried.** Hyprland joins the calls for the same monitor. So an item that
+  the user removed, or a field that they took out of an item, keeps its old value until the save.
+- When Hyprland does not answer `ok`, it may still have taken a part. So the core always asks for the
+  reload.
+- **(lab)**: that a monitor without a picture comes back after the 15 seconds.
+
+## 7. Where this is in Hyprland's source
 
 - Watching: `src/config/shared/inotify/ConfigWatcher.cpp`. `getConfigPaths()` gives the files that
   were loaded; `src/config/supplementary/propRefresher/PropRefresher.cpp` renews the watches.
@@ -172,4 +208,8 @@ exists. It never opens it.
   `src/ipc/s1/Unix.cpp`, which does not wait for more.
 - Which configuration: `getMainConfigPath()` in `src/config/supplementary/jeremy/Jeremy.cpp` chooses
   the file, and `src/helpers/SystemInfo.cpp` answers `status`.
-- The program: `hyprctl/src/main.cpp`. It waits 5 seconds for an answer.
+- The program: `hyprctl/src/main.cpp`. It waits 5 seconds for an answer. It also has the words that it
+  looks for in a request.
+- Trying: `evalRequest()`, next to `reloadRequest()`, and `eval()` in
+  `src/config/lua/ConfigManager.cpp`. The calls of the lists:
+  [`contracts/hyprland-lists.md`](contracts/hyprland-lists.md) §11.

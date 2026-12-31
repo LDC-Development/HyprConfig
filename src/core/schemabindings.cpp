@@ -51,6 +51,13 @@ class BindingReader
             if (auto failure = readEntry(node, Scope::Global, contents, binding.global)) {
                 return failure;
             }
+            const bool joins = binding.global.has_value() && binding.global->joins;
+            if (option.tryFirst && !joins) {
+                const std::size_t at = memberIndex(node, "global");
+                return inChild(error(SchemaErrorCode::WrongLocationScope,
+                                     memberIndex(node.members()[at].value, "location")),
+                               at);
+            }
         }
         if (option.monitor) {
             if (auto failure = readEntry(node, Scope::Monitor, contents, binding.monitor)) {
@@ -170,7 +177,8 @@ std::optional<Locations> makeLocations(std::vector<Location> locations)
 {
     for (auto one = locations.begin(); one != locations.end(); ++one) {
         if (!isId(one->id) || !isId(one->pathRoot) ||
-            one->monitorsIn.has_value() != (one->scope == Scope::Monitor)) {
+            one->monitorsIn.has_value() != (one->scope == Scope::Monitor) ||
+            (one->joins && one->scope != Scope::Global)) {
             return std::nullopt;
         }
         const bool clashes = std::any_of(locations.begin(), one, [one](const Location &other) {

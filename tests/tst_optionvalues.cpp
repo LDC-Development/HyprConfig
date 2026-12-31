@@ -204,6 +204,7 @@ class TestOptionValues : public QObject
     void oldCommandsAreNotWrittenBack();
     void randomMerges();
     void setOutside();
+    void optionsThatJoin();
 };
 
 void TestOptionValues::inheritance()
@@ -884,6 +885,23 @@ void TestOptionValues::setOutside()
     QCOMPARE(values.outside(indexOf("margins")).state, State::Unknown);
     QVERIFY(values.reset(indexOf("margins"), "").empty());
     QCOMPARE(from(values, "margins"), ValueSource::Unknown);
+}
+
+// What the user's files have comes on top of the option, so nothing sets it outside, also while the
+// file sets it (ui-bridge §6.9).
+void TestOptionValues::optionsThatJoin()
+{
+    using State = OutsideValue::State;
+    OptionValues values = valuesOf({{"margins", "", R"({"a": 5})"}});
+    std::vector<OutsideValue> outside(catalog().options.size());
+    outside[indexOf("margins")].state = State::Joins;
+    outside[indexOf("size")].state = State::Joins;
+    values.setOutside(std::move(outside));
+    QCOMPARE(values.outside(indexOf("margins")).state, State::Joins);
+    QCOMPARE(values.effective(indexOf("margins"), "").source, ValueSource::Scope);
+    QCOMPARE(values.effective(indexOf("size"), "").source, ValueSource::Default);
+    QVERIFY(values.reset(indexOf("margins"), "").empty());
+    QCOMPARE(values.effective(indexOf("margins"), "").source, ValueSource::Default);
 }
 
 } // namespace

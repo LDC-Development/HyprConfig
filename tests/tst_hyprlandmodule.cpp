@@ -10,6 +10,7 @@
 #include "core/schemabindings.h"
 #include "core/versiondetect.h"
 #include "modules/hyprland/configtext.h"
+#include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/hyprlandmodule.h"
 
 #include <algorithm>
@@ -131,10 +132,16 @@ class TestHyprlandModule : public QObject
         QVERIFY(info.versionCheck.program == m_hyprctl);
         QVERIFY(info.versionCheck.versionFile.empty());
 
-        QCOMPARE(info.files.size(), std::size_t{1});
-        QVERIFY(info.files.front().path == m_file);
-        QVERIFY(info.files.front().fileName.empty());
-        QCOMPARE(info.files.front().owner, core::FileOwner::HyprConfig);
+        // Two locations in one file: the options, and the lists that join what the user has.
+        QCOMPARE(info.locations.all().size(), std::size_t{2});
+        QVERIFY(!info.locations.all()[modules::hyprland::kConfigLocation].joins);
+        QVERIFY(info.locations.all()[modules::hyprland::kCallsLocation].joins);
+        QCOMPARE(info.files.size(), std::size_t{2});
+        for (const core::LocationFile &file : info.files) {
+            QVERIFY(file.path == m_file);
+            QVERIFY(file.fileName.empty());
+            QCOMPARE(file.owner, core::FileOwner::HyprConfig);
+        }
 
         const std::array<const core::ModuleInfo *, 1> all = {&info};
         const auto mistakes = core::checkModules(all, m_config);
@@ -257,6 +264,39 @@ class TestHyprlandModule : public QObject
         std::ranges::sort(numbers);
         QCOMPARE(numbers, (std::vector<std::uint64_t>{1, 2}));
         QCOMPARE(calls(), QByteArray("reload\nreload\n"));
+    }
+
+    // Trying a change is in tst_hyprlandlists.cpp. Here: what never reaches hyprctl.
+    void aTrialThatCannotBeSent()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        std::vector<std::pair<std::uint64_t, bool>> answers;
+        connect(&module, &core::Module::tried, this,
+                [&answers](std::uint64_t number, bool ok) { answers.emplace_back(number, ok); });
+        const auto trial = [](std::uint64_t number, const char *monitor) {
+            auto parsed = core::json::parse(monitor, {.maxBytes = 64, .maxDepth = 3});
+            auto *value = std::get_if<core::json::Value>(&parsed);
+            core::Trial made{.number = number, .values = {}};
+            made.values.push_back({
+                .location = modules::hyprland::kCallsLocation,
+                .path = {modules::hyprland::kCallsKey, "monitors"},
+                .monitorAt = {},
+                .value = value != nullptr ? std::move(*value) : core::json::Value(),
+            });
+            return made;
+        };
+        module.tryValues({.number = 1, .values = {}}); // nothing to send, so nothing goes wrong
+        module.tryValues(trial(2, "[]"));
+        module.tryValues(trial(3, R"([{"monitor": "/dispatch exit"}])"));
+        QVERIFY(answers.empty()); // never from inside the call
+        QTRY_COMPARE(answers.size(), std::size_t{3});
+        const std::vector<std::pair<std::uint64_t, bool>> expected = {
+            {1, true},
+            {2, true},
+            {3, false},
+        };
+        QCOMPARE(answers, expected);
+        QCOMPARE(calls(), QByteArray());
     }
 
     void throughTheCore()

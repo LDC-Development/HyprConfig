@@ -169,6 +169,7 @@ std::optional<SchemaError> readPlace(const json::Value &node, const Locations &l
         return error(SchemaErrorCode::UnknownLocation, memberIndex(node, "location"));
     }
     place.location = *location;
+    place.joins = locations.all()[*location].joins;
     if (locations.all()[*location].format == FileFormat::Lua) {
         for (std::size_t i = 0; i < place.path.size(); ++i) {
             if (i != place.monitorAt && !isLuaPathSegment(place.path[i])) {
