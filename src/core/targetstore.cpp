@@ -640,8 +640,7 @@ std::vector<WrittenCommand> TargetStore::commandsWith(const FileId &id,
     }
     return writtenCommands(m_module, pathForModule(id),
                            valuesToRender(m_schema, m_module.info().locations, m_version,
-                                          group.pathRoot, values, id.monitor),
-                           m_schema.catalog);
+                                          group.pathRoot, values, id.monitor));
 }
 
 std::vector<ChosenCommand> TargetStore::commandsNow(const FileId &id) const

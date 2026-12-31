@@ -1193,6 +1193,9 @@ Rules:
 - Edit an option with `tryFirst` only on a page that offers the trial (§8.4).
 - Before the user confirms a command that they chose, show all of it as plain text, never cut, and say
   when it also works on the lock screen (§8.5). Never confirm one on your own.
+- Show a command from left to right, whatever letters it has: put U+202D in front of it, only on the
+  screen. Otherwise a Hebrew or Arabic letter turns the words around it, and the user reads another order
+  than the one that runs.
 - Treat every value from a property as a copy. Change values only through the edit methods.
 - Convert colors with `Core.toColor` and `Core.fromColor`.
 - Show `message` for any issue, including codes the UI does not know, and treat an enum value
