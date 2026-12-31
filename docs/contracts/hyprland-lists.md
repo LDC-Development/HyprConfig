@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft, version 1 (issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). Needs the approval of both maintainers. |
+| **Status** | Approved, version 1 (issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). Both maintainers (Nullzeiger, Cmos) approved it in [PR #212](https://github.com/LDC-Development/HyprConfig/pull/212). |
 | **Connects** | The schemas of Hyprland ↔ the Hyprland module ↔ the UI |
 | **Depends on** | [`schema-format.md`](schema-format.md) with amendment 10, [`module-interface.md`](module-interface.md) with amendment 4, [`ui-bridge.md`](ui-bridge.md) with amendment 6 |
 | **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-27 (§11) |
@@ -360,14 +360,13 @@ show the option. `monitors` is the exception: those controls can't try a change,
 
 ---
 
-## 12. Questions for Cmos
+## 12. Decided in the review
 
-1. **Variables.** A closed list is the careful choice, and it can grow later. Is a name missing that
-   people on your computers need?
+1. **Variables.** The closed list is enough for now. `GSK_RENDERER` could come later.
 2. **The speed of all animations** replaces the animations that the user's own files set, also those
-   of the Caelestia dotfiles. Setting only Hyprland's `global` animation would keep them, but it
-   changes almost nothing in most configurations. Is replacing them fine?
-3. **15 seconds** to keep a change of the monitors. KDE and GNOME use about the same. Fine for you?
+   of the Caelestia dotfiles, and the text of the option says so. Setting only Hyprland's `global`
+   animation would keep them, but it changes almost nothing in most configurations.
+3. **15 seconds** to keep a change of the monitors, about the same as in KDE and GNOME.
 
 ---
 

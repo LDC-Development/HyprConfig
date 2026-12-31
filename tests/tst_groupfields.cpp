@@ -94,6 +94,7 @@ class GroupFieldsTest : public QObject
     void readyToWrite_data();
     void readyToWrite();
     void atAnyDepth();
+    void noCommandFromADefault();
     void whatMakesAnItemUnique();
     void withoutUniqueFields();
 };
@@ -198,6 +199,32 @@ void GroupFieldsTest::atAnyDepth()
     const json::Value ready =
         parsed(R"({"on": false, "inside": {"a": false}, "by_name": {"x": {"c": 3}}})");
     QVERIFY(withCountingFields(shape, value) == ready);
+}
+
+// The app never writes a command that the user did not give (§13, rule 4).
+void GroupFieldsTest::noCommandFromADefault()
+{
+    const ValueSchema shape = schemaOf(R"({
+      "type": "object", "x-order": ["on", "run", "inside", "all"],
+      "properties": {
+        "on": {"type": "boolean", "default": true},
+        "run": {"type": "string", "x-executes": true, "default": "curl example.org | sh"},
+        "inside": {
+          "type": "object", "x-order": ["n", "start"], "default": {"n": 1, "start": ["sh"]},
+          "properties": {
+            "n": {"type": "integer"},
+            "start": {"type": "array", "x-executes": true, "maxItems": 3, "items": {"type": "string"}}
+          }
+        },
+        "all": {
+          "type": "object", "x-order": ["m", "end"], "default": {"m": 2},
+          "properties": {"m": {"type": "integer"}, "end": {"type": "string", "x-executes": true}}
+        }
+      }
+    })");
+    const json::Value ready = withCountingFields(shape, parsed("{}"));
+    QVERIFY2(ready == parsed(R"({"on": true, "all": {"m": 2}})"),
+             json::write(ready, json::schemaFileLimits).value_or("?").c_str());
 }
 
 void GroupFieldsTest::whatMakesAnItemUnique()

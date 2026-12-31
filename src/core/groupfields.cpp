@@ -2,6 +2,7 @@
 
 #include "core/scalarcheck.h"
 #include "core/scalarschema.h"
+#include "core/valueedit.h"
 
 #include <algorithm>
 #include <array>
@@ -104,7 +105,9 @@ json::Value withCountingFields(const ValueSchema &schema, const json::Value &val
         for (std::size_t i = 0; i < shape.fields.size(); ++i) {
             const Field &field = shape.fields[i];
             const json::Value *part = valueOfField(field, value);
-            if (part != nullptr && fieldCounts(shape, i, value)) {
+            // What the item has holds no command: the app writes none (isRendered()).
+            if (part != nullptr && fieldCounts(shape, i, value) &&
+                sameCommands(*field.schema, nullptr, part)) {
                 members.push_back(
                     {.key = field.name, .value = withCountingFields(*field.schema, *part)});
             }
