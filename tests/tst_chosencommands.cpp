@@ -62,7 +62,7 @@ constexpr std::string_view kSchema = R"j({
   "title": "Test",
   "versions": { "min": "1.0.0", "max": "2.0.0" },
   "groups": [ { "id": "all", "title": "All", "sections": [ { "id": "main", "options": [
-    "tasks", "gap", "screens"
+    "tasks", "gap", "screens", "starts"
   ] } ] } ],
   "options": {
     "tasks": {
@@ -82,13 +82,21 @@ constexpr std::string_view kSchema = R"j({
     "screens": {
       "type": "array", "default": [], "maxItems": 5, "title": "Screens", "x-tryFirst": true,
       "items": { "type": "integer" }
+    },
+    "starts": {
+      "type": "array", "default": [], "maxItems": 5, "title": "Starts",
+      "items": {
+        "type": "object", "required": ["run"],
+        "properties": { "run": { "type": "string", "format": "command", "title": "Command" } }
+      }
     }
   },
   "storage": {
     "bindings": {
       "tasks": { "global": { "location": "calls", "path": ["calls", "tasks"] } },
       "gap": { "global": { "location": "own", "path": ["gap"] } },
-      "screens": { "global": { "location": "calls", "path": ["calls", "screens"] } }
+      "screens": { "global": { "location": "calls", "path": ["calls", "screens"] } },
+      "starts": { "global": { "location": "calls", "path": ["calls", "starts"] } }
     }
   }
 })j";
@@ -186,8 +194,9 @@ class TaskModule : public FakeModule
                     lines.emplace_back("note(" + core::luaValue(*note).value_or("?") + ")",
                                        core::RenderedItem{.value = i, .item = k});
                 }
-                if (isTrue(task, "on")) {
-                    lines.emplace_back("run(" + core::luaValue(*task.find("run")).value_or("?") +
+                const json::Value *run = task.find(values[i].commandField.value_or(""));
+                if (isTrue(task, "on") && run != nullptr) {
+                    lines.emplace_back("run(" + core::luaValue(*run).value_or("?") +
                                            (isTrue(task, "locked") ? ", locked)" : ")"),
                                        core::RenderedItem{.value = i, .item = k});
                 }
@@ -275,11 +284,10 @@ class ChosenCommandsTest : public QObject
     {
         QStringList all;
         for (const ChosenCommandValue &one : m_target->commandsToConfirm()) {
-            if (one.option != option("tasks")) {
-                return QStringLiteral("another option");
-            }
+            const bool isTask = one.option == option("tasks");
             all.append(
-                QStringLiteral("%1 (%2%3)")
+                QStringLiteral("%1%2 (%3%4)")
+                    .arg(isTask ? QString() : one.option->id() + QStringLiteral(": "))
                     .arg(one.command)
                     .arg(one.item)
                     .arg(one.onLockScreen ? QStringLiteral(", on the lock screen") : QString()));
@@ -424,6 +432,17 @@ class ChosenCommandsTest : public QObject
         if (taken && !waiting.isEmpty()) {
             QCOMPARE(codesOf(m_target->save()), Codes{IssueCode::CommandNotConfirmed});
         }
+    }
+
+    // What may run with a shortcut is not what may run at every start.
+    void theSameCommandInAnotherOption()
+    {
+        open();
+        saveConfirmed(R"([{"run": "kitty"}])");
+        QVERIFY(option("starts")->set(fromJson(R"([{"run": "kitty"}])")).ok());
+        QCOMPARE(waiting(), QStringLiteral("starts: kitty (0)"));
+        QVERIFY(setTasks(R"([{"run": "foot"}])"));
+        QCOMPARE(waiting(), QStringLiteral("foot (0), starts: kitty (0)"));
     }
 
     // It has no part in the file while it is off. Once it is on, it has.

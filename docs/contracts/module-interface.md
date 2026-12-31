@@ -157,10 +157,13 @@ What `render` gets and gives:
 
 - **A command that the user chose** (`format: command`, schema contract §5.3) goes only into a call that
   runs it, as one escaped string, in one of the fixed forms of `CLAUDE.md`, "Commands chosen by the
-  user". The module never changes it, never joins it with anything and never runs it. A module whose
-  schemas have one MUST implement `itemsAt`, and `worksOnLockScreen(path, item)`: whether the command in
-  this item also runs while the screen is locked. The core asks the user before it is written, and says
-  that to them (bridge contract §8.5).
+  user". The module never changes it, never joins it with anything and never runs it.
+  - `StoredValue::commandField` names the field that has it. The core asks the user about that field and
+    about nothing else (bridge contract §8.5), so the module MUST NOT take a command from any other
+    place, whatever the schema calls it.
+  - A module whose schemas have one MUST implement `itemsAt`, and `worksOnLockScreen(path, item)`:
+    whether the command in this item also runs while the screen is locked. The core says that to the
+    user before it is written.
 
 `itemsAt(path, values, lines)` says, for each of these lines of the text, which of the values it comes
 from, and which item of it, or nothing. Like `render`, it MUST depend only on its arguments. The
@@ -362,6 +365,7 @@ struct StoredValue
     std::vector<std::string> path;
     std::optional<std::size_t> monitorAt; // which key of `path` is the name of a monitor
     json::Value value;
+    std::optional<std::string> commandField; // of its items, with `format: command`
 };
 
 struct ModuleInfo

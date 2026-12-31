@@ -1,6 +1,5 @@
 #include "core/itemcommands.h"
 
-#include "core/chosencommand.h"
 #include "core/luaescape.h"
 
 #include <algorithm>
@@ -43,6 +42,7 @@ StoredValue copyOf(const StoredValue &value)
         .path = value.path,
         .monitorAt = value.monitorAt,
         .value = value.value.clone(),
+        .commandField = value.commandField,
     };
 }
 
@@ -64,17 +64,18 @@ bool changesTheText(const Module &module, const std::filesystem::path &path,
 } // namespace
 
 std::vector<WrittenCommand> writtenCommands(const Module &module, const std::filesystem::path &path,
-                                            const RenderedValues &values,
-                                            const schema::Catalog &catalog)
+                                            const RenderedValues &values)
 {
     std::vector<WrittenCommand> commands;
     std::map<std::pair<std::size_t, std::size_t>, std::size_t> placeOf; // of a value and an item
     for (std::size_t i = 0; i < values.values.size(); ++i) {
         const StoredValue &stored = values.values[i];
-        const schema::Field *field = schema::commandField(catalog.options[values.options[i]].value);
-        for (std::size_t k = 0; field != nullptr && k < stored.value.items().size(); ++k) {
+        if (!stored.commandField.has_value()) {
+            continue;
+        }
+        for (std::size_t k = 0; k < stored.value.items().size(); ++k) {
             const json::Value &item = stored.value.items()[k];
-            const json::Value *command = item.find(field->name);
+            const json::Value *command = item.find(*stored.commandField);
             if (command == nullptr) {
                 continue;
             }
