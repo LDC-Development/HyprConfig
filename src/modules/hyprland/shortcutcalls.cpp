@@ -2,6 +2,7 @@
 
 #include "core/luacall.h"
 #include "modules/hyprland/callfields.h"
+#include "modules/hyprland/commandcalls.h"
 
 #include <algorithm>
 #include <array>
@@ -208,6 +209,9 @@ std::optional<LuaText> textCall(const TextAction &action, const json::Value &ite
 std::optional<LuaText> actionCall(const json::Value &item)
 {
     const std::string_view name = textIn(item, "action");
+    if (name == "run_command") {
+        return runCommandCall(item);
+    }
     if (const auto *plain = std::ranges::find(kPlainActions, name, &PlainAction::name);
         plain != kPlainActions.end()) {
         return LuaText().add(plain->call);
@@ -314,6 +318,11 @@ std::vector<ItemCall> shortcutCalls(const json::Value &shortcuts)
 bool isShortcutListed(const json::Value &shortcut)
 {
     return textIn(shortcut, "action") != kNothing;
+}
+
+bool worksOnLockScreen(const json::Value &shortcut)
+{
+    return isTrue(shortcut, "locked");
 }
 
 } // namespace hyprconfig::modules::hyprland

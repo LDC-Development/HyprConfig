@@ -33,6 +33,12 @@ not know is left out. A test checks that it knows all that the schemas offer.
 - **Environment variables** come first in the file, before `hl.config`. Every program that Hyprland
   starts gets them, so their names are a closed list in the schema. A test has the same list, so a new
   name is always a change of both. The module also leaves out any name that starts with `LD_`.
+- **Commands** (`commandcalls.h`) are in the file only for a shortcut that runs one and for the programs
+  to start. Each is one escaped string, and nothing else of the user is in the same call. The module
+  does not go by the schema alone: it checks the text again. The programs are inside the one Lua function
+  in the file, which Hyprland calls when it starts. They are never sent to `hyprctl eval` (§6), where
+  they would run at once. The core asks the user before a command gets here
+  ([`contracts/ui-bridge.md`](contracts/ui-bridge.md) §8.5), and the app never runs one.
 - **Devices** (`devicecalls.h`): only the settings that count for the kind of device, and none that the
   user did not set, but for `enabled`.
 - **Animations** (`animationcalls.h`): the speed of all of them is 5 curves and 31 animations, those of

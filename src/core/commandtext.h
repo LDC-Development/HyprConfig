@@ -19,4 +19,7 @@ inline constexpr std::size_t kMaxCommandLength = 1000; // in code points
 // between that one and the next `]` as rules for the window, and does not run it.
 [[nodiscard]] bool isCommandForm(std::string_view text);
 
+// Both of them: whether `text` is a command, for code that has no schema.
+[[nodiscard]] bool isCommand(std::string_view text);
+
 } // namespace hyprconfig::core::schema

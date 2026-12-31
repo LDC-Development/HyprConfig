@@ -67,4 +67,12 @@ bool isCommandForm(std::string_view text)
            text.back() != ' ' && text.front() != '[';
 }
 
+bool isCommand(std::string_view text)
+{
+    bool shows = true;
+    const bool utf8 = detail::forEachCodePoint(
+        text, [&shows](char32_t codePoint) { shows = shows && showsOnScreen(codePoint); });
+    return utf8 && shows && isCommandForm(text);
+}
+
 } // namespace hyprconfig::core::schema

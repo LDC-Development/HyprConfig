@@ -3,8 +3,9 @@
 | | |
 |---|---|
 | **Status** | Approved, version 1 (issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). Both maintainers (Nullzeiger, Cmos) approved it in [PR #212](https://github.com/LDC-Development/HyprConfig/pull/212). |
+| **Amendments** | 1. Commands that the user chose: the action `run_command`, and the list `startup_programs` (§2, §4, §9.2, §10, §11; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). Files without them stay as they are, so the version stays 1 (§13). |
 | **Connects** | The schemas of Hyprland ↔ the Hyprland module ↔ the UI |
-| **Depends on** | [`schema-format.md`](schema-format.md) with amendment 10, [`module-interface.md`](module-interface.md) with amendment 4, [`ui-bridge.md`](ui-bridge.md) with amendment 6 |
+| **Depends on** | [`schema-format.md`](schema-format.md) with amendment 12, [`module-interface.md`](module-interface.md) with amendment 6, [`ui-bridge.md`](ui-bridge.md) with amendment 8 |
 | **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-27 (§11) |
 
 Monitors, shortcuts, gestures, rules, variables, settings for one device and animations are not
@@ -54,7 +55,8 @@ A name from the schema is never written into the file.
 | `animations.speed`, `animations.each` (§7) | `animation_speed`, `animations` | `hl.animation`, `hl.curve` | `animation` | no | no |
 | `window_rules` (§8) | `window_rules` | `hl.window_rule` | | yes | no |
 | `workspace_rules` (§8) | `workspace_rules` | `hl.workspace_rule` | `workspace` | no | no |
-| `variables` (§9) | `variables` | `hl.env` | `name` | no | no |
+| `variables` (§9.1) | `variables` | `hl.env` | `name` | no | no |
+| `startup_programs` (§9.2) | `startup_programs` | `hl.exec_cmd`, in `hl.on` | `command` | yes | no |
 
 What the module writes:
 
@@ -63,14 +65,16 @@ What the module writes:
 - The function and the names of the fields come from fixed text in the module. Every string from an
   item goes through the core's escaping function. A number or a boolean is written as such.
 - The order in the file is fixed: variables, `hl.config`, curves and animations, monitors, devices,
-  workspace rules, window rules, gestures, shortcuts.
+  workspace rules, window rules, gestures, shortcuts, programs to start.
 - A field that the item does not have is not written, unless a table below says so.
-- **It never writes a command, code or anything that loads some.** No `exec_cmd`, `exec_raw`, `on`,
-  `plugin`, `permission`, `timer`, `define_submap`, `event` or `dispatch`, no `on_created_empty` in a
-  workspace rule, no Lua function, and never the third argument of `hl.env`. Shortcuts and startup
-  programs that run a command are a change of this contract, for
-  [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and
-  [#199](https://github.com/LDC-Development/HyprConfig/issues/199).
+- **A command is only ever in two places:** `hl.dsp.exec_cmd("…")` for a shortcut (§4), and
+  `hl.exec_cmd("…")` for a program to start (§9.2). It is the only argument, as one escaped string. The
+  user chose and confirmed it (`CLAUDE.md`, "Commands chosen by the user"; bridge contract §8.5). The
+  module checks again that the text can be a command (`format: command`), and does not write an item
+  whose text can't.
+- **It never writes any other command, code or anything that loads some.** No `exec_raw`, `plugin`,
+  `permission`, `timer`, `define_submap`, `event` or `dispatch`, no `on_created_empty` in a workspace
+  rule, no Lua function but the one in §9.2, and never the third argument of `hl.env`.
 
 ---
 
@@ -150,6 +154,7 @@ What the module writes:
 | `global_shortcut` | `app_shortcut` | `hl.dsp.global(…)` |
 | `screens` | `state` | `hl.dsp.dpms({ action = … })` |
 | `log_out` | | `hl.dsp.exit()` |
+| `run_command` | `command` | `hl.dsp.exec_cmd(…)` |
 | `nothing` | | No `hl.bind` at all, only `hl.unbind`: turns off a shortcut that is set elsewhere. |
 
 | Value | Type | Default |
@@ -165,6 +170,7 @@ What the module writes:
 | `monitor` | `format: monitor`, only with `to` `named` | |
 | `layout_command` | a closed list of what the layouts take, such as `togglesplit` | `togglesplit` |
 | `app_shortcut` | `format: global-shortcut`, such as `caelestia:launcher` | |
+| `command` | `format: command`, such as `playerctl next` | |
 
 - Each value has an `x-when` on `action` (schema contract §5.5), so the user only sees those of the
   action they picked. An action whose value is missing, and has no default, is not written.
@@ -179,6 +185,9 @@ What the module writes:
   another way, such as `MOD4 + Q` or `code:24`, stays. The bridge then still lists it, also next to the
   action `nothing`: Hyprland does not list that one of HyprConfig itself (`isListed()`, module contract
   §5.3).
+- **`run_command`.** Hyprland gives the text to `/bin/sh -c`. With `locked`, whoever is in front of the
+  computer can run it without the password, so the bridge says that before it asks for a yes (bridge
+  contract §8.5).
 - Not here: submaps, keys held together that are not modifiers, the switch of a laptop's lid, and
   shortcuts for one keyboard only.
 
@@ -306,7 +315,9 @@ same workspace.
 
 ---
 
-## 9. `variables`
+## 9. `variables` and `startup_programs`
+
+### 9.1 `variables`
 
 | Field | Type | In the call |
 |---|---|---|
@@ -325,6 +336,28 @@ same workspace.
 - A program only gets the variables when it starts, and one that is taken out of the file stays set
   until Hyprland restarts. So the option has `"x-apply": "restart"`.
 
+### 9.2 `startup_programs`
+
+| Field | Type | In the call |
+|---|---|---|
+| `command`, required | `format: command` | The only argument of `hl.exec_cmd`. |
+| `enabled` | boolean, default `true` | One that is off is not written. |
+
+```lua
+hl.on("hyprland.start", function()
+    hl.exec_cmd("waybar")
+    hl.exec_cmd("'/usr/bin/nextcloud' --background")
+end)
+```
+
+- This is the only Lua function that the module writes. Its first and last line are fixed text, and
+  each program is one line between them. When no program is on, none of it is in the file.
+- Hyprland calls it once, when it starts, and not when it loads its files again. So a change counts from
+  the next login on, and the option has `"x-apply": "restart"`.
+- Hyprland starts the programs in the order of the list, and does not wait for any of them.
+- They come on top of those in the user's own files, which Hyprland can't list. So a program that is in
+  both starts twice, and the app can't tell.
+
 ---
 
 ## 10. What the UI needs for each page
@@ -332,15 +365,19 @@ same workspace.
 | Page | From the bridge |
 |---|---|
 | Displays (#191) | `monitors` with `Target.monitors` for the modes and places, and the trial (§8.4) |
-| Shortcuts (#194) | `shortcuts` with `itemsOutside`, `Target.globalShortcuts` |
+| Shortcuts (#194) | `shortcuts` with `itemsOutside`, `Target.globalShortcuts`, and the question about a command (§8.5) |
 | Gestures (#196) | `touchpad_gestures` |
 | Rules (#202) | `window_rules`, `workspace_rules`, `variables` |
 | Devices, on the Mouse, Touchpad and Keyboard pages | `devices` with `Target.inputDevices`, `Core.keyboardLayouts` |
+| Programs to start (#199) | `startup_programs`, and the question about a command (§8.5) |
 
 A page made for one of these lists finds its option by its id. That is the exception to "no option is
 named in QML" (bridge contract §1, principle 9). Until a page exists, the general controls for lists
 show the option. `monitors` is the exception: those controls can't try a change, so the schema marks it
 `readOnly` until the Displays page exists (bridge contract §8.4).
+
+`run_command` and `startup_programs` are in no schema until the window can show a command and ask about
+it. Before that, nobody could save one.
 
 ---
 
@@ -356,6 +393,10 @@ show the option. `monitors` is the exception: those controls can't try a change,
   `src/keybinds/Registry.cpp` (0.57).
 - Gestures that cover each other: `addGesture()` in
   `src/managers/input/trackpad/TrackpadGestures.cpp`.
+- Commands: `hlExecCmd()` in `LuaBindingsDispatchers.cpp` for a shortcut, and the one in
+  `LuaBindingsToplevel.cpp` for the start. Both end in `CExecutor::spawnWithRules()`, in
+  `src/config/supplementary/executor/Executor.cpp`, which cuts a `[…]` at the start of the text. The
+  event `hyprland.start`: `LuaEventHandler.cpp`.
 - The names of the animations: `src/config/shared/animation/AnimationTree.cpp`. The styles:
   `styleValidInConfigVar()` in `src/animation/AnimationManager.cpp`.
 - What `hyprctl` lists: `src/debug/HyprCtl.cpp` (0.56) and `src/ipc/s1/Commands.cpp` (0.57).

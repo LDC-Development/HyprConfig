@@ -110,6 +110,12 @@ bool HyprlandModule::isListed(std::span<const std::string> path,
     return isListedByHyprland(path, item);
 }
 
+bool HyprlandModule::worksOnLockScreen(std::span<const std::string> path,
+                                       const core::json::Value &item) const
+{
+    return runsOnLockScreen(path, item);
+}
+
 void HyprlandModule::apply(const core::SaveReport &report)
 {
     m_query.reset(); // its answer would be about the files from before
