@@ -32,6 +32,7 @@ qt_add_library(hyprconfig_core STATIC
     modulecall.h
     modulecheck.cpp
     modulecheck.h
+    monitors.h
     optionrules.cpp
     optionrules.h
     optionsearch.cpp

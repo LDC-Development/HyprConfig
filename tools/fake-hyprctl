@@ -4,9 +4,13 @@
 # another version of Hyprland, or with a reload that fails, change it there.
 case "$*" in
 "-j version") echo '{"version": "0.57.2"}' ;;
+"-j monitors")
+    echo '[{"name": "DP-1", "width": 2560, "height": 1440, "x": 0, "y": 0, "scale": 1, "transform": 0},'
+    echo ' {"name": "HDMI-A-1", "width": 3840, "height": 2160, "x": 2560, "y": 0, "scale": 2, "transform": 0}]'
+    ;;
 "reload") echo ok ;;
 *)
-    echo "fake-hyprctl: it only knows '-j version' and 'reload'" >&2
+    echo "fake-hyprctl: it only knows '-j version', '-j monitors' and 'reload'" >&2
     exit 64
     ;;
 esac

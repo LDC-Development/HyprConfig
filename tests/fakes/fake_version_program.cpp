@@ -1,7 +1,8 @@
 // A fake program for tests (docs/testing.md, "hyprctl and the running Hyprland").
-// Built three times: as fake_hyprctl, which knows only `-j version`; as fake_hyprctl_reload, which
-// knows only `reload`; and as fake_caelestia_version, which knows only `-t`. It never contacts
-// Hyprland and never starts anything.
+// Built four times: as fake_hyprctl, which knows only `-j version`; as fake_hyprctl_reload, which
+// knows only `reload`; as fake_hyprctl_monitors, which knows only `-j monitors`; and as
+// fake_caelestia_version, which knows only `-t`. It never contacts Hyprland and never starts
+// anything.
 //
 // Every call appends one line to $HOME/<FAKE_NAME>.calls: the arguments, separated by tabs.
 // Any other arguments than the known ones make it exit with 64, so an unexpected call makes the
@@ -9,7 +10,8 @@
 // - `reply`: prints $HOME/<FAKE_NAME>.reply as it is (nothing when the file is missing) and
 //   exits with the number in $HOME/<FAKE_NAME>.exit (default 0);
 // - `flood`: prints 1 MiB of `x`;
-// - `hang`: sleeps for a minute, to be killed by the timeout.
+// - `hang`: sleeps for a minute, to be killed by the timeout;
+// - `wait`: goes on once the file says something else, for a minute at most.
 
 #include <charconv>
 #include <chrono>
@@ -67,7 +69,11 @@ int main(int argc, char **argv)
         return 64;
     }
 
-    const std::string mode = firstWord(readFile(base + ".mode"));
+    std::string mode = firstWord(readFile(base + ".mode"));
+    for (int i = 0; mode == "wait" && i < 6000; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        mode = firstWord(readFile(base + ".mode"));
+    }
     if (mode == "hang") {
         std::this_thread::sleep_for(std::chrono::minutes(1));
         return 0;

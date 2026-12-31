@@ -1118,6 +1118,7 @@ void TestBridge::signalsTellEveryChange()
     QSet<QByteArray> expected{
         "hasUnsavedChangesChanged",
         "modifiedOptionsChanged",
+        "monitorsChanged",
         "scopeMonitorChanged",
     };
     const QMetaObject &meta = OptionBridge::staticMetaObject;
