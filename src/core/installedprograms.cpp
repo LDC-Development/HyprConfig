@@ -41,6 +41,18 @@ std::string_view trimmed(std::string_view text)
                : text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
 }
 
+// Whether the name is one line and stays in its place: none of the marks that change the direction
+// of a text, which would also turn around the command that is shown next to it.
+bool isPlainName(std::string_view name)
+{
+    bool turns = false;
+    schema::detail::forEachCodePoint(name, [&turns](char32_t c) {
+        turns = turns || c == U'\u061C' || c == U'\u200E' || c == U'\u200F' ||
+                (c >= U'\u202A' && c <= U'\u202E') || (c >= U'\u2066' && c <= U'\u2069');
+    });
+    return !turns && schema::isLine(name, kMaxNameLength);
+}
+
 // What the group `[Desktop Entry]` of a file sets.
 class Entry
 {
@@ -56,8 +68,9 @@ class Entry
                 isInside = line == "[Desktop Entry]"; // others have more commands of the program
             } else if (isInside && equals != std::string_view::npos) {
                 // Also from a comment, but nobody asks for a key with a `#`.
-                m_values.try_emplace(std::string(trimmed(line.substr(0, equals))),
-                                     trimmed(line.substr(equals + 1)));
+                // Of a key that is there twice, the last one counts, as in the menus of GLib.
+                m_values.insert_or_assign(std::string(trimmed(line.substr(0, equals))),
+                                          trimmed(line.substr(equals + 1)));
             }
         }
     }
@@ -79,16 +92,19 @@ class Entry
         });
     }
 
-    // In the language `pt_BR`: `Name[pt_BR]`, `Name[pt]` or `Name`.
+    // In the language `pt_BR`: `Name[pt_BR]`, `Name[pt]` or `Name`, the first one that the app can
+    // show (isPlainName()). Empty without one.
     [[nodiscard]] std::string name(std::string_view language) const
     {
-        for (const std::string_view locale : {language, language.substr(0, language.find('_'))}) {
-            std::string name = text("Name[" + std::string(locale) + "]");
-            if (!name.empty()) {
+        const std::string whole(language);
+        const std::string first = whole.substr(0, whole.find('_'));
+        for (const std::string &key :
+             {"Name[" + whole + "]", "Name[" + first + "]", std::string("Name")}) {
+            if (std::string name = text(key); isPlainName(name)) {
                 return name;
             }
         }
-        return text("Name");
+        return {};
     }
 
   private:
@@ -195,17 +211,6 @@ std::optional<std::vector<std::string>> argumentsOf(const Entry &entry, const st
     return arguments.empty() ? std::nullopt : std::optional(std::move(arguments));
 }
 
-// Whether the name is one line and stays in its place: none of the marks that change the direction
-// of a text, which would also turn around the command that is shown next to it.
-bool isPlainName(std::string_view name)
-{
-    bool turns = false;
-    schema::detail::forEachCodePoint(name, [&turns](char32_t c) {
-        turns = turns || (c >= U'\u202A' && c <= U'\u202E') || (c >= U'\u2066' && c <= U'\u2069');
-    });
-    return !turns && schema::isLine(name, kMaxNameLength);
-}
-
 std::optional<CommandChoice> choiceIn(const fs::path &file, const ProgramPlaces &places,
                                       std::string_view language)
 {
@@ -224,12 +229,18 @@ std::optional<CommandChoice> choiceIn(const fs::path &file, const ProgramPlaces 
     std::string name = entry.name(language);
     auto arguments = argumentsOf(entry, name, file);
     const std::string tried = entry.text("TryExec");
-    if (!isPlainName(name) || !arguments.has_value() ||
+    if (name.empty() || !arguments.has_value() ||
+        arguments->front().starts_with('%') || // the shell takes it for a job, also in quotes
         !isInstalled(arguments->front(), places.programs) ||
         (!tried.empty() && !isInstalled(tried, places.programs))) {
         return std::nullopt;
     }
     if (std::string folder = entry.text("Path"); !folder.empty()) {
+        // `env` would take such a program for an option or a variable, and start something else.
+        if (arguments->front().starts_with('-') ||
+            arguments->front().find('=') != std::string::npos) {
+            return std::nullopt;
+        }
         arguments->insert(arguments->begin(), {"env", "-C", std::move(folder)});
     }
     std::string command = shellCommand(*arguments);
@@ -261,8 +272,9 @@ std::map<std::string, fs::path> entryFiles(std::span<const fs::path> folders)
     return files;
 }
 
-// Words that a shell does not read as the name of a program, when they come first.
-bool isShellKeyword(std::string_view word)
+// Whether a shell reads this word as something else than the name of a program, when it comes
+// first: a keyword, or what looks like an option. In quotes, it is a name.
+bool isShellWord(std::string_view word)
 {
     static constexpr auto kKeywords = std::to_array<std::string_view>({
         "case",
@@ -283,7 +295,8 @@ bool isShellKeyword(std::string_view word)
         "until",
         "while",
     });
-    return std::ranges::find(kKeywords, word) != kKeywords.end();
+    return word.starts_with('-') || word.starts_with('+') ||
+           std::ranges::find(kKeywords, word) != kKeywords.end();
 }
 
 } // namespace
@@ -312,7 +325,7 @@ std::string shellCommand(std::span<const std::string> arguments)
     for (const std::string &argument : arguments) {
         const bool isFirst = command.empty();
         const bool isPlain =
-            !argument.empty() && !(isFirst && isShellKeyword(argument)) &&
+            !argument.empty() && !(isFirst && isShellWord(argument)) &&
             std::ranges::all_of(argument, [&](char c) {
                 // Before the program, `a=b` sets a variable.
                 return kPlain.find(c) != std::string_view::npos || (c == '=' && !isFirst);

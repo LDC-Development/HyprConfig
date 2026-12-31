@@ -79,7 +79,7 @@ class InstalledProgramsTest : public QObject
             .programs = {m_root / "missing", m_root / "bin"},
             .desktops = {"Hyprland"},
         };
-        for (const char *name : {"kitty", "sh", "env", "a=b", "time"}) {
+        for (const char *name : {"kitty", "sh", "env", "a=b", "time", "-x", "+x", "%x"}) {
             addProgram(name);
         }
         put(m_root / "bin" / "data", "not a program");
@@ -97,7 +97,7 @@ class InstalledProgramsTest : public QObject
         row("its path", "Exec=<root>/bin/kitty -1\n", "<root>/bin/kitty -1");
         row("spaces", " Exec =  kitty   -1 \r\n", "kitty -1");
         row("a comment", "#Exec=sh\nExec=kitty", "kitty");
-        row("only the first one", "Exec=kitty\nExec=sh\n", "kitty");
+        row("only the last one", "Exec=sh\nExec=kitty\n", "kitty"); // as GLib does
         row("another command of it", "Exec=kitty\n[Desktop Action new]\nExec=sh\n", "kitty");
 
         // What a menu fills in when it opens no file.
@@ -126,6 +126,12 @@ class InstalledProgramsTest : public QObject
         row("a program like a keyword", "Exec=time time\n", "'time' time");
         row("a folder to start in", "Exec=kitty\nPath=/opt/My App\n", "env -C '/opt/My App' kitty");
         row("no folder", "Exec=kitty\nPath=\n", "kitty");
+        row("a program like an option", "Exec=-x -x\n", "'-x' -x");
+        row("another one", "Exec=+x\n", "'+x'");
+        row("a program like a job", "Exec=%%x\n", none);
+        // For `env`, these are no programs.
+        row("a folder, and like a variable", "Exec=a=b sh\nPath=/tmp\n", none);
+        row("a folder, and like an option", "Exec=-x sh\nPath=/tmp\n", none);
         row("other letters", "Exec=kitty \u00C1rea\n", "kitty '\u00C1rea'");
 
         // What the app would refuse (docs/contracts/schema-format.md §5.3).
@@ -226,17 +232,23 @@ class InstalledProgramsTest : public QObject
         QCOMPARE(choices("pt_BR"), QStringList{QStringLiteral("Pastas: kitty")});
         QCOMPARE(choices("pt_PT"), QStringList{QStringLiteral("Arquivos: kitty")});
         QCOMPARE(choices("de"), QStringList{QStringLiteral("Files: kitty")});
-        QCOMPARE(choices("fr"), QStringList()); // a name of two lines
+        QCOMPARE(choices("fr"),
+                 QStringList{QStringLiteral("Files: kitty")}); // that one has two lines
     }
 
     // It is shown next to the command, so it may not change how that one looks.
     void namesThatTurnTheTextAround()
     {
-        // NOLINTNEXTLINE(misc-misleading-bidirectional): they are what this is about.
-        for (const char *name : {"X \u202E", "\u202AX", "\u2066X", "X\u2069"}) {
+        // NOLINTBEGIN(misc-misleading-bidirectional): they are what this is about.
+        for (const char *name :
+             {"X \u202E", "\u202AX", "\u2066X", "X\u2069", "\u061CX", "\u200EX", "X\u200F"}) {
+            // NOLINTEND(misc-misleading-bidirectional)
             putEntry("user/x.desktop", "Exec=kitty\n", name);
             QCOMPARE(choices(), QStringList());
         }
+        // Then the name of another language counts.
+        putEntry("user/x.desktop", "Exec=kitty\nName[he]=\u05D0\u200F\n", "Files");
+        QCOMPARE(choices("he_IL"), QStringList{QStringLiteral("Files: kitty")});
         // Persian needs this one, and it stays where it is.
         putEntry("user/x.desktop", "Exec=kitty\n", "\u0646\u0631\u0645\u200C\u0627");
         QCOMPARE(choices(), QStringList{QStringLiteral("\u0646\u0631\u0645\u200C\u0627: kitty")});
