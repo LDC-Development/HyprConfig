@@ -528,8 +528,9 @@
         {
           "id": "general",
           "title": "General",
-          "options": ["animations.enabled", "animations.workspace_wraparound"]
-        }
+          "options": ["animations.enabled", "animations.speed", "animations.workspace_wraparound"]
+        },
+        {"id": "each", "title": "Each animation", "options": ["animations.each"]}
       ]
     },
     {
@@ -877,6 +878,12 @@
         {"id": "workspaces", "title": "Workspaces", "options": ["workspace_rules"]},
         {"id": "variables", "title": "Apps", "options": ["variables"]}
       ]
+    },
+    {
+      "id": "devices",
+      "title": "Devices",
+      "description": "Settings for a single mouse, touchpad or keyboard.",
+      "sections": [{"id": "each", "title": "One device", "options": ["devices"]}]
     },
     {
       "id": "graphics",
@@ -1997,6 +2004,473 @@
       "x-apply": "restart",
       "x-advanced": true,
       "x-keywords": ["env", "environment", "nvidia", "cursor", "qt", "gtk"]
+    },
+    "animations.speed": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 4,
+      "x-step": 0.05,
+      "default": 1,
+      "title": "Speed of all animations",
+      "description": "2 is twice as fast as Hyprland's own example, and 0.5 is half as fast. Once it is set, it takes the place of the animations in your own files.",
+      "x-keywords": ["faster", "slower", "duration"]
+    },
+    "animations.each": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "animation": {
+            "type": "string",
+            "enum": [
+              "global",
+              "windows",
+              "windowsIn",
+              "windowsOut",
+              "windowsMove",
+              "workspaces",
+              "workspacesIn",
+              "workspacesOut",
+              "specialWorkspace",
+              "specialWorkspaceIn",
+              "specialWorkspaceOut",
+              "layers",
+              "layersIn",
+              "layersOut",
+              "fade",
+              "fadeIn",
+              "fadeOut",
+              "fadeSwitch",
+              "fadeShadow",
+              "fadeGlow",
+              "fadeDim",
+              "fadeLayers",
+              "fadeLayersIn",
+              "fadeLayersOut",
+              "fadePopups",
+              "fadePopupsIn",
+              "fadePopupsOut",
+              "fadeDpms",
+              "border",
+              "borderangle",
+              "shadowangle",
+              "glowangle",
+              "zoomFactor",
+              "monitorAdded"
+            ],
+            "x-enumLabels": [
+              "All animations",
+              "Windows",
+              "Windows that open",
+              "Windows that close",
+              "Windows that move or change size",
+              "Workspaces",
+              "The workspace that comes",
+              "The workspace that goes",
+              "Special workspaces",
+              "A special workspace that opens",
+              "A special workspace that closes",
+              "Bars, menus and notifications",
+              "Bars, menus and notifications that open",
+              "Bars, menus and notifications that close",
+              "Fades",
+              "Fade of windows that open",
+              "Fade of windows that close",
+              "Fade when another window is used",
+              "Fade of shadows",
+              "Fade of the glow",
+              "Fade of dimmed windows",
+              "Fade of bars, menus and notifications",
+              "Fade of bars, menus and notifications that open",
+              "Fade of bars, menus and notifications that close",
+              "Fade of the menus of apps",
+              "Fade of menus of apps that open",
+              "Fade of menus of apps that close",
+              "Fade when the screens turn on or off",
+              "Color of the borders",
+              "Turning colors of the border",
+              "Turning colors of the shadow",
+              "Turning colors of the glow",
+              "Zoom",
+              "A monitor that is connected"
+            ],
+            "title": "Animation",
+            "description": "Without settings of its own, an animation follows the more general one, as in Hyprland: windows that open follow windows, and those follow all animations."
+          },
+          "enabled": {"type": "boolean", "default": true, "title": "Turned on"},
+          "curve": {
+            "type": "string",
+            "enum": [
+              "default",
+              "linear",
+              "ease_in",
+              "ease_out",
+              "ease_in_out",
+              "ease_out_strong",
+              "overshoot",
+              "custom",
+              "spring"
+            ],
+            "x-enumLabels": [
+              "Hyprland's own",
+              "The same speed all the time",
+              "Slow at the start",
+              "Slow at the end",
+              "Slow at the start and at the end",
+              "Very slow at the end",
+              "A little too far, and back",
+              "Points of my own",
+              "A spring"
+            ],
+            "default": "default",
+            "title": "Movement",
+            "x-when": {"field": "enabled", "equals": true}
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 10000,
+            "default": 400,
+            "title": "Duration",
+            "x-unit": "ms",
+            "x-step": 10,
+            "x-when": {"field": "curve", "notEquals": "spring"}
+          },
+          "points": {
+            "type": "array",
+            "items": {"type": "number", "minimum": -1, "maximum": 2},
+            "minItems": 4,
+            "maxItems": 4,
+            "default": [0.25, 0.1, 0.25, 1],
+            "title": "Points",
+            "description": "The two points of a Bézier curve, as in CSS: x and y of the first one, then of the second one.",
+            "x-when": {"field": "curve", "equals": "custom"}
+          },
+          "stiffness": {
+            "type": "number",
+            "exclusiveMinimum": 0.5,
+            "maximum": 5000,
+            "default": 240,
+            "title": "Stiffness",
+            "description": "A stiffer spring is faster.",
+            "x-when": {"field": "curve", "equals": "spring"}
+          },
+          "damping": {
+            "type": "number",
+            "exclusiveMinimum": 0.5,
+            "maximum": 500,
+            "default": 24,
+            "title": "Damping",
+            "description": "With less of it, the spring swings more.",
+            "x-when": {"field": "curve", "equals": "spring"}
+          },
+          "mass": {
+            "type": "number",
+            "exclusiveMinimum": 0.5,
+            "maximum": 100,
+            "default": 1,
+            "title": "Mass",
+            "description": "A heavier spring is slower.",
+            "x-when": {"field": "curve", "equals": "spring"}
+          },
+          "window_style": {
+            "type": "string",
+            "enum": [
+              "popin",
+              "popin 50%",
+              "popin 80%",
+              "popin 90%",
+              "slide",
+              "slide top",
+              "slide bottom",
+              "slide left",
+              "slide right",
+              "gnomed"
+            ],
+            "x-enumLabels": [
+              "Grow from nothing",
+              "Grow from half of the size",
+              "Grow from 80% of the size",
+              "Grow from 90% of the size",
+              "Slide from the nearest edge",
+              "Slide from the top",
+              "Slide from the bottom",
+              "Slide from the left",
+              "Slide from the right",
+              "Open like in GNOME"
+            ],
+            "title": "Style",
+            "x-when": {
+              "field": "animation",
+              "in": ["windows", "windowsIn", "windowsOut", "windowsMove"]
+            }
+          },
+          "workspace_style": {
+            "type": "string",
+            "enum": [
+              "slide",
+              "slidevert",
+              "slide top",
+              "slide bottom",
+              "fade",
+              "slidefade 20%",
+              "slidefadevert 20%"
+            ],
+            "x-enumLabels": [
+              "Slide to the side",
+              "Slide up or down",
+              "Slide from the top",
+              "Slide from the bottom",
+              "Only fade",
+              "Slide a little to the side and fade",
+              "Slide a little up or down and fade"
+            ],
+            "title": "Style",
+            "x-when": {
+              "field": "animation",
+              "in": [
+                "workspaces",
+                "workspacesIn",
+                "workspacesOut",
+                "specialWorkspace",
+                "specialWorkspaceIn",
+                "specialWorkspaceOut"
+              ]
+            }
+          },
+          "layer_style": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "slide",
+              "slide top",
+              "slide bottom",
+              "slide left",
+              "slide right",
+              "popin",
+              "popin 50%",
+              "popin 80%",
+              "popin 90%"
+            ],
+            "x-enumLabels": [
+              "Only fade",
+              "Slide from the nearest edge",
+              "Slide from the top",
+              "Slide from the bottom",
+              "Slide from the left",
+              "Slide from the right",
+              "Grow from nothing",
+              "Grow from half of the size",
+              "Grow from 80% of the size",
+              "Grow from 90% of the size"
+            ],
+            "title": "Style",
+            "x-when": {"field": "animation", "in": ["layers", "layersIn", "layersOut"]}
+          },
+          "angle_style": {
+            "type": "string",
+            "enum": ["once", "loop"],
+            "x-enumLabels": ["Once", "Over and over"],
+            "title": "Style",
+            "description": "Over and over keeps the graphics card busy all the time.",
+            "x-when": {"field": "animation", "in": ["borderangle", "shadowangle", "glowangle"]}
+          }
+        },
+        "x-order": [
+          "animation",
+          "enabled",
+          "curve",
+          "duration",
+          "points",
+          "stiffness",
+          "damping",
+          "mass",
+          "window_style",
+          "workspace_style",
+          "layer_style",
+          "angle_style"
+        ],
+        "required": ["animation"]
+      },
+      "default": [],
+      "maxItems": 40,
+      "x-itemKey": "animation",
+      "x-uniqueBy": ["animation"],
+      "title": "One by one",
+      "description": "Animations with settings of their own. The speed of all animations does not change them.",
+      "x-advanced": true,
+      "x-keywords": ["curve", "bezier", "spring", "style", "slide", "fade", "popin"]
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "device": {
+            "type": "string",
+            "format": "input-device",
+            "title": "Device",
+            "description": "The name that Hyprland gives it, such as `logitech-g502-hero-gaming-mouse`."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["mouse", "touchpad", "keyboard"],
+            "x-enumLabels": ["Mouse", "Touchpad", "Keyboard"],
+            "title": "Kind"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "title": "Turned on",
+            "description": "Turned off, the device does nothing at all. Leave yourself a mouse or a keyboard that works."
+          },
+          "sensitivity": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "x-step": 0.05,
+            "title": "Pointer speed",
+            "description": "0 leaves the speed of the device unchanged.",
+            "x-when": {"field": "kind", "in": ["mouse", "touchpad"]}
+          },
+          "accel_profile": {
+            "type": "string",
+            "enum": ["adaptive", "flat"],
+            "x-enumLabels": ["Adaptive", "Flat"],
+            "x-enumDescriptions": [
+              "Faster movements go further.",
+              "The pointer moves as far as the hand, at any speed."
+            ],
+            "title": "Pointer acceleration",
+            "description": "Without it, the device uses its own default.",
+            "x-when": {"field": "kind", "in": ["mouse", "touchpad"]}
+          },
+          "left_handed": {
+            "type": "boolean",
+            "title": "Left-handed",
+            "description": "Swaps the left and right buttons.",
+            "x-when": {"field": "kind", "in": ["mouse", "touchpad"]}
+          },
+          "natural_scroll": {
+            "type": "boolean",
+            "title": "Natural scrolling",
+            "description": "Scrolling moves the content, as on a phone, and not the scroll bar.",
+            "x-when": {"field": "kind", "in": ["mouse", "touchpad"]}
+          },
+          "scroll_factor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "x-step": 0.05,
+            "title": "Scrolling speed",
+            "description": "Multiplies how far each movement scrolls.",
+            "x-when": {"field": "kind", "in": ["mouse", "touchpad"]}
+          },
+          "tap_to_click": {
+            "type": "boolean",
+            "title": "Tap to click",
+            "description": "Tapping with one, two or three fingers is a left, right or middle click.",
+            "x-when": {"field": "kind", "equals": "touchpad"}
+          },
+          "tap_and_drag": {
+            "type": "boolean",
+            "title": "Tap and drag",
+            "description": "Tap, then touch again and move to drag.",
+            "x-when": {"field": "kind", "equals": "touchpad"}
+          },
+          "disable_while_typing": {
+            "type": "boolean",
+            "title": "Off while typing",
+            "description": "Ignores the touchpad while keys are pressed.",
+            "x-when": {"field": "kind", "equals": "touchpad"}
+          },
+          "clickfinger_behavior": {
+            "type": "boolean",
+            "title": "Click by number of fingers",
+            "description": "Pressing with one, two or three fingers is a left, right or middle click, wherever the fingers are.",
+            "x-when": {"field": "kind", "equals": "touchpad"}
+          },
+          "middle_button_emulation": {
+            "type": "boolean",
+            "title": "Middle click with both buttons",
+            "description": "Pressing left and right together is a middle click.",
+            "x-when": {"field": "kind", "equals": "touchpad"}
+          },
+          "kb_layout": {
+            "type": "string",
+            "format": "xkb-layouts",
+            "title": "Layout",
+            "description": "XKB layout code, such as us or br. Separate several with commas.",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          },
+          "kb_variant": {
+            "type": "string",
+            "format": "xkb-variants",
+            "title": "Variant",
+            "description": "XKB variant of the layout, such as intl or dvorak. With several layouts, one for each, separated by commas.",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          },
+          "kb_options": {
+            "type": "string",
+            "format": "xkb-options",
+            "title": "Options",
+            "description": "XKB options separated by commas, such as grp:alt_shift_toggle to switch layouts.",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          },
+          "repeat_rate": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200,
+            "title": "Repeat speed",
+            "description": "How many times per second a key repeats while it is held down.",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          },
+          "repeat_delay": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "x-unit": "ms",
+            "title": "Repeat delay",
+            "description": "How long a key has to be held down before it repeats.",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          },
+          "numlock_by_default": {
+            "type": "boolean",
+            "title": "Num Lock on at start",
+            "x-when": {"field": "kind", "equals": "keyboard"}
+          }
+        },
+        "x-order": [
+          "device",
+          "kind",
+          "enabled",
+          "sensitivity",
+          "accel_profile",
+          "left_handed",
+          "natural_scroll",
+          "scroll_factor",
+          "tap_to_click",
+          "tap_and_drag",
+          "disable_while_typing",
+          "clickfinger_behavior",
+          "middle_button_emulation",
+          "kb_layout",
+          "kb_variant",
+          "kb_options",
+          "repeat_rate",
+          "repeat_delay",
+          "numlock_by_default"
+        ],
+        "required": ["device", "kind"]
+      },
+      "default": [],
+      "maxItems": 50,
+      "x-itemKey": "device",
+      "x-uniqueBy": ["device"],
+      "title": "Settings for one device",
+      "description": "They count instead of the settings for all mice, touchpads or keyboards. What is not set here stays as it is there.",
+      "x-advanced": true,
+      "x-keywords": ["mouse", "touchpad", "keyboard", "second", "each"]
     },
     "general.gaps_in": {
       "$ref": "#/$defs/gaps",
@@ -6228,6 +6702,9 @@
       },
       "workspace_rules": {"global": {"location": "calls", "path": ["calls", "workspace_rules"]}},
       "variables": {"global": {"location": "calls", "path": ["calls", "variables"]}},
+      "animations.speed": {"global": {"location": "calls", "path": ["calls", "animation_speed"]}},
+      "animations.each": {"global": {"location": "calls", "path": ["calls", "animations"]}},
+      "devices": {"global": {"location": "calls", "path": ["calls", "devices"]}},
       "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
       "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
       "general.float_gaps": {"global": {"location": "config", "path": ["general", "float_gaps"]}},

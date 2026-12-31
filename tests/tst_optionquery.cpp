@@ -254,6 +254,25 @@ class TestOptionQuery : public QObject
                                      "-j binds\n-j globalshortcuts\n"));
     }
 
+    // Not in the order of the options, but after all of them.
+    void theDevicesThatAreConnected()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        core::OutsideQuestion question = questionAbout({"devices", "decoration.rounding"});
+        question.options.at(0).path = {kCallsKey, kDevicesKey};
+        question.options.at(0).joins = true;
+        reply("devices", R"({"mice": [{"name": "a-mouse"}], "keyboards": []})");
+        const std::vector<core::InputDevice> expected = {
+            {.name = "a-mouse", .kind = core::InputDevice::Kind::Mouse},
+        };
+        const OutsideAnswer said = ask(module, question);
+        QVERIFY(said.known);
+        QCOMPARE(said.inputDevices, expected);
+        QCOMPARE(said.values.at(0).state, State::Unknown); // nobody lists what is set for them
+        QCOMPARE(calls(),
+                 QByteArray("-j --batch configerrors;getoption decoration.rounding\n-j devices\n"));
+    }
+
     // One list that gets no answer changes nothing else.
     void aListThatIsNotThere()
     {

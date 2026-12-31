@@ -144,6 +144,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::MigrationBridge *> migrations READ migrations NOTIFY
                    migrationsChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::InputDeviceValue> inputDevices READ inputDevices NOTIFY
+                   inputDevicesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::GlobalShortcutValue> globalShortcuts READ globalShortcuts
                    NOTIFY globalShortcutsChanged)
     Q_PROPERTY(bool trying READ trying NOTIFY tryingChanged)
@@ -237,6 +239,7 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] QList<MigrationBridge *> migrations() const { return m_state.migrations; }
     [[nodiscard]] bool canUndo() const;
+    [[nodiscard]] QList<InputDeviceValue> inputDevices() const { return m_state.inputDevices; }
     [[nodiscard]] QList<GlobalShortcutValue> globalShortcuts() const
     {
         return m_state.globalShortcuts;
@@ -319,6 +322,7 @@ class TargetBridge : public QObject
     void backupsChanged();
     void migrationsChanged();
     void canUndoChanged();
+    void inputDevicesChanged();
     void globalShortcutsChanged();
     void tryingChanged();
     void trySecondsLeftChanged();
@@ -351,6 +355,7 @@ class TargetBridge : public QObject
         bool changedOnDisk = false;
         bool trying = false;
         int trySecondsLeft = 0;
+        QList<InputDeviceValue> inputDevices;
         QList<GlobalShortcutValue> globalShortcuts;
         QList<GeneratedFileValue> generatedFiles;
         QList<IssueValue> notices;

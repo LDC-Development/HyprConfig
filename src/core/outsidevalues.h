@@ -41,6 +41,7 @@ OutsideOptions outsideOptions(const schema::SchemaFile &&schema, const schema::O
 struct OutsideReading
 {
     std::vector<schema::OutsideValue> values;    // one for each option of the catalog
+    std::vector<InputDevice> inputDevices;       // those that the format takes
     std::vector<GlobalShortcut> globalShortcuts; // those that the format takes
     // The target knows none of the options that HyprConfig's file sets as set, so the user's config
     // does not load that file.

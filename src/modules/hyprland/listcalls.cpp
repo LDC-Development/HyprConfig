@@ -1,7 +1,9 @@
 #include "modules/hyprland/listcalls.h"
 
 #include "core/luacall.h"
+#include "modules/hyprland/animationcalls.h"
 #include "modules/hyprland/callfields.h"
+#include "modules/hyprland/devicecalls.h"
 #include "modules/hyprland/gesturecalls.h"
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/rulecalls.h"
@@ -65,7 +67,10 @@ struct List
 // In the order of the file. The variables come first, for all that Hyprland starts after them.
 constexpr auto kLists = std::to_array<List>({
     {.key = "variables", .calls = variableCalls, .beforeOptions = true},
+    {.key = "animation_speed", .calls = animationSpeedCalls},
+    {.key = "animations", .calls = animationCalls}, // these take the place of the ones above
     {.key = "monitors", .calls = monitorCalls},
+    {.key = kDevicesKey, .calls = deviceCalls},
     {.key = "workspace_rules", .calls = workspaceRuleCalls},
     {.key = "window_rules", .calls = windowRuleCalls},
     {.key = "gestures", .calls = gestureCalls},
@@ -111,7 +116,10 @@ std::optional<std::vector<ListCalls>> listCalls(std::span<const core::StoredValu
             if (!text.has_value()) {
                 return std::nullopt;
             }
-            own.calls.push_back({.text = *text, .from = {.value = *at, .item = item}});
+            own.calls.push_back({.text = *text});
+            if (item.has_value()) {
+                own.calls.back().from = {.value = *at, .item = *item};
+            }
         }
     }
     return lists;

@@ -146,6 +146,41 @@ std::optional<std::vector<core::GlobalShortcut>> readGlobalShortcuts(std::string
     return shortcuts;
 }
 
+std::vector<core::InputDevice> readDevices(std::string_view output)
+{
+    using Kind = core::InputDevice::Kind;
+    // The lists, the devices in them, and for a drawing tablet the device that it is a part of.
+    constexpr json::Limits kDeviceLimits{.maxBytes = kMaxListBytes, .maxDepth = 4};
+    std::vector<core::InputDevice> devices;
+    const auto parsed = json::parse(output, kDeviceLimits);
+    const auto *root = std::get_if<json::Value>(&parsed);
+    if (root == nullptr) {
+        return devices;
+    }
+    for (const auto &[list, isKeyboard] :
+         {std::pair{"mice", false}, std::pair{"keyboards", true}}) {
+        const json::Value *all = member(*root, list, json::Kind::Array);
+        if (all == nullptr) {
+            return {};
+        }
+        for (const json::Value &device : all->items()) {
+            const json::Value *name = member(device, "name", json::Kind::String);
+            if (name == nullptr) {
+                return {};
+            }
+            const std::string_view text = name->string();
+            const bool isTouchpad = text.find("touchpad") != std::string_view::npos ||
+                                    text.find("trackpad") != std::string_view::npos;
+            Kind kind = isTouchpad ? Kind::Touchpad : Kind::Mouse;
+            if (isKeyboard) {
+                kind = Kind::Keyboard;
+            }
+            devices.push_back({.name = std::string(text), .kind = kind});
+        }
+    }
+    return devices;
+}
+
 std::vector<OutsideAnswer::Refused> readRefused(std::string_view output)
 {
     // Such as `/home/…/hypr/hyprconfig.lua:12: hl.gesture: Gesture will be overshadowed by …`.

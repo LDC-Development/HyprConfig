@@ -6,8 +6,8 @@
 //   between them. The answer to each is the file $HOME/query/<name> (or $HOME/query/configerrors)
 //   as it is, or without that file what Hyprland says of an option it does not have. The answers
 //   come in order, with three newlines between them, as from Hyprland.
-// - `-j binds` and `-j globalshortcuts`. The answer is the file $HOME/query/<name>, or without it
-//   `unknown request`.
+// - `-j binds`, `-j globalshortcuts` and `-j devices`. The answer is the file $HOME/query/<name>,
+//   or without it `unknown request`.
 // - `eval <text>` and `reload`. The answer is the file $HOME/query/eval or $HOME/query/reload, or
 //   `ok` without it. It does not run the text.
 //
@@ -81,7 +81,7 @@ int main(int argc, char **argv)
         return print(answerFrom(folder + "reload", "ok\n"));
     }
     if (args.size() == 2 && args[0] == "-j" &&
-        (args[1] == "binds" || args[1] == "globalshortcuts")) {
+        (args[1] == "binds" || args[1] == "globalshortcuts" || args[1] == "devices")) {
         return print(answerFrom(folder + args[1], "unknown request"));
     }
     if (args.size() == 2 && args[0] == "eval") {

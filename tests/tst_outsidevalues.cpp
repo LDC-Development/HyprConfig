@@ -154,6 +154,7 @@ class OutsideValuesTest : public QObject
     void withoutOurOwn();
     void aWrongAnswer();
     void onlyGlobalShortcutsWithAName();
+    void onlyDevicesThatTheFormatTakes();
 };
 
 void OutsideValuesTest::whatIsKnownBefore()
@@ -225,6 +226,27 @@ void OutsideValuesTest::onlyGlobalShortcutsWithAName()
     QCOMPARE(reading.globalShortcuts[0].name, "a:b");
     answer.known = false;
     QVERIFY(readOutside(m_module, file, values, options.asked, answer).globalShortcuts.empty());
+}
+
+void OutsideValuesTest::onlyDevicesThatTheFormatTakes()
+{
+    using Kind = InputDevice::Kind;
+    const schema::SchemaFile &file = testSchema();
+    const schema::OptionValues values(file.catalog, file.catalog.versions.min(), {});
+    const OutsideOptions options = outsideOptions(file, values, file.catalog.versions.min());
+    OutsideAnswer answer;
+    answer.known = true;
+    answer.values.resize(2);
+    answer.inputDevices = {
+        {.name = "A Mouse", .kind = Kind::Mouse}, // Hyprland never has such a name
+        {.name = "a-touchpad", .kind = Kind::Touchpad},
+        {.name = "", .kind = Kind::Keyboard},
+        {.name = "a\nb", .kind = Kind::Keyboard},
+    };
+    const std::vector<InputDevice> expected = {{.name = "a-touchpad", .kind = Kind::Touchpad}};
+    QCOMPARE(readOutside(m_module, file, values, options.asked, answer).inputDevices, expected);
+    answer.known = false;
+    QVERIFY(readOutside(m_module, file, values, options.asked, answer).inputDevices.empty());
 }
 
 } // namespace

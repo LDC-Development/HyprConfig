@@ -6,22 +6,18 @@
 // available (HYPRCONFIG_TEST_LUA), real Lua also runs the text, with an `hl` that prints its calls.
 
 #include "core/luawriter.h"
-#include "core/valueschema.h"
 #include "listcallstext.h"
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
 
 #include <array>
 #include <cstddef>
-#include <initializer_list>
 #include <QByteArray>
 #include <QList>
 #include <QTest>
 #include <set>
-#include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <vector>
 
 using namespace hyprconfig;
@@ -29,9 +25,6 @@ using namespace hyprconfig::modules::hyprland;
 using namespace hyprconfig::tests;
 
 namespace {
-
-// A field of a rule, its value, and what the call has for it, with ' in place of ".
-using FieldRow = std::tuple<const char *, const char *, const char *>;
 
 constexpr auto kMatches = std::to_array<FieldRow>({
     {"class", "'firefox|steam_app_.*'", "class = 'firefox|steam_app_.*'"},
@@ -96,43 +89,6 @@ constexpr auto kWorkspaceEffects = std::to_array<FieldRow>({
     {"no_rounding", "true", "no_rounding = true"},
     {"no_shadow", "true", "no_shadow = true"},
 });
-
-// The names of the fields in the items of a list, or of a group inside them.
-std::set<std::string> fieldsOf(const schema::SchemaFile &file, const char *option,
-                               const char *group = nullptr)
-{
-    const schema::ValueSchema *shape =
-        &schema::resolved(*schema::resolved(file.catalog.find(option)->value).items);
-    if (group != nullptr) {
-        shape = &schema::resolved(*shape->findField(group)->schema);
-    }
-    std::set<std::string> names;
-    for (const schema::Field &field : shape->fields) {
-        names.insert(field.name);
-    }
-    return names;
-}
-
-std::set<std::string> namesIn(std::span<const FieldRow> rows,
-                              std::initializer_list<const char *> others)
-{
-    std::set<std::string> names(others.begin(), others.end());
-    for (const auto &[field, value, call] : rows) {
-        names.insert(field);
-    }
-    return names;
-}
-
-void addRows(std::span<const FieldRow> rows)
-{
-    QTest::addColumn<QByteArray>("field");
-    QTest::addColumn<QByteArray>("call");
-    for (const auto &[field, value, call] : rows) {
-        QTest::addRow("%s %s", field, value)
-            << QByteArray::fromStdString(quoted("'") + field + quoted("': ") + quoted(value))
-            << QByteArray::fromStdString(quoted(call));
-    }
-}
 
 class RuleCallsTest : public QObject
 {

@@ -25,5 +25,6 @@ inline constexpr std::size_t kCallsLocation = 1;
 inline constexpr const char *kCallsKey = "calls";
 // The second one, for the lists that more than one file knows.
 inline constexpr const char *kShortcutsKey = "shortcuts";
+inline constexpr const char *kDevicesKey = "devices";
 
 } // namespace hyprconfig::modules::hyprland

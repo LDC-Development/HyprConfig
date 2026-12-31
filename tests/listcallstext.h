@@ -4,17 +4,22 @@
 #include "core/luawriter.h"
 #include "core/ownstate.h"
 #include "core/schemaloader.h"
+#include "core/valueschema.h"
 #include "luarunner.h"
 #include "modules/hyprland/configtext.h"
 #include "modules/hyprland/hyprland.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <QByteArray>
 #include <QList>
 #include <QTest>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -164,6 +169,46 @@ inline std::string quoted(const char *text)
 inline QByteArray shown(const QByteArray &text)
 {
     return "'" + text.toHex() + "'";
+}
+
+// A field of an item, its value, and what the call has for it, with ' in place of ".
+using FieldRow = std::tuple<const char *, const char *, const char *>;
+
+// The names of the fields in the items of a list, or of a group inside them.
+inline std::set<std::string> fieldsOf(const schema::SchemaFile &file, const char *option,
+                                      const char *group = nullptr)
+{
+    const schema::ValueSchema *shape =
+        &schema::resolved(*schema::resolved(file.catalog.find(option)->value).items);
+    if (group != nullptr) {
+        shape = &schema::resolved(*shape->findField(group)->schema);
+    }
+    std::set<std::string> names;
+    for (const schema::Field &field : shape->fields) {
+        names.insert(field.name);
+    }
+    return names;
+}
+
+inline std::set<std::string> namesIn(std::span<const FieldRow> rows,
+                                     std::initializer_list<const char *> others)
+{
+    std::set<std::string> names(others.begin(), others.end());
+    for (const auto &[field, value, call] : rows) {
+        names.insert(field);
+    }
+    return names;
+}
+
+inline void addRows(std::span<const FieldRow> rows)
+{
+    QTest::addColumn<QByteArray>("field");
+    QTest::addColumn<QByteArray>("call");
+    for (const auto &[field, value, call] : rows) {
+        QTest::addRow("%s %s", field, value)
+            << QByteArray::fromStdString(quoted("'") + field + quoted("': ") + quoted(value))
+            << QByteArray::fromStdString(quoted(call));
+    }
 }
 
 } // namespace hyprconfig::tests

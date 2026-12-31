@@ -68,6 +68,14 @@ OptionQuery::OptionQuery(const core::OutsideQuestion &question, QString hyprctl,
 // Hyprland has no option for a list, but it can tell the things that are in it.
 void OptionQuery::addLists(std::size_t index, std::string_view key)
 {
+    if (key == kDevicesKey) {
+        m_lists.push_back({
+            .name = QStringLiteral("devices"),
+            .read =
+                [this](const std::string &output) { m_answer.inputDevices = readDevices(output); },
+        });
+        return;
+    }
     if (key != kShortcutsKey) {
         return;
     }

@@ -107,6 +107,10 @@ void TargetBridge::finishOutside(const core::OutsideAnswer &answer)
     m_loaded->values.setOutside(std::move(reading.values));
     State next = m_state;
     next.outsideConfigKnown = answer.known;
+    next.inputDevices.clear();
+    for (const core::InputDevice &device : reading.inputDevices) {
+        next.inputDevices.append(InputDeviceValue::from(device));
+    }
     next.globalShortcuts.clear();
     for (const core::GlobalShortcut &shortcut : reading.globalShortcuts) {
         next.globalShortcuts.append(GlobalShortcutValue::from(shortcut));

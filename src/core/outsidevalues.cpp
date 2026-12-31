@@ -144,6 +144,9 @@ OutsideReading readOutside(const Module &module, const schema::SchemaFile &schem
     if (!answer.known || answer.values.size() != asked.size()) {
         return reading;
     }
+    std::ranges::copy_if(
+        answer.inputDevices, std::back_inserter(reading.inputDevices),
+        [](const InputDevice &device) { return schema::isInputDevice(device.name); });
     std::ranges::copy_if(answer.globalShortcuts, std::back_inserter(reading.globalShortcuts),
                          [](const GlobalShortcut &shortcut) {
                              return schema::isGlobalShortcut(shortcut.name) &&
