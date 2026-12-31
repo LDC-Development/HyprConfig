@@ -127,9 +127,13 @@ QList<IssueValue>
 TargetBridge::noticesFor(const std::vector<core::OutsideAnswer::Refused> &refused) const
 {
     using Why = core::OutsideAnswer::Refused::Why;
+    std::vector<std::size_t> lines(refused.size());
+    std::ranges::transform(refused, lines.begin(), &core::OutsideAnswer::Refused::line);
+    const auto places = m_files->store.itemsAt(lines);
     QList<IssueValue> notices;
-    for (const auto &[why, line] : refused) {
-        const auto place = m_files->store.itemAt(line);
+    for (std::size_t i = 0; i < refused.size(); ++i) {
+        const Why why = refused[i].why;
+        const auto &place = places[i];
         IssueValue notice = IssueValue::about(core::IssueCode::RefusedByTarget);
         if (place.has_value()) {
             notice = optionAt(place->option)

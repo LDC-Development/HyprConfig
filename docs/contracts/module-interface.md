@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. 5. `itemsAt()` takes all the lines at once, in the place of `itemAt()` (§4, §5.3). |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 10; [`ui-bridge.md`](ui-bridge.md), bridge version 1, with amendment 6 |
@@ -155,8 +155,8 @@ What `render` gets and gives:
   module, picked by the names in the item. No name from a value is ever written. An item that can't
   be written, such as an action without the value it needs, is left out.
 
-`itemAt(path, values, line)` says which of these values, and which item of it, a line of the text
-comes from, or nothing for any other line. Like `render`, it MUST depend only on its arguments. The
+`itemsAt(path, values, lines)` says, for each of these lines of the text, which of the values it comes
+from, and which item of it, or nothing. Like `render`, it MUST depend only on its arguments. The
 core uses it to tell the user what the program refused (§5.3).
 
 The core never leaves the target without such a file once it has written one, because the user's
@@ -254,7 +254,7 @@ with `askOutside(question)`. The module asks the running program and answers wit
   (bridge contract §6.9).
 - **Errors in HyprConfig's file.** `refused` has the number of the line and what is wrong:
   `SetElsewhere`, when the program already has the same thing from another file and keeps that one, or
-  `Other`. The module never passes on the text of the program. The core finds the item with `itemAt`
+  `Other`. The module never passes on the text of the program. The core finds the items with `itemsAt`
   (§4), and adds a notice (bridge contract §5.1). Errors in other files are not in `refused`.
 - The core never asks while an operation runs, and a save does not wait for an answer. A new
   question or a call of `apply()` ends the one before: the module stops its programs and never
@@ -409,9 +409,9 @@ class Module : public QObject
     [[nodiscard]] virtual const ModuleInfo &info() const = 0;
     [[nodiscard]] virtual std::string render(const std::filesystem::path &path,
                                              std::span<const StoredValue> values) const;
-    [[nodiscard]] virtual std::optional<RenderedItem>
-    itemAt(const std::filesystem::path &path, std::span<const StoredValue> values,
-           std::size_t line) const; // which value, and which item of it
+    [[nodiscard]] virtual std::vector<std::optional<RenderedItem>>
+    itemsAt(const std::filesystem::path &path, std::span<const StoredValue> values,
+            std::span<const std::size_t> lines) const; // which value, and which item of it
     [[nodiscard]] virtual bool isListed(std::span<const std::string> path,
                                         const json::Value &item) const; // true by default
     virtual void apply(const SaveReport &report) = 0;

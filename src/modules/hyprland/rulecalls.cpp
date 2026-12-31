@@ -1,13 +1,14 @@
 #include "modules/hyprland/rulecalls.h"
 
-#include "core/characters.h"
 #include "core/luacall.h"
 #include "core/luawriter.h"
+#include "core/scalarcheck.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -123,14 +124,33 @@ constexpr auto kWorkspaceEffects = std::to_array<CallField>({
     {.name = "no_shadow", .field = "no_shadow"},
 });
 
-bool isVariableName(std::string_view name)
-{
-    return !name.empty() && !name.starts_with("LD_") && !core::schema::detail::isDigit(name[0]) &&
-           std::ranges::all_of(name, [](char c) {
-               return core::schema::detail::isUpper(c) || core::schema::detail::isDigit(c) ||
-                      c == '_';
-           });
-}
+// None of these makes a program load code from a file, or look for programs in another place.
+constexpr auto kVariables = std::to_array<std::string_view>({
+    "XCURSOR_THEME",
+    "XCURSOR_SIZE",
+    "HYPRCURSOR_THEME",
+    "HYPRCURSOR_SIZE",
+    "QT_QPA_PLATFORM",
+    "QT_QPA_PLATFORMTHEME",
+    "QT_STYLE_OVERRIDE",
+    "QT_SCALE_FACTOR",
+    "QT_AUTO_SCREEN_SCALE_FACTOR",
+    "QT_WAYLAND_DISABLE_WINDOWDECORATION",
+    "GDK_BACKEND",
+    "GDK_SCALE",
+    "GDK_DPI_SCALE",
+    "GTK_THEME",
+    "SDL_VIDEODRIVER",
+    "CLUTTER_BACKEND",
+    "ELECTRON_OZONE_PLATFORM_HINT",
+    "MOZ_ENABLE_WAYLAND",
+    "LIBVA_DRIVER_NAME",
+    "NVD_BACKEND",
+    "GBM_BACKEND",
+    "__GLX_VENDOR_LIBRARY_NAME",
+    "__GL_GSYNC_ALLOWED",
+    "__GL_VRR_ALLOWED",
+});
 
 } // namespace
 
@@ -182,6 +202,11 @@ std::vector<ItemCall> workspaceRuleCalls(const json::Value &rules)
     return calls;
 }
 
+std::span<const std::string_view> agreedVariables()
+{
+    return kVariables;
+}
+
 std::vector<ItemCall> variableCalls(const json::Value &variables)
 {
     std::vector<ItemCall> calls;
@@ -189,7 +214,9 @@ std::vector<ItemCall> variableCalls(const json::Value &variables)
         const json::Value &variable = variables.items()[i];
         const json::Value *name = variable.find("name");
         const json::Value *value = variable.find("value");
-        if (name == nullptr || value == nullptr || !isVariableName(name->string())) {
+        if (name == nullptr || value == nullptr ||
+            std::ranges::find(kVariables, name->string()) == kVariables.end() ||
+            !core::schema::isEnvironmentValue(value->string())) {
             continue;
         }
         calls.push_back({

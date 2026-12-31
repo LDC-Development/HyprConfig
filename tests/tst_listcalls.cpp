@@ -616,16 +616,19 @@ void ListCallsTest::linesLeadBackToTheirItems()
                     }));
 
     const HyprlandModule module("/config", "/hyprctl");
-    const auto at = [&module, &ready](std::size_t line) {
-        return module.itemAt("/config/hypr/hyprconfig.lua", ready, line);
-    };
-    QVERIFY(!at(0).has_value());
-    QVERIFY(!at(1).has_value());
-    for (std::size_t i = 0; i < lines->size(); ++i) {
-        QCOMPARE(at(i + 1), (*lines)[i].from);
+    // Every line, from the last one to the first, and one that is not there on each side.
+    std::vector<std::size_t> asked{lines->size() + 1};
+    std::vector<std::optional<core::RenderedItem>> expected{std::nullopt};
+    for (std::size_t i = lines->size(); i > 0; --i) {
+        asked.push_back(i);
+        expected.push_back((*lines)[i - 1].from);
     }
-    QVERIFY(!at(lines->size() + 1).has_value());
-    QVERIFY(!module.itemAt("/config/hypr/hyprland.lua", ready, lines->size()).has_value());
+    asked.push_back(0);
+    expected.emplace_back();
+    QCOMPARE(module.itemsAt("/config/hypr/hyprconfig.lua", ready, asked), expected);
+    QCOMPARE(module.itemsAt("/config/hypr/hyprland.lua", ready, asked),
+             std::vector<std::optional<core::RenderedItem>>(asked.size()));
+    QVERIFY(module.itemsAt("/config/hypr/hyprconfig.lua", ready, {}).empty());
 }
 
 void ListCallsTest::whatHyprlandLists()

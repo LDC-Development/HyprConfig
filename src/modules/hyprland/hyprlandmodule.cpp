@@ -89,16 +89,19 @@ std::optional<std::string> HyprlandModule::render(const std::filesystem::path &p
     return configText(values);
 }
 
-std::optional<core::RenderedItem> HyprlandModule::itemAt(const std::filesystem::path &path,
-                                                         std::span<const core::StoredValue> values,
-                                                         std::size_t line) const
+std::vector<std::optional<core::RenderedItem>>
+HyprlandModule::itemsAt(const std::filesystem::path &path,
+                        std::span<const core::StoredValue> values,
+                        std::span<const std::size_t> lines) const
 {
-    if (path != m_info.files.front().path) {
-        return std::nullopt;
+    std::vector<std::optional<core::RenderedItem>> items(lines.size());
+    const auto made = path == m_info.files.front().path ? configLines(values) : std::nullopt;
+    for (std::size_t i = 0; made.has_value() && i < lines.size(); ++i) {
+        if (lines[i] > 0 && lines[i] <= made->size()) {
+            items[i] = (*made)[lines[i] - 1].from;
+        }
     }
-    const auto lines = configLines(values);
-    return lines.has_value() && line > 0 && line <= lines->size() ? (*lines)[line - 1].from
-                                                                  : std::nullopt;
+    return items;
 }
 
 bool HyprlandModule::isListed(std::span<const std::string> path,

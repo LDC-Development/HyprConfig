@@ -191,7 +191,7 @@ void OptionQuery::run(const QStringList &arguments, std::size_t maxBytes,
         },
         this);
     connect(program, &core::ProgramRun::finished, this,
-            [this, program, next](const core::ProgramResult &result) {
+            [program, next](const core::ProgramResult &result) {
                 program->deleteLater();
                 next(result.end == core::ProgramEnd::Done ? Output(result.output) : Output());
             });

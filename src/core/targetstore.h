@@ -173,14 +173,16 @@ class TargetStore
     // files that HyprConfig owns, for whether they can be written.
     [[nodiscard]] std::vector<std::filesystem::path> placesToWatch() const;
 
-    // The option, and the item of its list, that a line of the target's file that HyprConfig owns
-    // is for, as the app last wrote that file. The first line is 1. Nothing for any other line.
+    // The option, and the item of its list, that each of these lines of the target's file that
+    // HyprConfig owns is for, as the app last wrote that file. The first line is 1. Nothing for any
+    // other line. The file is made again for that, so ask about all the lines at once.
     struct ItemPlace
     {
         std::size_t option = 0; // in Catalog::options
         std::size_t item = 0;
     };
-    [[nodiscard]] std::optional<ItemPlace> itemAt(std::size_t line) const;
+    [[nodiscard]] std::vector<std::optional<ItemPlace>>
+    itemsAt(std::span<const std::size_t> lines) const;
 
     // The values for Module::tryValues(), before a save() of the same changes: those of the options
     // with `x-tryFirst`, as the file would have them after it. An option that the changes reset is

@@ -605,8 +605,13 @@ TargetStore::valuesToTry(std::span<const ValueChange> changes) const
     return result;
 }
 
-std::optional<TargetStore::ItemPlace> TargetStore::itemAt(std::size_t line) const
+std::vector<std::optional<TargetStore::ItemPlace>>
+TargetStore::itemsAt(std::span<const std::size_t> lines) const
 {
+    std::vector<std::optional<ItemPlace>> places(lines.size());
+    if (lines.empty()) {
+        return places;
+    }
     for (const auto &[id, known] : m_files) {
         const Group &group = m_groups[id.group];
         if (!group.state.has_value() || !id.monitor.empty()) {
@@ -614,11 +619,14 @@ std::optional<TargetStore::ItemPlace> TargetStore::itemAt(std::size_t line) cons
         }
         const RenderedValues made = valuesToRender(m_schema, m_module.info().locations, m_version,
                                                    group.pathRoot, known.values, id.monitor);
-        if (const auto found = m_module.itemAt(pathForModule(id), made.values, line)) {
-            return ItemPlace{.option = made.options.at(found->value), .item = found->item};
+        const auto found = m_module.itemsAt(pathForModule(id), made.values, lines);
+        for (std::size_t i = 0; i < places.size(); ++i) {
+            if (const auto &item = found.at(i)) {
+                places[i] = {.option = made.options.at(item->value), .item = item->item};
+            }
         }
     }
-    return std::nullopt;
+    return places;
 }
 
 std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Value &values) const

@@ -237,15 +237,15 @@ class TestModule : public FakeModule
                    : std::nullopt;
     }
 
-    [[nodiscard]] std::optional<RenderedItem> itemAt(const fs::path &path,
-                                                     std::span<const StoredValue> values,
-                                                     std::size_t line) const override
+    [[nodiscard]] std::vector<std::optional<RenderedItem>>
+    itemsAt(const fs::path &path, std::span<const StoredValue> values,
+            std::span<const std::size_t> lines) const override
     {
-        askedAbout.insert(path);
-        return FakeModule::itemAt(path, values, line);
+        askedAbout.push_back(path);
+        return FakeModule::itemsAt(path, values, lines);
     }
 
-    mutable std::set<fs::path> askedAbout; // the files of itemAt()
+    mutable std::vector<fs::path> askedAbout; // the file of each call of itemsAt()
     bool hasText = true;
     std::size_t padding = 0; // more bytes at the end of the text
     fs::path onlyPath;       // when set, there is a text for no other path
@@ -1449,21 +1449,32 @@ class TestTargetStore : public QObject
     }
 
     // Only a file that HyprConfig owns, and as it was written.
-    void theItemOfALine()
+    void theItemsOfSomeLines()
     {
+        const std::vector<std::size_t> lines = {3, 2, 1, 2};
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
-        QVERIFY(!files.itemAt(1).has_value());
+        for (const auto &place : files.itemsAt(lines)) {
+            QVERIFY(!place.has_value());
+        }
         QCOMPARE(save(files, {change("size", "4"), change("things", R"(["a", "b"])")}).outcome,
                  StoreOutcome::Done);
-        const auto place = files.itemAt(2);
-        if (!place.has_value()) {
-            QFAIL("the line is not found");
+        m_module->askedAbout.clear();
+        QVERIFY(files.itemsAt({}).empty());
+        QVERIFY(m_module->askedAbout.empty()); // no file is made again for nothing
+        const auto places = files.itemsAt(lines);
+        QCOMPARE(places.size(), lines.size());
+        QVERIFY(!places[0].has_value());
+        for (const auto &[place, item] :
+             {std::pair(places[1], 1), std::pair(places[2], 0), std::pair(places[3], 1)}) {
+            if (!place.has_value()) {
+                QFAIL("a line is not found");
+            }
+            QCOMPARE(place->option, indexOf("things"));
+            QCOMPARE(place->item, static_cast<std::size_t>(item));
         }
-        QCOMPARE(place->option, indexOf("things"));
-        QCOMPARE(place->item, std::size_t{1});
-        QVERIFY(!files.itemAt(3).has_value());
-        QCOMPARE(m_module->askedAbout, std::set{m_own}); // never about a file of the target
+        // All of them in one call, and never about a file of the target.
+        QCOMPARE(m_module->askedAbout, std::vector{m_own});
     }
 
     void theStateOfAFile()
