@@ -1,0 +1,798 @@
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import HyprConfig.Core
+import HyprConfig.Controls
+import HyprConfig.Window
+
+// Groups, lists, maps and values of several types in the main window (docs/ui-design.md §4.5). Every
+// test writes the schema of its option and gets a new target for it, with a real file (bench.h).
+Item {
+    id: root
+    // As in Main.qml, in characters: the machine of the CI has no fonts, and there they are wider.
+    width: metrics.averageCharacterWidth * 150
+    height: metrics.height * 42
+
+    FontMetrics { id: metrics }
+    Component { id: mainComp; MainView { anchors.fill: parent } }
+
+    WindowTestCase {
+        id: testCase
+        name: "Lists"
+        stage: root
+
+        readonly property var side: ({ type: "integer", minimum: 0, default: 0, "x-unit": "px" })
+        readonly property var sides: ({
+            type: "object", title: "Gaps", default: { top: 5, right: 5, bottom: 5, left: 5 },
+            properties: {
+                top: Object.assign({ title: "Top" }, side), right: Object.assign({ title: "Right" }, side),
+                bottom: Object.assign({ title: "Bottom" }, side), left: Object.assign({ title: "Left" }, side),
+            },
+            "x-order": ["top", "right", "bottom", "left"], required: ["top", "right", "bottom", "left"],
+        })
+        readonly property var gradient: ({
+            type: "object", title: "Border",
+            properties: {
+                colors: { type: "array", title: "Colors", items: { type: "string", format: "color", default: "#FFFFFFFF" },
+                          minItems: 1, maxItems: 3, "x-ordered": true },
+                angle: { type: "integer", title: "Angle", description: "Direction of the gradient.", default: 0, minimum: 0, maximum: 360 },
+            },
+            "x-order": ["colors", "angle"], required: ["colors"], default: { colors: ["#112233FF"], angle: 45 },
+        })
+        readonly property var words: ({
+            type: "array", title: "Hidden", items: { type: "string", format: "identifier", title: "Item name" },
+            maxItems: 4, uniqueItems: true, default: [],
+        })
+        readonly property var entries: ({
+            type: "array", title: "Entries", description: "What the bar shows.", maxItems: 6, "x-ordered": true, "x-itemKey": "id",
+            items: {
+                type: "object",
+                properties: {
+                    id: { type: "string", title: "Item", enum: ["logo", "clock", "spacer", "tray"],
+                          "x-enumLabels": ["Logo", "Clock", "Spacer", "System tray"], default: "spacer" },
+                    enabled: { type: "boolean", title: "Shown", default: true },
+                },
+                "x-order": ["id", "enabled"], required: ["id"],
+            },
+            default: [{ id: "logo" }, { id: "spacer" }, { id: "clock" }, { id: "spacer" }],
+        })
+        readonly property var axes: ({
+            type: "object", title: "Axes", propertyNames: { minLength: 4, maxLength: 4 },
+            additionalProperties: { type: "number", title: "Value", default: 0 }, maxProperties: 3, default: { ROND: 25, wght: 400 },
+        })
+
+        // The window with an option of this schema. Its file has `value`, or nothing.
+        function show(node, value) {
+            const target = Bench.targetFor(node, value === undefined ? "" : JSON.stringify({ value: value, other: 1 }))
+            const view = createTemporaryObject(mainComp, root, { targets: [target] })
+            verify(view !== null)
+            settle()
+            return view
+        }
+        function optionOf(view) { return view.currentTarget.option("the.option") }
+        function press(item, name, index) {
+            const items = shown(item, name)
+            verify(items.length > (index ?? 0), "there is a " + name)
+            mouseClick(items[index ?? 0])
+            settle()
+        }
+        // Types a text in a field in place of the one there, and leaves the field with Enter.
+        function type(field, text) {
+            field.forceActiveFocus()
+            field.selectAll()
+            for (const letter of text)
+                keyClick(letter)
+            keyClick(Qt.Key_Return)
+            settle()
+        }
+        function step(spin, times) {
+            for (let i = 0; i < times; ++i)
+                spin.increase()
+            spin.valueModified()
+            settle()
+        }
+        function field(view, title) {
+            const row = shown(view, "groupField").find(f => texts(f, "fieldName")[0] === title)
+            verify(row, "there is a field " + title)
+            return row
+        }
+        function save(view) {
+            verify(view.currentTarget.save().ok)
+            tryCompare(view.currentTarget, "busy", false)
+            verify(!view.currentTarget.hasUnsavedChanges)
+            return JSON.parse(view.currentTarget.content())
+        }
+        function names(view) { return texts(view, "itemName").join(" | ") }
+        function openList(view) {
+            press(view, "openList")
+            compare(shown(view, "listPage").length, 1)
+        }
+
+        // ---- Groups --------------------------------------------------------------------------
+
+        function test_groupFields() {
+            const view = show(gradient, { colors: ["#112233FF"], angle: 45, speed: 3 })
+            const option = optionOf(view)
+            compare(texts(view, "fieldName"), ["Colors", "Angle"])
+            compare(texts(view, "fieldDescription"), ["Direction of the gradient."])
+            const spin = shown(field(view, "Angle"), "spin")[0]
+            compare(spin.value, 45)
+            compare(spin.Accessible.name, "Border, Angle")
+            step(spin, 5)
+            compare(option.value.angle, 50)
+            // The field that the schema does not know is still in the file.
+            compare(save(view), { value: { colors: ["#112233FF"], angle: 50, speed: 3 }, other: 1 })
+        }
+
+        function test_listInAGroup() {
+            const view = show(gradient)
+            const option = optionOf(view)
+            const colors = () => Array.from(option.effectiveValue.colors)
+            compare(shown(view, "listRow").length, 1)
+            verify(!shown(view, "remove")[0].enabled, "there has to be one")
+            press(view, "addItem")
+            compare(colors(), ["#112233FF", "#FFFFFFFF"], "a new one starts with the default of the schema")
+            const code = shown(shown(view, "listRow")[1], "field")[0]
+            compare(code.Accessible.name, "Border, Colors, item 2")
+            type(code, "#00ff99")
+            compare(colors(), ["#112233FF", "#00FF99FF"])
+            press(view, "addItem")
+            verify(!shown(view, "addItem")[0].enabled)
+            compare(texts(view, "listFull"), ["There can be at most 3 items."])
+            compare(option.value.angle, 45, "the other field is as it was")
+        }
+
+        function test_twoColumnsWhenTheyFit() {
+            const view = show(gradient)
+            const top = title => field(view, title).mapToItem(root, 0, 0).y
+            compare(top("Colors"), top("Angle"))
+            shrink(view, 80)
+            verify(top("Angle") > top("Colors") + shown(view, "listRow")[0].height, "one under the other")
+        }
+        function shrink(view, characters) {
+            view.anchors.fill = undefined
+            view.width = metrics.averageCharacterWidth * characters
+            view.height = metrics.height * 42
+            settle()
+        }
+
+        // The window can be as small as 100 characters (Main.qml), and nothing may end outside it.
+        function test_fitsTheSmallestWindow_data() {
+            return [
+                { tag: "gradient", node: gradient },
+                { tag: "sides", node: sides, value: { top: 1, right: 2, bottom: 3, left: 4 } },
+                { tag: "texts", node: words, value: ["one"], add: "addItem" },
+                { tag: "list page", node: entries, open: true },
+                { tag: "new item", node: rules, open: true, add: "addItem" },
+                { tag: "map", node: axes, add: "addEntry" },
+                { tag: "map of several types", node: gameMode, add: "addEntry" },
+            ]
+        }
+        function test_fitsTheSmallestWindow(data) {
+            const view = show(data.node, data.value)
+            shrink(view, 100)
+            if (data.open)
+                openList(view)
+            if (data.add)
+                press(view, data.add)
+            let count = 0
+            for (const name of ["field", "spin", "remove", "answer", "answerChoice", "typeBox", "entryName", "sameSides"]) {
+                for (const item of shown(view, name)) {
+                    ++count
+                    const right = item.mapToItem(view, item.width, 0).x
+                    verify(right <= view.width, name + " ends at " + right + " of " + view.width)
+                }
+            }
+            verify(count > 0)
+        }
+
+        // Most people want one number for the space around something.
+        function test_sameOnEverySide() {
+            const view = show(sides, { top: 5, right: 5, bottom: 5, left: 5, extra: true })
+            const option = optionOf(view)
+            compare(shown(view, "groupField").length, 0)
+            const spin = shown(view, "spin")
+            compare(spin.length, 1)
+            compare(spin[0].Accessible.name, "Gaps, every side")
+            step(spin[0], 3)
+            compare(option.value, { top: 8, right: 8, bottom: 8, left: 8 })
+            verify(spin[0].visible, "still one number")
+            compare(save(view).value, { top: 8, right: 8, bottom: 8, left: 8, extra: true })
+            // Each side on its own.
+            press(view, "sameSides")
+            compare(texts(view, "fieldName"), ["Top", "Right", "Bottom", "Left"])
+            verify(!option.isModified, "looking changes nothing")
+            step(shown(field(view, "Bottom"), "spin")[0], 1)
+            compare(option.value.bottom, 9)
+            compare(option.value.top, 8)
+            // And together again: they all get the first number.
+            press(view, "sameSides")
+            compare(shown(view, "groupField").length, 0)
+            compare(option.value.bottom, 8)
+        }
+
+        function test_differentSidesAreShown() {
+            const view = show(sides, { top: 1, right: 2, bottom: 3, left: 4 })
+            compare(shown(view, "groupField").length, 4)
+            verify(!shown(view, "sameSides")[0].checked)
+            const option = optionOf(view)
+            verify(option.reset().ok)
+            settle()
+            compare(shown(view, "groupField").length, 0, "the default has the same on every side")
+            verify(option.revert().ok)
+            settle()
+            compare(shown(view, "groupField").length, 4)
+        }
+
+        // Two fields that are equal by chance are no sides.
+        function test_equalFieldsStayApart() {
+            const node = { type: "object", title: "Range", default: { low: 1, high: 1 }, "x-order": ["low", "high"], required: ["low", "high"],
+                           properties: { low: { type: "integer", title: "Lowest" }, high: { type: "integer", title: "Highest" } } }
+            const view = show(node)
+            compare(texts(view, "fieldName"), ["Lowest", "Highest"])
+            compare(shown(view, "sameSides").length, 0)
+        }
+
+        // A field that is not in the file counts with its default, as in the program itself.
+        function test_missingFieldShowsItsDefault() {
+            const view = show(entries, [{ id: "logo" }])
+            openList(view)
+            const shownSwitch = shown(field(view, "Shown"), "typeControl")
+            compare(shownSwitch.length, 0)
+            const row = field(view, "Shown")
+            const toggle = findSwitch(row)
+            compare(toggle.checked, true)
+            mouseClick(toggle)
+            settle()
+            compare(optionOf(view).value, [{ id: "logo", enabled: false }])
+        }
+        function findSwitch(item) {
+            const found = []
+            const look = i => {
+                if (i instanceof Switch && i.visible)
+                    found.push(i)
+                for (const child of i.children)
+                    look(child)
+            }
+            look(item)
+            verify(found.length > 0, "there is a switch")
+            return found[0]
+        }
+
+        // The names of fields and entries are up to the schema and the user. This one is what makes a
+        // JavaScript value look like a list.
+        function test_partCalledLength() {
+            const node = { type: "object", title: "Size", default: { length: 1 }, properties: { length: { type: "integer", title: "Length" } } }
+            const view = show(node, { length: 3 })
+            compare(texts(view, "fieldName"), ["Length"])
+            step(shown(view, "spin")[0], 1)
+            compare(optionOf(view).value.length, 4)
+            const map = show(Object.assign({}, axes, { propertyNames: {}, default: {} }), { length: 3 })
+            compare(texts(map, "entryName"), ["length"])
+        }
+
+        function test_sidesOfTheWrongType() {
+            const view = show(sides, { top: "5", right: "5", bottom: "5", left: "5" })
+            compare(texts(view, "wrongTypeValue"), ['"5"', '"5"', '"5"', '"5"'])
+        }
+
+        // A part of the wrong type is shown as it is, and the others can be edited.
+        function test_partOfTheWrongType() {
+            const view = show(gradient, { colors: "red", angle: 45 })
+            compare(texts(view, "wrongTypeValue"), ['"red"'])
+            step(shown(field(view, "Angle"), "spin")[0], 1)
+            compare(optionOf(view).value, { colors: "red", angle: 46 })
+        }
+
+        // ---- Lists ---------------------------------------------------------------------------
+
+        function test_listOfTexts() {
+            const view = show(words)
+            const option = optionOf(view)
+            compare(texts(view, "emptyList"), ["No items."])
+            press(view, "addItem")
+            const input = shown(view, "answer")[0]
+            verify(input.activeFocus)
+            compare(input.Accessible.name, "Item name")
+            type(input, "one")
+            compare(option.value, ["one"])
+            compare(shown(view, "newItemForm").length, 0)
+            verify(shown(view, "addItem")[0].activeFocus, "the next one is a key away")
+            press(view, "addItem")
+            type(shown(view, "answer")[0], "two")
+            compare(option.value, ["one", "two"])
+            // Edited in its place.
+            type(shown(shown(view, "listRow")[0], "field")[0], "three")
+            compare(option.value, ["three", "two"])
+            compare(shown(view, "moveUp").length, 0, "the order does not count here")
+            press(view, "remove", 0)
+            compare(option.value, ["two"])
+        }
+
+        function test_refusedItem() {
+            const view = show(words, ["one"])
+            const option = optionOf(view)
+            press(view, "addItem")
+            type(shown(view, "answer")[0], "one")
+            compare(option.value, ["one"])
+            compare(texts(view, "newError"), ["This item is already in the list."])
+            compare(shown(view, "answer")[0].text, "one", "the user can go on from there")
+            type(shown(view, "answer")[0], "a b")
+            verify(texts(view, "newError")[0].length > 0)
+            keyClick(Qt.Key_Escape)
+            settle()
+            compare(shown(view, "newItemForm").length, 0)
+            compare(option.value, ["one"])
+            press(view, "addItem")
+            compare(shown(view, "answer")[0].text, "", "a new start")
+            compare(texts(view, "newError"), [])
+        }
+
+        function test_movingAnItem() {
+            const view = show(gradient, { colors: ["#110000FF", "#220000FF", "#330000FF"], angle: 0 })
+            const option = optionOf(view)
+            const colors = () => Array.from(option.value.colors)
+            verify(!shown(view, "moveUp")[0].enabled)
+            verify(!shown(view, "moveDown")[2].enabled)
+            const down = shown(view, "moveDown")[0]
+            down.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            settle()
+            compare(colors(), ["#220000FF", "#110000FF", "#330000FF"])
+            verify(shown(view, "moveDown")[1].visualFocus, "the focus stays on the item")
+            keyClick(Qt.Key_Space)
+            settle()
+            compare(colors(), ["#220000FF", "#330000FF", "#110000FF"])
+            verify(shown(view, "moveUp")[2].visualFocus, "at the end, on the way back")
+            compare(shown(view, "moveUp")[2].Accessible.name, "Move Item 3 up")
+        }
+
+        function test_removingFromTheKeyboard() {
+            const view = show(words, ["one", "two", "three"])
+            shown(view, "remove")[1].forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            settle()
+            compare(optionOf(view).value, ["one", "three"])
+            verify(shown(view, "remove")[1].visualFocus)
+            keyClick(Qt.Key_Space)
+            settle()
+            verify(shown(view, "remove")[0].visualFocus)
+            keyClick(Qt.Key_Space)
+            settle()
+            compare(optionOf(view).value, [])
+            verify(shown(view, "addItem")[0].visualFocus)
+        }
+
+        // Lists and maps that a group does not have yet start with their first part.
+        function test_partsThatAreNotThereYet() {
+            const node = {
+                type: "object", title: "Player", default: { label: "x" }, "x-order": ["label", "tags", "sizes"], required: ["label"],
+                properties: {
+                    label: { type: "string", title: "Label" },
+                    tags: { type: "array", title: "Tags", items: { type: "string", title: "Tag" }, maxItems: 3 },
+                    sizes: { type: "object", title: "Sizes", additionalProperties: { type: "integer", title: "Size", default: 1 }, maxProperties: 3 },
+                },
+            }
+            const view = show(node)
+            const option = optionOf(view)
+            press(view, "addItem")
+            type(shown(view, "answer")[0], "one")
+            compare(option.value, { label: "x", tags: ["one"] })
+            press(view, "addEntry")
+            type(shown(view, "answer")[0], "big")
+            compare(option.value, { label: "x", tags: ["one"], sizes: { big: 1 } })
+        }
+
+        // While the program picks the value by itself, there is nothing to edit.
+        function test_automaticList() {
+            const view = show(Object.assign({ "x-defaultFromTarget": true }, words, { default: ["one"] }))
+            const box = shown(view, "automatic")[0]
+            verify(box.checked)
+            compare(shown(view, "listRow").length + shown(view, "addItem").length, 0)
+            mouseClick(box)
+            settle()
+            compare(optionOf(view).value, ["one"], "it starts with the example")
+            compare(shown(view, "listRow").length, 1)
+        }
+
+        function test_numbersInOneLine() {
+            const node = { type: "array", title: "Offset", items: { type: "number", minimum: -9, maximum: 9, "x-step": 1, "x-unit": "px" },
+                           minItems: 2, maxItems: 2, "x-ordered": true, default: [0, 0] }
+            const view = show(node)
+            const spins = shown(view, "spin")
+            compare(spins.length, 2)
+            compare(spins[0].mapToItem(root, 0, 0).y, spins[1].mapToItem(root, 0, 0).y)
+            compare(shown(view, "listRow").length, 0)
+            step(spins[1], 1)
+            const value = optionOf(view).value
+            compare(value[0], 0)
+            verify(value[1] > 0)
+            compare(changes(view).length, 1)
+            verify(changes(view)[0].startsWith("0 px, 0 px  →  0 px, "), changes(view)[0])
+        }
+
+        // Editing an item must not make the rows again, or the user would lose their place.
+        function test_editingKeepsTheRows() {
+            const view = show(gradient, { colors: ["#110000FF", "#220000FF"], angle: 0 })
+            const before = shown(view, "listRow")
+            type(shown(before[1], "field")[0], "#445566FF")
+            compare(shown(view, "listRow"), before)
+            verify(shown(before[1], "field")[0].activeFocus)
+        }
+
+        // ---- The page of a list --------------------------------------------------------------
+
+        function test_listPage() {
+            const view = show(entries)
+            compare(texts(view, "openList"), ["Edit 4 items ›"])
+            openList(view)
+            compare(shown(view, "pageView").length, 0)
+            compare(texts(view, "listHeading"), ["Entries"])
+            compare(texts(view, "listPlace"), ["Page › Section"])
+            compare(shown(view, "listScope").length, 0, "this program has nothing per monitor")
+            compare(names(view), "Logo | Spacer (1) | Clock | Spacer (2)")
+            compare(shown(view, "listPage")[0].contentY, 0, "it starts at the top")
+            press(view, "back")
+            compare(shown(view, "listPage").length, 0)
+            compare(shown(view, "pageView").length, 1)
+        }
+
+        function test_listPageFromTheKeyboard() {
+            const view = show(entries)
+            const opener = shown(view, "openList")[0]
+            opener.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            settle()
+            verify(shown(view, "back")[0].visualFocus)
+            keyClick(Qt.Key_Space)
+            settle()
+            verify(opener.visualFocus, "back where the user came from")
+        }
+
+        function test_editingItems() {
+            const view = show(entries, [{ id: "logo", color: 1 }, { id: "clock", enabled: false }])
+            const option = optionOf(view)
+            openList(view)
+            compare(shown(view, "moveUp")[1].Accessible.name, "Move Clock up")
+            press(view, "moveUp", 1)
+            compare(names(view), "Clock | Logo")
+            press(view, "addItem")
+            compare(option.value.length, 3, "the schema knows how a new one starts")
+            compare(names(view), "Clock | Logo | Spacer")
+            press(view, "remove", 0)
+            // What the schema does not know went along with its item.
+            compare(save(view).value, [{ id: "logo", color: 1 }, { id: "spacer", enabled: true }])
+        }
+
+        // A list in a new item is as long as it has to be, so the core takes the item.
+        function test_newItemWithAList() {
+            const view = show({ type: "array", title: "Gradients", items: gradientItem, maxItems: 4, default: [] })
+            openList(view)
+            press(view, "addItem")
+            compare(shown(view, "newItemForm").length, 0, "nothing to ask")
+            compare(optionOf(view).value, [{ colors: ["#FFFFFFFF"], angle: 0 }])
+            compare(names(view), "Item 1")
+            compare(texts(view, "fieldName"), ["Colors", "Angle"])
+        }
+        readonly property var gradientItem: {
+            const item = Object.assign({}, gradient)
+            delete item.default
+            return item
+        }
+
+        // Some fields only the user can fill in.
+        readonly property var rules: ({
+            type: "array", title: "Rules", maxItems: 5,
+            items: {
+                type: "object",
+                properties: {
+                    match: { type: "string", title: "Pattern", minLength: 1, maxLength: 9 },
+                    after: { type: "integer", title: "After", minimum: 1, "x-unit": "s" },
+                    kind: { type: "string", title: "Kind", enum: ["a", "b"], "x-enumLabels": ["First", "Second"] },
+                    on: { type: "boolean", title: "On", default: true },
+                },
+                "x-order": ["match", "after", "kind", "on"], required: ["match", "after", "kind"],
+            },
+            default: [],
+        })
+
+        function test_newItemWithQuestions() {
+            const view = show(rules)
+            const option = optionOf(view)
+            compare(texts(view, "openList"), ["Edit 0 items ›"])
+            openList(view)
+            press(view, "addItem")
+            compare(shown(view, "answer").length, 2)
+            verify(shown(view, "answer")[0].activeFocus)
+            shown(view, "answer")[0].text = "web"
+            shown(view, "answer")[1].text = "soon"
+            press(view, "addNew")
+            compare(texts(view, "newError"), ["After: this is not a number."])
+            shown(view, "answer")[1].text = "0"
+            press(view, "addNew")
+            compare(texts(view, "newError"), ["After: This number must be at least 1."])
+            verify(option.value === undefined || option.value.length === 0, "nothing is added before it is complete")
+            shown(view, "answer")[1].text = "30"
+            shown(view, "answerChoice")[0].currentIndex = 1
+            press(view, "addNew")
+            compare(option.value, [{ match: "web", after: 30, kind: "b", on: true }])
+            compare(names(view), "Item 1")
+        }
+
+        // HyprConfig never writes a command (schema contract §13, rule 4).
+        readonly property var steps: ({
+            type: "array", title: "Steps", maxItems: 5, "x-ordered": true, "x-itemKey": "name",
+            items: {
+                type: "object",
+                properties: {
+                    name: { type: "string", title: "Name" }, seconds: { type: "integer", title: "After", minimum: 1 },
+                    action: { "x-anyType": ["string", "array-of-string"], title: "Action", maxItems: 9, "x-executes": true },
+                },
+                "x-order": ["name", "seconds", "action"], required: ["name", "seconds"],
+            },
+            default: [{ name: "dim", seconds: 9, action: "dim-it" }],
+        })
+
+        function test_listWithCommands() {
+            const view = show(steps, [{ name: "lock", seconds: 60, action: ["lock", "--now"] }])
+            openList(view)
+            verify(/never adds, moves or removes a command/.test(texts(view, "messageText")[0]))
+            compare(shown(view, "remove").length + shown(view, "moveUp").length + shown(view, "addItem").length, 0)
+            const action = shown(field(view, "Action"), "field")[0]
+            compare(action.text, "lock --now")
+            verify(action.readOnly)
+            step(shown(field(view, "After"), "spin")[0], 5)
+            compare(save(view).value, [{ name: "lock", seconds: 65, action: ["lock", "--now"] }])
+        }
+
+        function test_defaultWithCommands() {
+            const view = show(steps)
+            compare(texts(view, "openList"), ["Show 1 item ›"])
+            openList(view)
+            verify(/once it is in Bench's own file/.test(texts(view, "messageText")[0]))
+            verify(!shown(field(view, "After"), "spin")[0].enabled)
+        }
+
+        function test_listPageForAMonitor() {
+            const view = show(Object.assign({ "x-scopes": ["global", "monitor"] }, entries))
+            openList(view)
+            compare(texts(view, "listScope"), ["The items for all monitors."])
+            verify(view.currentTarget.setScopeMonitor("DP-1").ok)
+            settle()
+            compare(texts(view, "listScope"), ["The items for DP-1."])
+            press(view, "remove", 0)
+            compare(optionOf(view).valueIn("DP-1").length, 3)
+            compare(optionOf(view).valueIn(""), undefined)
+        }
+
+        function test_listPageCloses() {
+            const view = show(entries)
+            openList(view)
+            clickOn(view, "pageEntry", "Page")
+            compare(shown(view, "listPage").length, 0)
+            openList(view)
+            press(view, "remove", 0)
+            press(view, "review")
+            compare(shown(view, "listPage").length, 0)
+            compare(shown(view, "reviewPage").length, 1)
+            press(view, "back")
+            compare(shown(view, "pageView").length, 1)
+        }
+
+        // ---- Maps ----------------------------------------------------------------------------
+
+        function entriesOf(view) { return texts(view, "entryName").join(" ") }
+
+        function test_map() {
+            const view = show(axes)
+            const option = optionOf(view)
+            compare(entriesOf(view), "ROND wght")
+            step(shown(shown(view, "mapRow")[0], "spin")[0], 1)
+            verify(option.value.ROND > 25)
+            compare(option.value.wght, 400)
+            press(view, "addEntry")
+            const input = shown(view, "answer")
+            compare(input.length, 1, "the schema has a value to start with")
+            type(input[0], "slnt")
+            compare(option.value.slnt, 0)
+            compare(entriesOf(view), "ROND slnt wght")
+            verify(shown(view, "entryName")[1].activeFocus, "the new one")
+            verify(!shown(view, "addEntry")[0].enabled)
+            compare(texts(view, "mapFull"), ["There can be at most 3 items."])
+            press(view, "remove", 0)
+            compare(entriesOf(view), "slnt wght")
+        }
+
+        function test_renamingAnEntry() {
+            const node = { type: "object", title: "Players", maxProperties: 9, propertyNames: { minLength: 2 },
+                           additionalProperties: { type: "object", title: "Player", properties: { label: { type: "string", title: "Label" } }, required: ["label"] },
+                           default: {} }
+            const view = show(node, { music: { label: "Music", volume: 7 }, video: { label: "Video" } })
+            compare(entriesOf(view), "music video")
+            compare(shown(shown(view, "mapRow")[0], "groupField").length, 1, "its fields are under its name")
+            type(shown(view, "entryName")[0], "video")
+            compare(texts(view, "nameError"), ["There is already an entry with this name."])
+            compare(Object.keys(optionOf(view).value), ["music", "video"])
+            type(shown(view, "entryName")[0], " music ")
+            compare(texts(view, "nameError"), [], "the name it has")
+            compare(texts(view, "entryName")[0], "music")
+            type(shown(view, "entryName")[0], "songs")
+            compare(entriesOf(view), "songs video")
+            compare(texts(view, "nameError"), [])
+            verify(shown(view, "entryName")[0].activeFocus)
+            // The entries are in the order of their names, and the user stays with this one.
+            type(shown(view, "entryName")[0], "zebra")
+            compare(entriesOf(view), "video zebra")
+            verify(shown(view, "entryName")[1].activeFocus)
+            compare(save(view).value, { zebra: { label: "Music", volume: 7 }, video: { label: "Video" } })
+        }
+
+        function test_newEntryWithQuestions() {
+            const node = { type: "object", title: "Players", maxProperties: 9,
+                           additionalProperties: { type: "object", title: "Player", properties: { label: { type: "string", title: "Label" }, shown: { type: "boolean", title: "Shown", default: true } },
+                                                   "x-order": ["label", "shown"], required: ["label"] },
+                           default: {} }
+            const view = show(node)
+            compare(texts(view, "emptyMap"), ["No entries."])
+            press(view, "addEntry")
+            compare(shown(view, "answer").map(a => a.Accessible.name), ["Name", "Label"])
+            shown(view, "answer")[0].text = "music"
+            shown(view, "answer")[1].text = "Music"
+            press(view, "addNew")
+            compare(optionOf(view).value, { music: { label: "Music", shown: true } })
+        }
+
+        // ---- Values of several types ---------------------------------------------------------
+
+        readonly property var gameMode: ({
+            type: "object", title: "Game mode", propertyNames: { format: "hyprland-option" }, maxProperties: 9,
+            additionalProperties: { "x-anyType": ["integer", "number", "boolean"], title: "Value" }, default: { "decoration:rounding": 0 },
+        })
+
+        function test_severalTypes() {
+            const view = show(gameMode)
+            const option = optionOf(view)
+            const value = () => option.effectiveValue["decoration:rounding"]
+            const box = shown(view, "typeBox")[0]
+            compare(box.count, 2, "whole and other numbers are one choice")
+            compare(box.currentText, "Number")
+            type(shown(view, "field")[0], "0.5")
+            compare(value(), 0.5)
+            type(shown(view, "field")[0], "12")
+            compare(value(), 12)
+            type(shown(view, "field")[0], "many")
+            compare(value(), 12)
+            verify(shown(view, "field")[0].text === "many", "the user can go on from there")
+            keyClick(Qt.Key_Escape)
+            compare(shown(view, "field")[0].text, "12")
+            box.activated(1)
+            settle()
+            compare(value(), false)
+            compare(box.currentText, "On or off")
+            mouseClick(findSwitch(shown(view, "mapRow")[0]))
+            settle()
+            compare(value(), true)
+            box.activated(0)
+            settle()
+            compare(value(), 0)
+        }
+
+        // In another type, a value starts with something that the schema allows.
+        function test_startOfAnotherType() {
+            const node = { "x-anyType": ["boolean", "integer"], title: "Speed", minimum: 5, default: false }
+            const view = show(node)
+            shown(view, "typeBox")[0].activated(1)
+            settle()
+            compare(optionOf(view).value, 5)
+        }
+
+        function test_nameHint() {
+            const view = show(gameMode)
+            press(view, "addEntry")
+            compare(shown(view, "answer")[0].placeholderText, "decoration:rounding")
+            type(shown(view, "answer")[0], "no good")
+            compare(texts(view, "newError"), ["This name is not allowed here."])
+        }
+
+        function test_textOrList() {
+            const node = { "x-anyType": ["string", "array-of-string"], title: "Match", maxItems: 4, default: "one" }
+            const view = show(node)
+            const option = optionOf(view)
+            compare(shown(view, "typeBox")[0].currentText, "Text")
+            shown(view, "typeBox")[0].activated(1)
+            settle()
+            compare(option.value, [])
+            press(view, "addItem")
+            type(shown(view, "answer")[0], "two")
+            compare(option.value, ["two"])
+            shown(view, "typeBox")[0].activated(0)
+            settle()
+            compare(option.value, "")
+        }
+
+        // ---- Secrets -------------------------------------------------------------------------
+
+        function test_sensitiveList() {
+            const view = show(Object.assign({ "x-sensitive": true }, words), ["hunter2"])
+            compare(shown(view, "listRow").length, 0, "not even how many there are")
+            compare(texts(view, "cover"), ["••••••"])
+            press(view, "reveal")
+            compare(shown(view, "listRow").length, 1)
+            compare(shown(view, "remove")[0].Accessible.name, "Remove Item 1", "its name does not say it")
+        }
+
+        // ---- What a value looks like as text -------------------------------------------------
+
+        function changes(view) {
+            settle()
+            press(view, "review")
+            const lines = texts(view, "changeValues")
+            press(view, "back")
+            return lines
+        }
+
+        function test_reviewOfAGroup() {
+            const view = show(sides)
+            const option = optionOf(view)
+            verify(option.setAt(["top"], 10).ok)
+            compare(changes(view), ["Top:  5 px  →  10 px"])
+            verify(option.setAt(["left"], 0).ok)
+            compare(changes(view), ["Top:  5 px  →  10 px", "Left:  5 px  →  0 px"])
+            compare(texts(view, "before"), ["Before: the default, 5 px on every side"])
+        }
+
+        function test_reviewOfAList() {
+            const view = show(entries)
+            const option = optionOf(view)
+            verify(option.setAt([2, "enabled"], false).ok)
+            compare(changes(view), ["Clock, Shown:  On  →  Off"])
+            verify(option.removeAt([0]).ok)
+            compare(changes(view), ["Logo, Spacer (1), Clock, Spacer (2)  →  Spacer (1), Clock, Spacer (2)"])
+        }
+
+        function test_reviewOfAnotherOrder() {
+            const node = Object.assign({ "x-ordered": true }, rules)
+            const view = show(node, [{ match: "a", after: 1, kind: "a" }, { match: "b", after: 1, kind: "a" }])
+            verify(optionOf(view).move([], 0, 1).ok)
+            compare(changes(view), ["Item 1, Item 2  →  2 items, changed or moved"])
+        }
+
+        function test_reviewOfAMap() {
+            const view = show(axes)
+            const option = optionOf(view)
+            verify(option.setAt(["wght"], 500).ok)
+            verify(option.removeAt(["ROND"]).ok)
+            verify(option.addEntry([], "slnt", 1).ok)
+            compare(changes(view).length, 3)
+            verify(changes(view).some(l => l.startsWith("ROND:  25") && l.endsWith("removed")), changes(view).join("\n"))
+            verify(changes(view).some(l => l.startsWith("slnt:  not there")), changes(view).join("\n"))
+        }
+
+        function test_reviewOfASecret() {
+            const view = show(Object.assign({ "x-sensitive": true }, words), ["hunter2"])
+            verify(optionOf(view).set(["other"]).ok)
+            compare(changes(view), ["••••••  →  ••••••"])
+        }
+
+        // ---- Everywhere ----------------------------------------------------------------------
+
+        function test_everyTextIsPlain() {
+            const node = { type: "object", title: "Map", maxProperties: 5, additionalProperties: { type: "string", title: "Value" }, default: {} }
+            const list = Object.assign({ "x-itemKey": "match" }, rules)
+            const views = [show(node, { a: "<u>x</u>" }), show(list, [{ match: "<b>a</b>", after: 1, kind: "a" }])]
+            openList(views[1])
+            press(views[1], "addItem")
+            let count = 0
+            const check = item => {
+                if (item instanceof Text) {
+                    ++count
+                    verify(item.textFormat === Text.PlainText || !item.text.includes("<"), item.text)
+                }
+                for (const child of item.children)
+                    check(child)
+            }
+            views.forEach(check)
+            verify(count > 30, count + " texts")
+        }
+    }
+}

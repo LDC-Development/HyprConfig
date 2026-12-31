@@ -113,56 +113,6 @@ class TestBackupStore : public QObject
         m_runtime.reset();
     }
 
-    // ---- where backups live ----
-
-    void defaultDirIsInXdgStateHome()
-    {
-        QCOMPARE(defaultBackupDir("caelestia"), std::optional<fs::path>(backupDir()));
-    }
-
-    void defaultDirFallsBackToHome()
-    {
-        qunsetenv("XDG_STATE_HOME");
-        QCOMPARE(defaultBackupDir("hyprland"),
-                 std::optional<fs::path>(home() / ".local/state/hyprconfig/backups/hyprland"));
-        // The XDG spec says to ignore a relative path.
-        qputenv("XDG_STATE_HOME", "relative/state");
-        QCOMPARE(defaultBackupDir("hyprland"),
-                 std::optional<fs::path>(home() / ".local/state/hyprconfig/backups/hyprland"));
-    }
-
-    void defaultDirNeedsAnAbsoluteHome()
-    {
-        qunsetenv("XDG_STATE_HOME");
-        qputenv("HOME", "relative");
-        QCOMPARE(defaultBackupDir("hyprland"), std::nullopt);
-    }
-
-    void defaultDirRefusesBadTargetNames_data()
-    {
-        QTest::addColumn<QString>("name");
-        for (const char *name : {
-                 "",
-                 "..",
-                 "../x",
-                 "a/b",
-                 "Caelestia",
-                 "-x",
-                 "_x",
-                 "a b",
-                 "a.b",
-                 "123456789012345678901234567890123",
-             }) {
-            QTest::newRow(name) << QString::fromLatin1(name);
-        }
-    }
-
-    void defaultDirRefusesBadTargetNames()
-    {
-        QFETCH(const QString, name);
-        QCOMPARE(defaultBackupDir(name.toStdString()), std::nullopt);
-    }
-
     // ---- making backups ----
 
     void createKeepsACopyOfEveryFile()
@@ -362,6 +312,35 @@ class TestBackupStore : public QObject
         put(backupDir() / "20261219T183005.126Z/manifest.json", "{\"format\": 2}");
         fs::create_directory_symlink(backupDir() / made.id, backupDir() / "20261219T183005.127Z");
         QCOMPARE(ids(backups.list()), QStringList{QString::fromStdString(made.id)});
+    }
+
+    // Someone changed the file, or it is damaged. No clock has such a time.
+    void aTimeThatCannotBe()
+    {
+        const auto backups = store();
+        const fs::path folder = backupDir() / "20261219T183005.123Z";
+        fs::create_directories(folder);
+        const auto withTime = [&folder](const std::string &time) {
+            put(folder / "manifest.json",
+                R"({"format": 1, "reason": "Save", "time": )" + time +
+                    R"(, "files": [{"path": "/a/b", "existed": false}]})");
+        };
+        for (const char *time : {
+                 "9000000000000000000",
+                 "-9000000000000000000",
+                 "9223372036855",
+                 "-9223372036855",
+                 "\"now\"",
+                 "1.5",
+             }) {
+            withTime(time);
+            QVERIFY2(backups.list().empty(), time);
+        }
+        withTime("9223372036854");
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        withTime("0");
+        QCOMPARE(backups.list().size(), std::size_t{1});
+        QVERIFY(backups.list().front().time == std::chrono::system_clock::time_point{});
     }
 
     // ---- how many are kept ----

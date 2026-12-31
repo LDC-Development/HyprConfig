@@ -10,6 +10,7 @@
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/migrationbridge.h"
+#include "core/bridge/monitorbridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
@@ -18,6 +19,7 @@
 #include "core/issue.h"
 #include "core/migrate.h"
 #include "core/module.h"
+#include "core/monitors.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
 #include "core/schemamigrations.h"
@@ -31,6 +33,7 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -58,6 +61,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -203,12 +207,13 @@ class TestModule : public FakeModule
     }
 
     // Answers the last report, and waits until the target has the answer.
-    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {})
+    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {},
+                    std::vector<fs::path> needRestart = {})
     {
         emit applied({
             .number = reports.back().number,
             .reload = reload,
-            .needRestart = {},
+            .needRestart = std::move(needRestart),
             .notices = std::move(notices),
         });
         QCoreApplication::processEvents();
@@ -341,6 +346,28 @@ class TestTargetOperations : public QObject
         put(m_main, R"({"panel": {"size": 4}})");
         saveAndWrite();
         QCOMPARE(m_target->conflicts().size(), 1);
+    }
+
+    // "DP-1* a/b-": the monitors, with `*` for values of its own, `-` for one that is not connected
+    // and `?` for a name that is not supported.
+    [[nodiscard]] QString monitors() const
+    {
+        QStringList names;
+        for (const MonitorBridge *monitor : m_target->monitors()) {
+            names.append(monitor->name() + (monitor->hasOverrides() ? u"*" : u"") +
+                         (monitor->connected() ? u"" : u"-") + (monitor->supported() ? u"" : u"?"));
+        }
+        return names.join(u' ');
+    }
+
+    static core::ConnectedMonitors connected(const std::vector<std::string> &names)
+    {
+        std::vector<core::ConnectedMonitor> monitors;
+        for (const std::string &name : names) {
+            const int x = static_cast<int>(monitors.size()) * 1920;
+            monitors.push_back({.name = name, .x = x, .y = 0, .width = 1920, .height = 1080});
+        }
+        return monitors;
     }
 
     // "height lazy!": the ids of the list, with `!` for a conflict.
@@ -733,6 +760,15 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->isModified());
         QCOMPARE(m_target->status(), TargetBridge::Ready);
 
+        // The yes is for what the user was asked about, not for what comes later.
+        QVERIFY(m_target->acceptChangedOwnFile().ok());
+        QVERIFY(m_target->discardChanges().ok());
+        put(m_own, "-- more of mine");
+        QVERIFY(option("gap")->set(3).ok());
+        saveAndWrite();
+        QCOMPARE(m_results.back().outcome, Operations::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), QStringLiteral("-- more of mine"));
+
         QVERIFY(m_target->acceptChangedOwnFile().ok());
         save();
         QCOMPARE(contentOf(m_own), QStringLiteral("return 1\n"));
@@ -871,6 +907,52 @@ class TestTargetOperations : public QObject
         QVERIFY(m_results.back().restartNeeded);
     }
 
+    // The module knows files that the target only reads after a restart (§8.2). What changed in one
+    // waits, whatever the option usually needs.
+    void optionsInAFileThatNeedsARestart()
+    {
+        open();
+        QVERIFY(option("old")->set(true).ok());
+        QVERIFY(option("gap")->set(2).ok());
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        QVERIFY(!m_target->restartNeeded());
+        Watch watch(*m_core);
+        // One that the report does not have says nothing about an option.
+        m_module->answerLast(ReloadResult::NotNeeded, {},
+                             {m_monitor, m_monitor.parent_path() / "other.json"});
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // The file still waits, and so does the option.
+        QVERIFY(option("size")->set(6).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_monitor});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // Only what this operation changed: the save before changed "old" and "gap".
+        QVERIFY(option("size")->set(7).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_main, m_own});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // An undo changes files too.
+        QVERIFY(m_target->setScopeMonitor({}).ok());
+        QVERIFY(option("gap")->set(3).ok());
+        save();
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_own});
+        QCOMPARE(m_results.back().operation, Operations::Restore);
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(),
+                 (QList<OptionBridge *>{option("size"), option("gap")}));
+    }
+
     // ---- files that another program changes -----------------------------------------------------
 
     void aChangedFileIsShown()
@@ -880,7 +962,7 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->set(2).ok()); // in another file
         Watch watch(*m_core);
         connect(m_target, &TargetBridge::reloadedFromDisk, this,
-                [this, &watch] { QCOMPARE(watch.counts().size(), 4); });
+                [this, &watch] { QCOMPARE(watch.counts().size(), 5); });
         put(m_main, R"({"panel": {"size": 4}})");
         put(m_monitor, R"({"panel": {"size": 6}})");
         QTRY_COMPARE(m_reloaded.size(), 1);
@@ -928,6 +1010,78 @@ class TestTargetOperations : public QObject
                  QJsonDocument::fromJson(R"({"panel": {"size": 5}, "old": true})"));
         wait();
         QVERIFY(m_reloaded.isEmpty()); // the save's own writing is no change
+    }
+
+    void aFileThatCannotBeWritten()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("size")->set(4).ok());
+
+        fs::permissions(m_main, fs::perms::owner_read);
+        Watch watch(*m_core);
+        QVERIFY(m_target->save().ok());
+        QCOMPARE(watch.check(), QString());
+        QTRY_COMPARE(m_results.size(), 1);
+        QCOMPARE(m_results.back().outcome, Operations::Failed);
+        QCOMPARE(codesOf(m_results.back().issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(m_results.back().issues.constFirst().message,
+                 QStringLiteral("~/config/app/shell.json is read-only, so nothing was changed."));
+        QTRY_VERIFY(!m_target->readOnlyFiles().isEmpty());
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(m_target->readOnlyFiles(), QStringList{QStringLiteral("~/config/app/shell.json")});
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+
+        // Its options are locked, with their values. Those of other files are not.
+        const OptionBridge *size = option("size");
+        QCOMPARE(size->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(!size->editable() && !size->resettable());
+        QCOMPARE(size->value(), QVariant(4));
+        QCOMPARE(codesOf(option("size")->set(5).issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(codesOf(option("size")->reset().issues), std::vector{IssueCode::FileReadOnly});
+        QVERIFY(option("size")->revert().ok());
+        QCOMPARE(size->value(), QVariant(3));
+        QVERIFY(option("gap")->editable() && option("gap")->set(2).ok());
+
+        fs::permissions(m_main, fs::perms::owner_all);
+        QTRY_VERIFY(option("size")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+    }
+
+    // HyprConfig never reads the file it owns again, but whether it can write it counts at once
+    // too.
+    void anOwnFileThatCanBeWrittenAgain()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        const fs::path folder = m_own.parent_path();
+        fs::create_directories(folder);
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        open();
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_target->readOnlyFiles(),
+                 QStringList{QStringLiteral("~/config/hypr/hyprconfig.lua")});
+        QCOMPARE(option("gap")->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(option("size")->editable());
+
+        fs::permissions(folder, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("gap")->set(2).ok());
+        save();
+        QVERIFY(fs::exists(m_own));
+
+        // And the other way round, now that the file is there.
+        fs::permissions(m_own, fs::perms::owner_read);
+        QTRY_VERIFY(!option("gap")->editable());
+        QVERIFY(m_reloaded.isEmpty());
+        fs::permissions(m_own, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
     }
 
     void aFileThatWaitsIsReadOnceNothingIsUnsaved_data()
@@ -1303,6 +1457,129 @@ class TestTargetOperations : public QObject
     }
 
     // ---- from QML ------------------------------------------------------------------------------
+
+    // ---- monitors ------------------------------------------------------------------------------
+
+    void theMonitors()
+    {
+        put(m_monitor, R"({"panel": {"size": 5}})");
+        open();
+        QCOMPARE(monitors(), QStringLiteral("DP-1*-"));
+        const QPointer<MonitorBridge> first = m_target->monitors().constFirst();
+        QVERIFY(!first->geometryKnown());
+        QCOMPARE(first->width(), 0);
+
+        const QSignalSpy list(m_target, &TargetBridge::monitorsChanged);
+        const QSignalSpy isConnected(first, &MonitorBridge::connectedChanged);
+        const QSignalSpy known(first, &MonitorBridge::geometryKnownChanged);
+        const QSignalSpy x(first, &MonitorBridge::xChanged);
+        const QSignalSpy width(first, &MonitorBridge::widthChanged);
+        const QSignalSpy names(m_core.get(), &CoreBridge::connectedMonitorsChanged);
+        QVERIFY(!m_core->monitorsKnown());
+
+        // Hyprland's order. The object of a monitor stays the same.
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        QCOMPARE(monitors(), QStringLiteral("HDMI-A-1 DP-1*"));
+        QCOMPARE(m_target->monitors().at(1), first);
+        QCOMPARE(m_core->connectedMonitors(),
+                 (QStringList{QStringLiteral("HDMI-A-1"), QStringLiteral("DP-1")}));
+        QVERIFY(m_core->monitorsKnown() && first->geometryKnown());
+        QCOMPARE(first->x(), 1920);
+        QCOMPARE(first->width(), 1920);
+        QCOMPARE(first->height(), 1080);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(isConnected.size(), 1);
+        QCOMPARE(known.size(), 1);
+        QCOMPARE(x.size(), 1);
+
+        // The same again is no change. A new place is one, but not of the list.
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        std::vector<core::ConnectedMonitor> moved =
+            connected({"HDMI-A-1", "DP-1"}).value_or(std::vector<core::ConnectedMonitor>());
+        moved.back().x = -5;
+        m_core->setConnectedMonitors(moved);
+        QCOMPARE(first->x(), -5);
+        QCOMPARE(x.size(), 2);
+        QCOMPARE(width.size(), 1);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(names.size(), 1);
+
+        // Hyprland is gone. The monitor with values stays.
+        const QPointer<MonitorBridge> other = m_target->monitors().constFirst();
+        m_core->setConnectedMonitors(std::nullopt);
+        QCOMPARE(monitors(), QStringLiteral("DP-1*-"));
+        QVERIFY(!m_core->monitorsKnown() && m_core->connectedMonitors().isEmpty());
+        QCOMPARE(first->x(), 0);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(other.isNull() && !first.isNull());
+    }
+
+    // Also with only a change that is not saved, or with only the value that it removes.
+    void theMonitorsOfTheUnsavedChanges()
+    {
+        open();
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(3).ok()); // for all of them
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-9")).ok());
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(4).ok());
+        QCOMPARE(monitors(), QStringLiteral("DP-9*-"));
+        save();
+        QVERIFY(option("size")->reset().ok());
+        QCOMPARE(monitors(), QStringLiteral("DP-9*-"));
+        save();
+        QCOMPARE(monitors(), QString());
+        QVERIFY(option("size")->set(4).ok());
+        QVERIFY(m_target->discardChanges().ok());
+        QCOMPARE(monitors(), QString());
+    }
+
+    // Folders that name no monitor that HyprConfig can use, and one that Hyprland has.
+    void monitorsThatAreNotSupported()
+    {
+        const fs::path folder = m_monitor.parent_path().parent_path();
+        const fs::path strange = folder / "a b\xFF"; // which Qt can't open
+        fs::create_directories(strange);
+        std::ofstream(strange / "shell.json") << "{}";
+        put(m_monitor, "{}"); // without values
+        open();
+        QCOMPARE(m_target->monitors().size(), 1);
+        QVERIFY(!m_target->monitors().constFirst()->supported());
+        QVERIFY(m_target->monitors().constFirst()->hasOverrides());
+
+        fs::remove_all(folder);
+        open();
+        m_core->setConnectedMonitors(connected({"x/y"}));
+        QCOMPARE(monitors(), QStringLiteral("x/y?"));
+    }
+
+    void monitorsFromQml()
+    {
+        put(m_monitor, R"({"panel": {"size": 5}})");
+        open();
+        m_core->setConnectedMonitors(connected({"HDMI-A-1", "DP-1"}));
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQml
+            import HyprConfig.Core
+            QtObject {
+                readonly property list<Monitor> all: Core.targets[0].monitors
+                readonly property string text: JSON.stringify([Core.monitorsKnown,
+                    Array.from(Core.connectedMonitors), all.map(m => [m.name, m.connected,
+                    m.supported, m.hasOverrides, m.geometryKnown, m.x, m.y, m.width, m.height])])
+            })",
+                          QUrl(QStringLiteral("test.qml")));
+        const std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        QCOMPARE(object->property("text").toString(),
+                 QStringLiteral(R"([true,["HDMI-A-1","DP-1"],)"
+                                R"([["HDMI-A-1",true,true,false,true,0,0,1920,1080],)"
+                                R"(["DP-1",true,true,true,true,1920,0,1920,1080]]])"));
+        m_core->setConnectedMonitors(std::nullopt);
+        QCOMPARE(object->property("text").toString(),
+                 QStringLiteral(R"([false,[],[["DP-1",false,true,true,false,0,0,0,0]]])"));
+    }
 
     // ---- migrations ----------------------------------------------------------------------------
 

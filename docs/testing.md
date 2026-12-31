@@ -195,8 +195,9 @@ The same applies to any other external program the app may start.
 
 The app itself is safe to run from the build tree. `main()` gets the path of `hyprctl` from
 `src/core/appplaces.h`: only the installed app gets `/usr/bin/hyprctl`. Any other build asks
-`fake-hyprctl`, which CMake puts next to it, and keeps its own state in `build/state`. To see the app
-with another version of Hyprland, change the version in `build/fake-hyprctl`.
+`fake-hyprctl`, which CMake puts next to it, keeps its own state in `build/state`, and saves to
+`build/config` in place of `~/.config`. To see the app with another version of Hyprland, change the
+version in `build/fake-hyprctl`.
 
 ## Optional tools
 
@@ -228,6 +229,13 @@ A control receives the `Option` it edits as a required property (`docs/contracts
 - **The real bridge in tests.** `tst_qmlwindow.cpp` makes the one `Core` before any QML is loaded,
   with a target on `tests/data/schemas/example_shell/1.0.json` and one on a small schema written
   there. The second can be put in any state from a test (`become(Target.Failed, …)`).
+- **Saving in tests.** `tst_saving.qml` gets a new target for each test from `Bench.target()`
+  (`bench.h`), with real files in a temporary folder. The test plays the other program that changes
+  them (`put()`), and says what the module answers after a save (`sayAfterSaving()`).
+- **One option of any kind.** `Bench.targetFor(node, text)` makes a target with one option, from a
+  schema node written in the test. `tst_lists.qml` tests groups, lists and maps this way.
+- **What the user sees.** The tests of the window share `WindowTestCase.qml`: `shown()` and `texts()`
+  find only what is visible, by `objectName`.
 - **The fake bridge.** The real one can't edit yet (#90), so the tests of the controls use a
   stand-in in `tests/fakes/bridge/`, in the same QML module, and a second copy of the controls
   compiled against it. It builds each option from a schema node with the real core readers

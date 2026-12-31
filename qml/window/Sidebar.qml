@@ -15,6 +15,8 @@ Rectangle {
 
     required property var pages // OptionPage objects
     required property OptionPage currentPage
+    // Something else has the place of the open page, which is a click away.
+    property bool pageCovered: false
 
     signal pagePicked(page: OptionPage)
 
@@ -61,12 +63,12 @@ Rectangle {
 
             objectName: "pageEntry"
             width: ListView.view.width
-            highlighted: current
+            highlighted: current && !sidebar.pageCovered
             focusPolicy: current ? Qt.StrongFocus : Qt.ClickFocus
             text: modelData.title
             Accessible.name: hasChanges ? qsTr("%1, unsaved changes").arg(modelData.title) : modelData.title
             Accessible.selectable: true
-            Accessible.selected: current
+            Accessible.selected: highlighted
             contentItem: RowLayout {
                 spacing: 6
 

@@ -71,6 +71,29 @@ bool CoreBridge::busy() const
     return std::ranges::any_of(m_targets, [](const auto &target) { return target->busy(); });
 }
 
+void CoreBridge::setConnectedMonitors(const core::ConnectedMonitors &monitors)
+{
+    QStringList names;
+    if (monitors.has_value()) {
+        for (const core::ConnectedMonitor &monitor : *monitors) {
+            names.append(toQString(monitor.name));
+        }
+    }
+    const bool knownChanged =
+        monitors.has_value() != std::exchange(m_monitorsKnown, monitors.has_value());
+    const bool namesChanged = names != std::exchange(m_connectedMonitors, names);
+    // The targets first, so that a handler of either finds the same monitors in both.
+    for (const auto &target : m_targets) {
+        target->setConnectedMonitors(monitors);
+    }
+    if (knownChanged) {
+        emit monitorsKnownChanged();
+    }
+    if (namesChanged) {
+        emit connectedMonitorsChanged();
+    }
+}
+
 void CoreBridge::tellBusy()
 {
     const bool now = busy();

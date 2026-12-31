@@ -114,6 +114,7 @@
         },
         "x-apply": { "enum": ["live", "reload", "restart"] },
         "x-when": { "$ref": "#/$defs/condition" },
+        "x-whenHint": { "type": "string" },
         "x-keywords": { "$ref": "#/$defs/keywords" },
         "x-advanced": { "type": "boolean" },
         "x-sensitive": { "type": "boolean" },
