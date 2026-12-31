@@ -66,6 +66,7 @@ class OptionBridge : public QObject
         NotInScope,
         NotAvailable,
         TargetNotReady,
+        FileReadOnly,
     };
     Q_ENUM(LockReason)
 

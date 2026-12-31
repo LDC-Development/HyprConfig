@@ -23,6 +23,14 @@ namespace hyprconfig::core {
 [[nodiscard]] bool writeFileAtomically(const std::filesystem::path &path, std::string_view bytes,
                                        std::optional<std::filesystem::perms> permissions = {});
 
+// Whether the user may write the file at `path` as writeFileAtomically() does: the file itself, and
+// the folder that it is in, both after following links. For a file that does not exist, the folder
+// counts where it would be made, or the nearest one above it that exists.
+//
+// Only about rights: true when something else is wrong, such as a file where the folder should be.
+// Writing finds that out. It changes nothing, and the answer can be another one a moment later.
+[[nodiscard]] bool canReplaceFile(const std::filesystem::path &path);
+
 // Creates the folder that the file at `path` goes in, and the ones above it that do not exist
 // either, with the usual permissions (0777 minus the umask), as Caelestia does.
 //
