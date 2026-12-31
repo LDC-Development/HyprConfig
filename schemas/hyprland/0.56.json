@@ -608,8 +608,13 @@
     {
       "id": "gestures",
       "title": "Gestures",
-      "description": "What gestures on a touchpad or touch screen do. The touchpad gestures themselves are not set here.",
+      "description": "Your own gestures on the touchpad, and how gestures move between workspaces.",
       "sections": [
+        {
+          "id": "own",
+          "title": "Your gestures",
+          "options": ["touchpad_gestures"]
+        },
         {
           "id": "swipe",
           "title": "Changing workspace",
@@ -697,9 +702,14 @@
     },
     {
       "id": "shortcuts",
-      "title": "Shortcut behavior",
-      "description": "What some shortcuts and commands do. The shortcuts themselves are not set here.",
+      "title": "Shortcuts",
+      "description": "Your own shortcuts, and how some shortcuts and commands work.",
       "sections": [
+        {
+          "id": "own",
+          "title": "Your shortcuts",
+          "options": ["shortcuts"]
+        },
         {
           "id": "moving",
           "title": "Moving in a direction",
@@ -972,6 +982,483 @@
       "x-tryFirst": true,
       "readOnly": true,
       "x-keywords": ["display", "screen", "resolution", "refresh rate", "scale", "rotation"]
+    },
+    "shortcuts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "keys": {"type": "string", "format": "key-combination", "title": "Keys"},
+          "action": {
+            "type": "string",
+            "enum": [
+              "close_window",
+              "kill_window",
+              "float_window",
+              "fullscreen",
+              "pin_window",
+              "center_window",
+              "raise_window",
+              "resize_window",
+              "move_window_by",
+              "drag_window",
+              "drag_window_edge",
+              "focus_direction",
+              "move_window",
+              "swap_window",
+              "focus_next_window",
+              "focus_previous_window",
+              "focus_last_window",
+              "focus_urgent_window",
+              "go_to_workspace",
+              "move_to_workspace",
+              "toggle_special_workspace",
+              "move_to_special_workspace",
+              "focus_monitor",
+              "move_to_monitor",
+              "move_workspace_to_monitor",
+              "toggle_group",
+              "focus_next_in_group",
+              "focus_previous_in_group",
+              "move_into_group",
+              "move_out_of_group",
+              "layout_command",
+              "global_shortcut",
+              "screens",
+              "log_out",
+              "nothing"
+            ],
+            "x-enumLabels": [
+              "Close the window",
+              "Force the window to close",
+              "Float the window",
+              "Full screen",
+              "Pin the window",
+              "Center the window",
+              "Bring the window to the front",
+              "Resize the window",
+              "Move the window by some pixels",
+              "Move the window with the mouse",
+              "Resize the window with the mouse",
+              "Go to the window in a direction",
+              "Move the window in a direction",
+              "Swap with the window in a direction",
+              "Go to the next window",
+              "Go to the previous window",
+              "Go back to the last window used",
+              "Go to the window that asks for attention",
+              "Go to a workspace",
+              "Move the window to a workspace",
+              "Show or hide a special workspace",
+              "Move the window to a special workspace",
+              "Go to another monitor",
+              "Move the window to another monitor",
+              "Move the workspace to another monitor",
+              "Make a group, or undo it",
+              "Go to the next tab of the group",
+              "Go to the previous tab of the group",
+              "Move the window into a group",
+              "Move the window out of its group",
+              "Something that the layout can do",
+              "A shortcut that another app offers",
+              "Turn the screens on or off",
+              "Log out",
+              "Nothing: turn this shortcut off"
+            ],
+            "title": "What it does"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["toggle", "on", "off"],
+            "x-enumLabels": ["The other way around", "Always on", "Always off"],
+            "default": "toggle",
+            "title": "How",
+            "x-when": {"field": "action", "in": ["float_window", "pin_window", "screens"]}
+          },
+          "size": {
+            "type": "string",
+            "enum": ["fullscreen", "maximized"],
+            "x-enumLabels": ["The whole monitor", "Next to the bar and the gaps"],
+            "default": "fullscreen",
+            "title": "Size",
+            "x-when": {"field": "action", "equals": "fullscreen"}
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["left", "right", "up", "down"],
+            "x-enumLabels": ["Left", "Right", "Up", "Down"],
+            "default": "left",
+            "title": "Direction",
+            "x-when": {
+              "field": "action",
+              "in": ["focus_direction", "move_window", "swap_window", "move_into_group"]
+            }
+          },
+          "x": {
+            "type": "integer",
+            "minimum": -10000,
+            "maximum": 10000,
+            "default": 0,
+            "title": "To the right",
+            "description": "A negative number goes to the left.",
+            "x-unit": "px",
+            "x-when": {"field": "action", "in": ["resize_window", "move_window_by"]}
+          },
+          "y": {
+            "type": "integer",
+            "minimum": -10000,
+            "maximum": 10000,
+            "default": 0,
+            "title": "Down",
+            "description": "A negative number goes up.",
+            "x-unit": "px",
+            "x-when": {"field": "action", "in": ["resize_window", "move_window_by"]}
+          },
+          "workspace": {
+            "type": "string",
+            "format": "workspace",
+            "minLength": 1,
+            "maxLength": 100,
+            "default": "1",
+            "title": "Workspace",
+            "description": "A number, `name:` and a name, `previous`, or `e+1` and `e-1` for the next and the previous one.",
+            "x-when": {"field": "action", "in": ["go_to_workspace", "move_to_workspace"]}
+          },
+          "special": {
+            "type": "string",
+            "format": "identifier",
+            "maxLength": 64,
+            "title": "Name of the special workspace",
+            "description": "Without a name, it is the one that Hyprland uses by itself.",
+            "x-when": {
+              "field": "action",
+              "in": ["toggle_special_workspace", "move_to_special_workspace"]
+            }
+          },
+          "to": {
+            "type": "string",
+            "enum": ["left", "right", "up", "down", "next", "previous", "named"],
+            "x-enumLabels": [
+              "On the left",
+              "On the right",
+              "Above",
+              "Below",
+              "The next one",
+              "The previous one",
+              "By its name"
+            ],
+            "default": "next",
+            "title": "Which monitor",
+            "x-when": {
+              "field": "action",
+              "in": ["focus_monitor", "move_to_monitor", "move_workspace_to_monitor"]
+            }
+          },
+          "monitor": {
+            "type": "string",
+            "format": "monitor",
+            "title": "Monitor",
+            "x-when": {"field": "to", "equals": "named"}
+          },
+          "follow": {
+            "type": "boolean",
+            "default": true,
+            "title": "Go there too",
+            "description": "Off moves the window and stays where you are.",
+            "x-when": {
+              "field": "action",
+              "in": ["move_to_workspace", "move_to_special_workspace", "move_to_monitor"]
+            }
+          },
+          "layout_command": {
+            "type": "string",
+            "enum": [
+              "togglesplit",
+              "swapsplit",
+              "rotatesplit",
+              "movetoroot",
+              "preselect l",
+              "preselect r",
+              "preselect u",
+              "preselect d",
+              "splitratio +0.1",
+              "splitratio -0.1",
+              "swapwithmaster",
+              "focusmaster",
+              "cyclenext",
+              "cycleprev",
+              "swapnext",
+              "swapprev",
+              "addmaster",
+              "removemaster",
+              "mfact +0.05",
+              "mfact -0.05",
+              "orientationnext",
+              "orientationprev",
+              "rollnext",
+              "rollprev",
+              "move +col",
+              "move -col",
+              "swapcol r",
+              "swapcol l",
+              "colresize +conf",
+              "colresize -conf",
+              "fit active",
+              "fit visible",
+              "fit all",
+              "center",
+              "promote"
+            ],
+            "x-enumLabels": [
+              "Dwindle: side by side, or one above the other",
+              "Dwindle: swap the two halves",
+              "Dwindle: turn the split by 90 degrees",
+              "Dwindle: give the window the largest part",
+              "Dwindle: open the next window on the left",
+              "Dwindle: open the next window on the right",
+              "Dwindle: open the next window above",
+              "Dwindle: open the next window below",
+              "Dwindle: more space for the first half",
+              "Dwindle: less space for the first half",
+              "Master: swap with the main window",
+              "Master: go to the main window",
+              "Master: go to the next window",
+              "Master: go to the previous window",
+              "Master: swap with the next window",
+              "Master: swap with the previous window",
+              "Master: one more main window",
+              "Master: one main window less",
+              "Master: more space for the main window",
+              "Master: less space for the main window",
+              "Master: main window on the next side",
+              "Master: main window on the previous side",
+              "Master: the next window becomes the main one",
+              "Master: the previous window becomes the main one",
+              "Scrolling: go to the next column",
+              "Scrolling: go to the previous column",
+              "Scrolling: swap with the column on the right",
+              "Scrolling: swap with the column on the left",
+              "Scrolling: next width of the column",
+              "Scrolling: previous width of the column",
+              "Scrolling: fit the column on the screen",
+              "Scrolling: fit the visible columns on the screen",
+              "Scrolling: fit all columns on the screen",
+              "Scrolling: put the column in the middle",
+              "Scrolling: a column of its own for the window"
+            ],
+            "default": "togglesplit",
+            "title": "What the layout does",
+            "description": "Each one only works in the layout that it names.",
+            "x-when": {"field": "action", "equals": "layout_command"}
+          },
+          "app_shortcut": {
+            "type": "string",
+            "format": "global-shortcut",
+            "title": "Shortcut of the app",
+            "x-when": {"field": "action", "equals": "global_shortcut"}
+          },
+          "trigger": {
+            "type": "string",
+            "enum": ["press", "repeat", "release", "hold"],
+            "x-enumLabels": [
+              "Press the keys",
+              "Again while they are held",
+              "Release the keys",
+              "Hold them for a while"
+            ],
+            "default": "press",
+            "title": "When it happens",
+            "x-when": {"field": "action", "notIn": ["drag_window", "drag_window_edge", "nothing"]}
+          },
+          "locked": {
+            "type": "boolean",
+            "default": false,
+            "title": "Also on the lock screen",
+            "x-when": {"field": "action", "notIn": ["drag_window", "drag_window_edge", "nothing"]}
+          },
+          "replaces": {
+            "type": "boolean",
+            "default": false,
+            "title": "Instead of the others on these keys",
+            "description": "Takes away the shortcuts that your own files have on the same keys. Without this, both happen.",
+            "x-when": {"field": "action", "notEquals": "nothing"}
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Note",
+            "description": "For you, and for apps that show the shortcuts.",
+            "x-when": {"field": "action", "notEquals": "nothing"}
+          }
+        },
+        "x-order": [
+          "keys",
+          "action",
+          "state",
+          "size",
+          "direction",
+          "x",
+          "y",
+          "workspace",
+          "special",
+          "to",
+          "monitor",
+          "follow",
+          "layout_command",
+          "app_shortcut",
+          "trigger",
+          "locked",
+          "replaces",
+          "description"
+        ],
+        "required": ["keys", "action"]
+      },
+      "default": [],
+      "maxItems": 500,
+      "x-itemKey": "keys",
+      "x-uniqueBy": ["keys"],
+      "title": "Your shortcuts",
+      "description": "They come on top of the ones in your own files.",
+      "x-keywords": ["keybinding", "bind", "hotkey", "key"]
+    },
+    "touchpad_gestures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fingers": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 5,
+            "default": 3,
+            "title": "Fingers"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical",
+              "left",
+              "right",
+              "up",
+              "down",
+              "swipe",
+              "pinch",
+              "pinch_in",
+              "pinch_out"
+            ],
+            "x-enumLabels": [
+              "Left or right",
+              "Up or down",
+              "Only left",
+              "Only right",
+              "Only up",
+              "Only down",
+              "In any direction",
+              "Pinch in or out",
+              "Only pinch in",
+              "Only pinch out"
+            ],
+            "default": "horizontal",
+            "title": "Direction"
+          },
+          "modifier": {
+            "type": "string",
+            "enum": ["none", "super", "ctrl", "alt", "shift"],
+            "x-enumLabels": ["None", "Super", "Ctrl", "Alt", "Shift"],
+            "default": "none",
+            "title": "With a key held"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "workspace",
+              "special_workspace",
+              "move_window",
+              "resize_window",
+              "close_window",
+              "float_window",
+              "fullscreen",
+              "zoom",
+              "scroll"
+            ],
+            "x-enumLabels": [
+              "Change the workspace",
+              "Show or hide a special workspace",
+              "Move the window",
+              "Resize the window",
+              "Close the window",
+              "Float the window",
+              "Full screen",
+              "Zoom in at the pointer",
+              "Move the columns of the Scrolling layout"
+            ],
+            "title": "What it does"
+          },
+          "special": {
+            "type": "string",
+            "format": "identifier",
+            "maxLength": 64,
+            "title": "Name of the special workspace",
+            "description": "Without a name, it is the one that Hyprland uses by itself.",
+            "x-when": {"field": "action", "equals": "special_workspace"}
+          },
+          "state": {
+            "type": "string",
+            "enum": ["toggle", "on", "off"],
+            "x-enumLabels": ["The other way around", "Always on", "Always off"],
+            "default": "toggle",
+            "title": "How",
+            "x-when": {"field": "action", "equals": "float_window"}
+          },
+          "size": {
+            "type": "string",
+            "enum": ["fullscreen", "maximized"],
+            "x-enumLabels": ["The whole monitor", "Next to the bar and the gaps"],
+            "default": "fullscreen",
+            "title": "Size",
+            "x-when": {"field": "action", "equals": "fullscreen"}
+          },
+          "zoom": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 2,
+            "title": "How much larger",
+            "x-step": 0.5,
+            "x-when": {"field": "action", "equals": "zoom"}
+          },
+          "speed": {
+            "$comment": "Hyprland takes 0.1, but as a 32-bit number, so it refuses that very value.",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 10,
+            "default": 1,
+            "title": "Speed",
+            "description": "2 needs half of the movement.",
+            "x-step": 0.1
+          }
+        },
+        "x-order": [
+          "fingers",
+          "direction",
+          "modifier",
+          "action",
+          "special",
+          "state",
+          "size",
+          "zoom",
+          "speed"
+        ],
+        "required": ["fingers", "direction", "action"]
+      },
+      "default": [],
+      "maxItems": 60,
+      "x-itemKey": "direction",
+      "x-uniqueBy": ["fingers", "direction", "modifier"],
+      "title": "Touchpad gestures",
+      "description": "What the touchpad does when you move several fingers. One that your own files have too stays as it is there.",
+      "x-keywords": ["swipe", "pinch", "fingers", "trackpad"]
     },
     "general.gaps_in": {
       "$ref": "#/$defs/gaps",
@@ -4298,6 +4785,8 @@
   "storage": {
     "bindings": {
       "monitors": {"global": {"location": "calls", "path": ["calls", "monitors"]}},
+      "shortcuts": {"global": {"location": "calls", "path": ["calls", "shortcuts"]}},
+      "touchpad_gestures": {"global": {"location": "calls", "path": ["calls", "gestures"]}},
       "general.gaps_in": {"global": {"location": "config", "path": ["general", "gaps_in"]}},
       "general.gaps_out": {"global": {"location": "config", "path": ["general", "gaps_out"]}},
       "general.float_gaps": {"global": {"location": "config", "path": ["general", "float_gaps"]}},

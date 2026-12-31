@@ -381,6 +381,12 @@ hyprconfig_set_compile_options(tst_module)
 
 add_test(NAME module COMMAND tst_module)
 
+qt_add_executable(tst_outsidevalues tst_outsidevalues.cpp fakemodule.h)
+target_link_libraries(tst_outsidevalues PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_outsidevalues)
+
+add_test(NAME outsidevalues COMMAND tst_outsidevalues)
+
 qt_add_executable(tst_filewatch tst_filewatch.cpp)
 target_link_libraries(tst_filewatch PRIVATE hyprconfig_core Qt6::Test)
 hyprconfig_set_compile_options(tst_filewatch)
@@ -415,6 +421,12 @@ set_tests_properties(monitorreader PROPERTIES
 
 add_executable(fake_hyprctl_query fakes/fake_hyprctl_query.cpp)
 hyprconfig_set_compile_options(fake_hyprctl_query)
+
+qt_add_executable(tst_listanswer tst_listanswer.cpp)
+target_link_libraries(tst_listanswer PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+hyprconfig_set_compile_options(tst_listanswer)
+
+add_test(NAME listanswer COMMAND tst_listanswer)
 
 qt_add_executable(tst_hyprlandlists tst_hyprlandlists.cpp)
 target_link_libraries(tst_hyprlandlists PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)

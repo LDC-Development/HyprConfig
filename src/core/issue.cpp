@@ -122,6 +122,10 @@ std::string_view issueCodeName(IssueCode code)
         return "NothingToTry";
     case IssueCode::TryFailed:
         return "TryFailed";
+    case IssueCode::SetElsewhere:
+        return "SetElsewhere";
+    case IssueCode::RefusedByTarget:
+        return "RefusedByTarget";
     }
     return {}; // Only reached for a value outside the enum.
 }

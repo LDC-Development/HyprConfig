@@ -444,7 +444,9 @@ void ModuleTest::outsideAnswers()
     OutsideCall call(module);
     const QSignalSpy finished(&call, &OutsideCall::finished);
     const auto say = [&module](std::uint64_t number, std::size_t values) {
-        OutsideAnswer answer{.number = number, .known = true, .values = {}};
+        OutsideAnswer answer;
+        answer.number = number;
+        answer.known = true;
         answer.values.resize(values);
         emit module.outsideAnswered(answer);
     };

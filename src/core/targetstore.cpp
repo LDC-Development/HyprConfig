@@ -605,6 +605,22 @@ TargetStore::valuesToTry(std::span<const ValueChange> changes) const
     return result;
 }
 
+std::optional<TargetStore::ItemPlace> TargetStore::itemAt(std::size_t line) const
+{
+    for (const auto &[id, known] : m_files) {
+        const Group &group = m_groups[id.group];
+        if (!group.state.has_value() || !id.monitor.empty()) {
+            continue;
+        }
+        const RenderedValues made = valuesToRender(m_schema, m_module.info().locations, m_version,
+                                                   group.pathRoot, known.values, id.monitor);
+        if (const auto found = m_module.itemAt(pathForModule(id), made.values, line)) {
+            return ItemPlace{.option = made.options.at(found->value), .item = found->item};
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Value &values) const
 {
     const Group &group = m_groups[id.group];

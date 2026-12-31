@@ -1,8 +1,11 @@
 #include "modules/hyprland/optionquery.h"
 
 #include "core/programrun.h"
+#include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/listanswer.h"
 
 #include <algorithm>
+#include <memory>
 #include <QStringList>
 #include <string_view>
 #include <utility>
@@ -51,7 +54,8 @@ OptionQuery::OptionQuery(const core::OutsideQuestion &question, QString hyprctl,
     for (std::size_t i = 0; i < question.options.size(); ++i) {
         const core::OutsideQuestion::Option &option = question.options[i];
         if (option.joins) {
-            continue; // Hyprland has no option of this name
+            addLists(i, option.path.back());
+            continue;
         }
         auto name = optionName(option.path);
         if (name && kErrorsBytes + bytesFor(*name) <= kMaxRequestBytes) {
@@ -59,6 +63,34 @@ OptionQuery::OptionQuery(const core::OutsideQuestion &question, QString hyprctl,
                 {.index = i, .name = *std::move(name), .form = answerForm(*option.schema)});
         }
     }
+}
+
+// Hyprland has no option for a list, but it can tell the things that are in it.
+void OptionQuery::addLists(std::size_t index, std::string_view key)
+{
+    if (key != kShortcutsKey) {
+        return;
+    }
+    m_lists.push_back({
+        .name = QStringLiteral("binds"),
+        .read =
+            [this, index](const std::string &output) {
+                if (std::optional<core::json::Value> shortcuts = readShortcuts(output)) {
+                    m_answer.values[index] = {
+                        .state = core::OutsideAnswer::Value::State::Listed,
+                        .value = std::make_shared<const core::json::Value>(*std::move(shortcuts)),
+                    };
+                }
+            },
+    });
+    m_lists.push_back({
+        .name = QStringLiteral("globalshortcuts"),
+        .read =
+            [this](const std::string &output) {
+                m_answer.globalShortcuts =
+                    readGlobalShortcuts(output).value_or(std::vector<core::GlobalShortcut>());
+            },
+    });
 }
 
 void OptionQuery::start()
@@ -81,7 +113,29 @@ void OptionQuery::askNext()
         }
         requests.append(kGetOption).append(name);
     }
-    run(requests, [this, count](const std::string &output) { read(output, count); });
+    run({QStringLiteral("-j"), QStringLiteral("--batch"), QString::fromStdString(requests)},
+        kMaxCallBytes, [this, count](const Output &output) {
+            if (output.has_value()) {
+                read(*output, count);
+            } else {
+                finish(false);
+            }
+        });
+}
+
+void OptionQuery::askNextList()
+{
+    if (m_nextList == m_lists.size()) {
+        finish(true);
+        return;
+    }
+    const List &list = m_lists[m_nextList++];
+    run({QStringLiteral("-j"), list.name}, kMaxListBytes, [this, &list](const Output &output) {
+        if (output.has_value()) {
+            list.read(*output);
+        }
+        askNextList();
+    });
 }
 
 void OptionQuery::read(const std::string &output, std::size_t count)
@@ -89,6 +143,7 @@ void OptionQuery::read(const std::string &output, std::size_t count)
     const std::vector<std::string_view> answers = answersIn(output);
     // With errors, Hyprland may still use the values from before them.
     if (!saysNoErrors(answers.front())) {
+        m_answer.refused = readRefused(answers.front());
         finish(false);
         return;
     }
@@ -110,36 +165,27 @@ void OptionQuery::read(const std::string &output, std::size_t count)
     if (m_next < m_options.size()) {
         askNext();
     } else {
-        finish(true);
+        askNextList();
     }
 }
 
-void OptionQuery::run(const std::string &requests,
-                      const std::function<void(const std::string &)> &next)
+void OptionQuery::run(const QStringList &arguments, std::size_t maxBytes,
+                      const std::function<void(const Output &)> &next)
 {
     // Owned by this object as its Qt parent, until it has finished.
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
     auto *program = new core::ProgramRun(
         {
             .program = m_hyprctl,
-            .arguments =
-                {
-                    QStringLiteral("-j"),
-                    QStringLiteral("--batch"),
-                    QString::fromStdString(requests),
-                },
+            .arguments = arguments,
             .timeout = m_timeout,
-            .maxOutputBytes = kMaxCallBytes,
+            .maxOutputBytes = maxBytes,
         },
         this);
     connect(program, &core::ProgramRun::finished, this,
             [this, program, next](const core::ProgramResult &result) {
                 program->deleteLater();
-                if (result.end == core::ProgramEnd::Done) {
-                    next(result.output);
-                } else {
-                    finish(false);
-                }
+                next(result.end == core::ProgramEnd::Done ? Output(result.output) : Output());
             });
     program->start();
 }

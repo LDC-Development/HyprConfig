@@ -1177,6 +1177,7 @@ void TestBridge::signalsTellEveryChange()
     expected.remove("hiddenChanged");
     expected.remove("outsideChanged");
     expected.remove("outsideValueChanged");
+    expected.remove("itemsOutsideChanged");
     QCOMPARE(watch.seen(), expected);
 }
 

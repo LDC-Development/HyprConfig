@@ -43,9 +43,12 @@ bool mustReadAgain(const core::StoreResult &result)
            std::ranges::any_of(result.issues, unreadable);
 }
 
-bool isNotLoaded(const IssueValue &notice)
+// Whether the notice comes from the answer about what is set outside. The next answer decides
+// again.
+bool isFromAnswer(const IssueValue &notice)
 {
-    return notice.code == IssueCodes::OwnFileNotLoaded;
+    return notice.code == IssueCodes::OwnFileNotLoaded || notice.code == IssueCodes::SetElsewhere ||
+           notice.code == IssueCodes::RefusedByTarget;
 }
 
 } // namespace
@@ -99,16 +102,42 @@ void TargetBridge::askOutsideAgain()
 
 void TargetBridge::finishOutside(const core::OutsideAnswer &answer)
 {
-    core::OutsideReading reading =
-        core::readOutside(m_loaded->schema, m_loaded->values, m_files->asked, answer);
+    core::OutsideReading reading = core::readOutside(m_files->module, m_loaded->schema,
+                                                     m_loaded->values, m_files->asked, answer);
     m_loaded->values.setOutside(std::move(reading.values));
     State next = m_state;
     next.outsideConfigKnown = answer.known;
-    next.notices.removeIf(isNotLoaded);
+    next.globalShortcuts.clear();
+    for (const core::GlobalShortcut &shortcut : reading.globalShortcuts) {
+        next.globalShortcuts.append(GlobalShortcutValue::from(shortcut));
+    }
+    next.notices.removeIf(isFromAnswer);
     if (reading.ownFileNotLoaded) {
         next.notices.append(IssueValue::aboutNotLoaded(answer.userConfig));
     }
+    next.notices.append(noticesFor(answer.refused));
     become(std::move(next));
+}
+
+QList<IssueValue>
+TargetBridge::noticesFor(const std::vector<core::OutsideAnswer::Refused> &refused) const
+{
+    using Why = core::OutsideAnswer::Refused::Why;
+    QList<IssueValue> notices;
+    for (const auto &[why, line] : refused) {
+        const auto place = m_files->store.itemAt(line);
+        IssueValue notice = IssueValue::about(core::IssueCode::RefusedByTarget);
+        if (place.has_value()) {
+            notice = optionAt(place->option)
+                         ->aboutItem(why == Why::SetElsewhere ? core::IssueCode::SetElsewhere
+                                                              : core::IssueCode::RefusedByTarget,
+                                     place->item);
+        }
+        if (!notices.contains(notice)) {
+            notices.append(std::move(notice));
+        }
+    }
+    return notices;
 }
 
 void TargetBridge::readChangedFiles()
@@ -309,7 +338,7 @@ void TargetBridge::finishApplied(const core::ApplyResult &answer)
     State next = m_state;
     // The one from finishOutside() stays until the next answer there.
     next.notices.removeIf(
-        [this](const IssueValue &notice) { return !m_hasOutsideConfig || !isNotLoaded(notice); });
+        [this](const IssueValue &notice) { return !m_hasOutsideConfig || !isFromAnswer(notice); });
     if (answer.reload == core::ReloadResult::Failed) {
         next.notices.append(IssueValue::about(core::IssueCode::ReloadFailed));
         result.issues.append(next.notices.constLast());

@@ -70,7 +70,9 @@ struct OutsideValue
     };
 
     State state = State::Unknown;
-    SharedValue value; // valid; null unless it is Set
+    // Valid, and null unless it is Set. With Joins, a list of what is set elsewhere, each thing
+    // with only the fields that the target tells; null when it does not tell.
+    SharedValue value;
 };
 
 // An option that the user and another program both changed, in one scope and to something else. The

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Describes the code in `src/modules/hyprland/`. Not a contract. Owner: Nullzeiger (`docs/team.md`). |
-| **Issues** | #15 (writing and reloading), #75 (values set outside HyprConfig), #190 (lists, and trying a change) |
+| **Issues** | #15 (writing and reloading), #75 (values set outside HyprConfig), #190, #193, #195 (lists, and trying a change) |
 | **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-23, 2026-12-24 and 2026-12-27. Both behave the same in everything below. |
 
 Everything about Hyprland below comes from reading its source (§7). Nothing was tested with a real
@@ -21,10 +21,11 @@ one `hl.monitor` for each monitor. The core writes it. The module only makes its
 (`configtext.h`).
 
 **The lists** ([`contracts/hyprland-lists.md`](contracts/hyprland-lists.md)) are options in the
-location `calls`. `listcalls.h` turns each one into its calls, one on each line. The function of
-Hyprland and the names of its fields are fixed text there, of a type that only takes literals
-(`core/luacall.h`), so no name from a schema or a value can become code. A list that the module does
-not know makes a save fail, and a test checks that it knows all of them.
+location `calls`. `listcalls.h` turns each one into its calls, one on each line, with a file for each
+larger list, such as `shortcutcalls.cpp`. The function of Hyprland and the names of its fields are
+fixed text there, of a type that only takes literals (`core/luacall.h`), so no name from a schema or a
+value can become code. A list that the module does not know makes a save fail. An action that it does
+not know is left out. A test checks that it knows all that the schemas offer.
 
 The user's own config loads it with `require("hyprconfig")`. The app shows that line and never
 opens the user's files (`CLAUDE.md`).
@@ -38,6 +39,7 @@ One, `hyprctl`:
 | `hyprctl reload` | After a save, an undo or a migration that wrote the file, and to take back a change that was tried (§6) | 4 seconds, 4 KiB of output |
 | `hyprctl eval <calls>` | When the user tries a change of the monitors (§6) | 4 seconds, 4 KiB of output |
 | `hyprctl -j monitors all` | At the start, and when Qt says that a monitor came, went, moved or changed its size | 3 seconds, 256 KiB of output |
+| `hyprctl -j binds` and `hyprctl -j globalshortcuts` | After the questions about options (§5) | 2 seconds, 1 MiB of output |
 | `hyprctl -j --batch "configerrors;getoption <name>;…"` | When the app starts, after each operation, and when the user comes back to the window: as often as it takes to ask about every option, about 15 times (§5) | 2 seconds, 64 KiB of output |
 
 - `main()` gives the module the absolute path of `hyprctl`.
@@ -129,8 +131,22 @@ it. So each call asks for the errors too, and nothing is known when there is one
 or when one gets no answer in 2 seconds. The same goes when all of it takes longer than 30 seconds,
 and then the module stops asking. A newer question or a save ends the one before.
 
-**The lists are not asked about.** They are no options of Hyprland, and what the user's own files have
-comes on top of them.
+**The lists are no options of Hyprland,** and what the user's own files have comes on top of them. So
+after the options, the module asks for the things themselves, where Hyprland can list them
+(`listanswer.h`):
+
+- `binds` has every shortcut: the modifiers as bits, the key and a description. What a shortcut runs
+  is not there. 0.56 says `__lua` for all of them. 0.57 has the name of the action, such as `exec_cmd`,
+  and the module gives it as the description of a shortcut that has none.
+- The module leaves out what the form of our shortcuts can't say: other modifiers, submaps and
+  `catchall`. For keys held together that are no modifiers, Hyprland only tells the last one, so
+  `SUPER + A + B` looks like `SUPER + B`.
+- `globalshortcuts` has what running programs offer.
+- Gestures can't be listed. When the user's own files have the same one, Hyprland keeps that one and
+  reports an error for the line of `hyprconfig.lua`. The module knows this error by its text, and the
+  core tells the user which gesture it is.
+
+A list that gets no answer is unknown, and the options are not.
 
 **One option that can't be read is unknown,** and the others still count. The answer must be the
 whole JSON object with just the three members above, for the option that was asked about, with the

@@ -6,10 +6,12 @@
 // Every test works in a new temporary folder, which is also HOME.
 
 #include "core/bridge/issuebridge.h"
+#include "core/bridge/offersbridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/issue.h"
+#include "core/json.h"
 #include "core/module.h"
 #include "core/schemabindings.h"
 #include "core/schemaloader.h"
@@ -220,6 +222,28 @@ class TestTargetTrial : public QObject
         QCoreApplication::processEvents();
     }
 
+    // Answers the last question: what the target has of `screens`, or null when it can't tell.
+    void answerOutside(const char *screens)
+    {
+        using Value = core::OutsideAnswer::Value;
+        core::OutsideAnswer answer;
+        answer.number = m_module->questions.back().number;
+        answer.known = true;
+        answer.values.resize(2);
+        if (screens != nullptr) {
+            auto parsed = core::json::parse(screens, core::json::schemaFileLimits);
+            answer.values[0] = {
+                .state = Value::State::Listed,
+                .value = std::make_shared<const core::json::Value>(
+                    std::move(std::get<core::json::Value>(parsed))),
+            };
+            answer.globalShortcuts.push_back({.name = "app:it", .description = "Does it"});
+            answer.globalShortcuts.push_back({.name = "no name", .description = ""});
+        }
+        emit m_module->outsideAnswered(answer);
+        QCoreApplication::processEvents();
+    }
+
     void answerEnd(bool ok)
     {
         emit m_module->trialEnded(m_module->endedTrials.back(), ok);
@@ -300,11 +324,9 @@ class TestTargetTrial : public QObject
         QVERIFY(!asked[1].joins);
 
         using Value = core::OutsideAnswer::Value;
-        core::OutsideAnswer answer{
-            .number = m_module->questions.back().number,
-            .known = true,
-            .values = {},
-        };
+        core::OutsideAnswer answer;
+        answer.number = m_module->questions.back().number;
+        answer.known = true;
         // Also when a module says something else, by mistake.
         const auto list = std::make_shared<const core::json::Value>(
             core::json::Value::fromItems(std::vector<core::json::Value>()));
@@ -315,6 +337,87 @@ class TestTargetTrial : public QObject
         check();
         QCOMPARE(option("screens")->effectiveSource(), OptionBridge::FromDefault);
         QCOMPARE(option("gap")->outside(), OptionBridge::NotSetOutside);
+        QVERIFY(!option("screens")->itemsOutsideKnown());
+    }
+
+    // What the target lists, without what comes from HyprConfig's file (§6.9).
+    void itemsThatAreSetElsewhere()
+    {
+        open(true);
+        const OptionBridge *screens = option("screens");
+        const QSignalSpy items(screens, &OptionBridge::itemsOutsideChanged);
+        const QSignalSpy offers(m_target.get(), &TargetBridge::globalShortcutsChanged);
+        QVERIFY(!screens->itemsOutsideKnown());
+        QVERIFY(screens->itemsOutside().isEmpty());
+
+        answerOutside(R"([{"name": "DP-9", "size": 4, "other": 1}])");
+        QVERIFY(screens->itemsOutsideKnown());
+        QCOMPARE(screens->itemsOutside(), QVariantList{screen("DP-9", 4)});
+        QVERIFY(!screens->outsideValue().isValid());
+        QCOMPARE(items.count(), 1);
+        QCOMPARE(offers.count(), 1);
+        const QList<GlobalShortcutValue> offered = {
+            {.name = QStringLiteral("app:it"), .description = QStringLiteral("Does it")},
+        };
+        QCOMPARE(m_target->globalShortcuts(), offered);
+
+        // Unsaved changes do not change what is set elsewhere.
+        QVERIFY(setScreens({screen("DP-9", 1)}));
+        QCOMPARE(items.count(), 1);
+        startTrial();
+        QVERIFY(m_target->keepTried().ok());
+        finishSave();
+        answerOutside(R"([{"name": "DP-9", "size": 4}, {"name": "DP-9"}])");
+        QCOMPARE(screens->itemsOutside(),
+                 (QVariantList{QVariantMap{{QStringLiteral("name"), "DP-9"}}}));
+
+        m_target->askOutsideAgain();
+        answerOutside(nullptr);
+        QVERIFY(!screens->itemsOutsideKnown());
+        QVERIFY(m_target->globalShortcuts().isEmpty());
+        QCOMPARE(items.count(), 3);
+    }
+
+    // The target reported errors for HyprConfig's file (§5.1).
+    void whatTheTargetRefuses()
+    {
+        using Refused = core::OutsideAnswer::Refused;
+        open(true);
+        QVERIFY(setScreens({screen("DP-1", 1), screen("DP-2", 2)}));
+        startTrial();
+        QVERIFY(m_target->keepTried().ok());
+        finishSave();
+        QVERIFY(m_target->notices().isEmpty());
+
+        const auto refuse = [this](std::vector<Refused> refused) {
+            core::OutsideAnswer answer;
+            answer.number = m_module->questions.back().number;
+            answer.refused = std::move(refused);
+            emit m_module->outsideAnswered(answer);
+            QCoreApplication::processEvents();
+        };
+        refuse({
+            {.why = Refused::Why::SetElsewhere, .line = 2},
+            {.why = Refused::Why::Other, .line = 1},
+            {.why = Refused::Why::Other, .line = 1}, // the same again
+            {.why = Refused::Why::SetElsewhere, .line = 40},
+        });
+        const QList<IssueValue> notices = m_target->notices();
+        QCOMPARE(codesOf(notices), (Codes{IssueCode::SetElsewhere, IssueCode::RefusedByTarget,
+                                          IssueCode::RefusedByTarget}));
+        QCOMPARE(notices.at(0).optionId, QStringLiteral("screens"));
+        QCOMPARE(notices.at(0).path, QVariantList{1});
+        QVERIFY(notices.at(0).message.contains(QStringLiteral("Name: DP-2")));
+        QVERIFY(notices.at(1).message.contains(QStringLiteral("Name: DP-1")));
+        QVERIFY(notices.at(2).optionId.isEmpty()); // a line that is for no item
+
+        // They stay until the next answer, also after a save.
+        QVERIFY(option("gap")->set(3).ok());
+        QVERIFY(m_target->save().ok());
+        finishSave();
+        QCOMPARE(m_target->notices(), notices);
+        refuse({});
+        QVERIFY(m_target->notices().isEmpty());
     }
 
     void whatIsRefused()

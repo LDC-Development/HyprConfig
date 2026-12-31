@@ -91,6 +91,11 @@ QByteArray textValue(const QByteArray &text)
     return R"("str": ")" + text + R"(")";
 }
 
+// What Hyprland says of one shortcut, with only the members that count.
+constexpr const char *kBind =
+    R"([{"modmask": 64, "submap": "", "key": "Q", "keycode": 0, "catch_all": false,)"
+    R"( "description": "Mine", "dispatcher": "__lua"}])";
+
 class TestOptionQuery : public QObject
 {
     Q_OBJECT
@@ -131,6 +136,14 @@ class TestOptionQuery : public QObject
         return question;
     }
 
+    static core::OutsideQuestion questionAboutShortcuts()
+    {
+        core::OutsideQuestion question = questionAbout({"decoration.rounding", "shortcuts"});
+        question.options.at(1).path = {kCallsKey, kShortcutsKey};
+        question.options.at(1).joins = true;
+        return question;
+    }
+
     // One about every option of a schema. All of them have an answer: a number that nobody set.
     [[nodiscard]] core::OutsideQuestion questionAboutAll(const schema::SchemaFile &file) const
     {
@@ -165,7 +178,7 @@ class TestOptionQuery : public QObject
         const bool atOnce = !answered.isEmpty();
         if (atOnce || !answered.wait(15000)) {
             qWarning("the answer came at once, or not at all");
-            return {.number = 0, .known = false, .values = {}};
+            return {};
         }
         QTest::qWait(30);
         if (answered.size() != 1) {
@@ -220,6 +233,55 @@ class TestOptionQuery : public QObject
         QCOMPARE(said.values.at(0).state, State::Set);
         QCOMPARE(said.values.at(1).state, State::Unknown);
         QCOMPARE(calls(), QByteArray("-j --batch configerrors;getoption decoration.rounding\n"));
+    }
+
+    // After the options, and one call for each list.
+    void theShortcutsThatHyprlandHas()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("binds", kBind);
+        reply("globalshortcuts", R"([{"name": "a:b", "description": "Does it"}])");
+        const OutsideAnswer said = ask(module, questionAboutShortcuts());
+        QVERIFY(said.known);
+        QCOMPARE(said.values.at(1).state, State::Listed);
+        QVERIFY(*said.values.at(1).value ==
+                parsed(R"([{"keys": "SUPER + Q", "description": "Mine"}])"));
+        const std::vector<core::GlobalShortcut> offered = {
+            {.name = "a:b", .description = "Does it"},
+        };
+        QCOMPARE(said.globalShortcuts, offered);
+        QCOMPARE(calls(), QByteArray("-j --batch configerrors;getoption decoration.rounding\n"
+                                     "-j binds\n-j globalshortcuts\n"));
+    }
+
+    // One list that gets no answer changes nothing else.
+    void aListThatIsNotThere()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("decoration.rounding", answer("decoration.rounding", R"("int": 15)"));
+        reply("globalshortcuts", R"([{"name": "a:b", "description": ""}])");
+        const OutsideAnswer said = ask(module, questionAboutShortcuts()); // `binds` is no list
+        QVERIFY(said.known);
+        QCOMPARE(said.values.at(0).state, State::Set);
+        QCOMPARE(said.values.at(1).state, State::Unknown);
+        QVERIFY(said.values.at(1).value == nullptr);
+        QCOMPARE(said.globalShortcuts.size(), std::size_t{1});
+    }
+
+    // With an error in the configuration nothing else is known, but the core has to hear about one
+    // in HyprConfig's own file.
+    void errorsInOurFile()
+    {
+        HyprlandModule module(m_config, m_hyprctl);
+        reply("configerrors",
+              "[\n\t\"/home/x/.config/hypr/hyprconfig.lua:7: hl.monitor: error\"\n]\n");
+        const OutsideAnswer said = ask(module, questionAboutShortcuts());
+        QVERIFY(!said.known);
+        const std::vector<OutsideAnswer::Refused> refused = {
+            {.why = OutsideAnswer::Refused::Why::Other, .line = 7},
+        };
+        QCOMPARE(said.refused, refused);
+        QCOMPARE(calls().count('\n'), 1); // no list then
     }
 
     void namesAreOnlyNames()
@@ -629,7 +691,8 @@ class TestOptionQuery : public QObject
         QVERIFY(finished.wait(std::chrono::milliseconds(core::kOutsideTimeLimit)));
         const auto said = finished.front().front().value<OutsideAnswer>();
         QVERIFY(said.known);
-        const core::OutsideReading reading = core::readOutside(file, none, options.asked, said);
+        const core::OutsideReading reading =
+            core::readOutside(module, file, none, options.asked, said);
         QCOMPARE(std::ranges::count(reading.values, schema::OutsideValue::State::Set,
                                     &schema::OutsideValue::state),
                  1);

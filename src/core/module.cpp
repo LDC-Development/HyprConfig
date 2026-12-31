@@ -23,6 +23,18 @@ std::optional<std::string> Module::render(const std::filesystem::path & /*path*/
     return std::nullopt;
 }
 
+std::optional<RenderedItem> Module::itemAt(const std::filesystem::path & /*path*/,
+                                           std::span<const StoredValue> /*values*/,
+                                           std::size_t /*line*/) const
+{
+    return std::nullopt;
+}
+
+bool Module::isListed(std::span<const std::string> /*path*/, const json::Value & /*item*/) const
+{
+    return true;
+}
+
 void Module::askOutside(const OutsideQuestion & /*question*/) {}
 
 void Module::tryValues(const Trial &trial)

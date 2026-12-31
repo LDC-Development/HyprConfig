@@ -1,11 +1,17 @@
 # The Hyprland module (docs/hyprland-module.md).
 qt_add_library(hyprconfig_hyprland STATIC
+    callfields.cpp
+    callfields.h
     configtext.cpp
     configtext.h
+    gesturecalls.cpp
+    gesturecalls.h
     hyprland.cpp
     hyprland.h
     hyprlandmodule.cpp
     hyprlandmodule.h
+    listanswer.cpp
+    listanswer.h
     listcalls.cpp
     listcalls.h
     monitorreader.cpp
@@ -14,6 +20,8 @@ qt_add_library(hyprconfig_hyprland STATIC
     optionanswer.h
     optionquery.cpp
     optionquery.h
+    shortcutcalls.cpp
+    shortcutcalls.h
     trialrequest.cpp
     trialrequest.h
 )

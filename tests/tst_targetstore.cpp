@@ -31,6 +31,7 @@
 #include <optional>
 #include <QTemporaryDir>
 #include <QTest>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -56,7 +57,7 @@ constexpr std::string_view kSchema = R"j({
   "title": "Test",
   "versions": { "min": "1.0.0", "max": null },
   "groups": [ { "id": "all", "title": "All", "sections": [ { "id": "main", "options": [
-    "size", "slow", "old", "gap", "tint", "newer", "rule", "run", "secret"
+    "size", "slow", "old", "gap", "tint", "newer", "rule", "run", "things", "secret"
   ] } ] } ],
   "options": {
     "size": {
@@ -79,6 +80,9 @@ constexpr std::string_view kSchema = R"j({
       }
     },
     "run": { "type": "string", "default": "", "title": "Run", "x-executes": true },
+    "things": {
+      "type": "array", "maxItems": 3, "default": [], "title": "Things", "items": { "type": "string" }
+    },
     "secret": { "type": "string", "default": "", "title": "Secret", "x-sensitive": true }
   },
   "storage": {
@@ -99,6 +103,7 @@ constexpr std::string_view kSchema = R"j({
       "newer": { "global": { "location": "own", "path": ["newer"] } },
       "rule": { "global": { "location": "own", "path": ["rule"] } },
       "run": { "global": { "location": "own", "path": ["run"] } },
+      "things": { "global": { "location": "own", "path": ["things"] } },
       "secret": { "global": { "location": "own", "path": ["secret"] } }
     }
   }
@@ -232,6 +237,15 @@ class TestModule : public FakeModule
                    : std::nullopt;
     }
 
+    [[nodiscard]] std::optional<RenderedItem> itemAt(const fs::path &path,
+                                                     std::span<const StoredValue> values,
+                                                     std::size_t line) const override
+    {
+        askedAbout.insert(path);
+        return FakeModule::itemAt(path, values, line);
+    }
+
+    mutable std::set<fs::path> askedAbout; // the files of itemAt()
     bool hasText = true;
     std::size_t padding = 0; // more bytes at the end of the text
     fs::path onlyPath;       // when set, there is a text for no other path
@@ -1432,6 +1446,24 @@ class TestTargetStore : public QObject
         QCOMPARE(rendered(R"({"rule": {"on": true, "run": ""}})"), std::size_t{0});
         QCOMPARE(rendered(R"({"rule": {"on": 1}})"), std::size_t{0});
         QCOMPARE(rendered(R"({"panel": {"size": 3}})"), std::size_t{0});
+    }
+
+    // Only a file that HyprConfig owns, and as it was written.
+    void theItemOfALine()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QVERIFY(!files.itemAt(1).has_value());
+        QCOMPARE(save(files, {change("size", "4"), change("things", R"(["a", "b"])")}).outcome,
+                 StoreOutcome::Done);
+        const auto place = files.itemAt(2);
+        if (!place.has_value()) {
+            QFAIL("the line is not found");
+        }
+        QCOMPARE(place->option, indexOf("things"));
+        QCOMPARE(place->item, std::size_t{1});
+        QVERIFY(!files.itemAt(3).has_value());
+        QCOMPARE(m_module->askedAbout, std::set{m_own}); // never about a file of the target
     }
 
     void theStateOfAFile()

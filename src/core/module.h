@@ -116,6 +116,15 @@ struct ApplyResult
     std::vector<IssueCode> notices; // they replace those of the answer before
 };
 
+// Where a line of a file that HyprConfig owns comes from (§4).
+struct RenderedItem
+{
+    std::size_t value = 0; // index in the values that render() got
+    std::size_t item = 0;  // index in that value, a list
+
+    friend bool operator==(const RenderedItem &, const RenderedItem &) = default;
+};
+
 // How long the answer to an OutsideQuestion may take. Then the core goes on without it, and the
 // module stops its programs. Nothing waits for the answer.
 inline constexpr std::chrono::seconds kOutsideTimeLimit{30};
@@ -136,6 +145,15 @@ struct OutsideQuestion
     std::vector<Option> options;
 };
 
+// A shortcut that a running program offers, for the format `global-shortcut`.
+struct GlobalShortcut
+{
+    std::string name; // such as `caelestia:launcher`
+    std::string description;
+
+    friend bool operator==(const GlobalShortcut &, const GlobalShortcut &) = default;
+};
+
 // The answer of a module (§5.3).
 struct OutsideAnswer
 {
@@ -146,11 +164,29 @@ struct OutsideAnswer
             Unknown,
             NotSet,
             Set,
+            Listed, // only for an option in a location that joins
         };
 
         State state = State::Unknown;
-        // Only with Set, and then never null. Its colors are in HyprConfig's form.
+        // Only with Set and Listed, and then never null. Its colors are in HyprConfig's form. With
+        // Listed, all that the program has of these things, HyprConfig's own included: a list of
+        // objects with the fields of an item that the program tells.
         std::shared_ptr<const json::Value> value;
+    };
+
+    // An error that the program reports for HyprConfig's own file.
+    struct Refused
+    {
+        enum class Why : std::uint8_t
+        {
+            SetElsewhere, // it already has the same thing from another file, and keeps that one
+            Other,
+        };
+
+        Why why = Why::Other;
+        std::size_t line = 0; // of the file, from 1
+
+        friend bool operator==(const Refused &, const Refused &) = default;
     };
 
     // The user's file that has to load the one of HyprConfig.
@@ -164,7 +200,9 @@ struct OutsideAnswer
     // False when the program did not answer, or may not be using the files as they are now. Then
     // there are no values.
     bool known = false;
-    std::vector<Value> values; // one for each option of the question, in the same order
+    std::vector<Value> values;    // one for each option of the question, in the same order
+    std::vector<Refused> refused; // also when `known` is false
+    std::vector<GlobalShortcut> globalShortcuts;
     UserConfig userConfig = UserConfig::Own;
 };
 
@@ -202,6 +240,19 @@ class Module : public QObject
     // this.
     [[nodiscard]] virtual std::optional<std::string>
     render(const std::filesystem::path &path, std::span<const StoredValue> values) const;
+
+    // Which of these values, and which item of it, a line of that text is for. The first line is 1.
+    // Nothing for any other line. It depends only on its arguments. A module without lists does not
+    // implement this.
+    [[nodiscard]] virtual std::optional<RenderedItem> itemAt(const std::filesystem::path &path,
+                                                             std::span<const StoredValue> values,
+                                                             std::size_t line) const;
+
+    // Whether the program lists this item of HyprConfig's own among its things (§5.3), once it has
+    // read the file. `path` is that of the option, one in a location that joins. By default it
+    // does.
+    [[nodiscard]] virtual bool isListed(std::span<const std::string> path,
+                                        const json::Value &item) const;
 
     // Tells the target what was written, when it needs that. The answer is one applied(), later
     // and never from in here. Only ModuleCall (core/modulecall.h) calls this.
