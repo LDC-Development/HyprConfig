@@ -506,10 +506,9 @@ XKB_RES = {
     "xkb-options": re.compile(r"([A-Za-z0-9_:+.-]{1,64}(,[A-Za-z0-9_:+.-]{1,64})*)?"),
 }
 
-# The modifiers of a key combination, in the one order they can have, and every word that Hyprland
-# takes for a modifier.
+# The modifiers of a key combination, in the one order they can have.
 MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
-# Its modifiers, every shortcut there is, and any key.
+# No key: what Hyprland takes for a modifier, for every shortcut there is, or for any key.
 NO_KEYS = frozenset(
     (*MODIFIERS, "CONTROL", "CAPS", "WIN", "LOGO", "META", *(f"MOD{i}" for i in range(1, 6)))
     + ("ALL", "CATCHALL")
@@ -542,11 +541,13 @@ def is_key_combination(text: str) -> bool:
     return bool(KEY_RE.fullmatch(key)) and key.upper() not in NO_KEYS
 
 
-# Only a number has a rule of its own: Hyprland 0.56 crashes with one that does not fit in 32 bits.
+# Only a number at the start has a rule of its own: Hyprland 0.56 crashes with one that does not fit
+# in 32 bits, and cuts spaces and the word `silent` around it before it reads the number.
 def is_workspace(text: str) -> bool:
-    if not re.fullmatch(r"[0-9]+", text):
+    number = re.match(r"[ \t\n]*([0-9]+)(?![^ \t\n])", text)
+    if not number:
         return True
-    return text[0] != "0" and len(text) <= 10 and int(text) <= 2147483647
+    return number[1][0] != "0" and len(number[1]) <= 10 and int(number[1]) <= 2147483647
 
 
 def is_line(text: str, limit: int) -> bool:

@@ -95,14 +95,18 @@ bool isCountIn(std::string_view text, int low, int high)
     return number >= low && number <= high;
 }
 
-// Only a number has a rule of its own: Hyprland 0.56 crashes with one that does not fit in 32 bits.
+// Only a number at the start has a rule of its own: Hyprland 0.56 crashes with one that does not
+// fit in 32 bits, and cuts spaces and the word `silent` around it before it reads the number.
 bool isWorkspace(std::string_view text)
 {
     constexpr std::string_view kMost = "2147483647";
-    if (text.empty() || !std::ranges::all_of(text, isDigit)) {
+    constexpr std::string_view kSpaces = " \t\n";
+    text.remove_prefix(std::min(text.find_first_not_of(kSpaces), text.size()));
+    const std::string_view number = text.substr(0, text.find_first_of(kSpaces));
+    if (number.empty() || !std::ranges::all_of(number, isDigit)) {
         return true;
     }
-    return isCount(text, kMost.size()) && (text.size() < kMost.size() || text <= kMost);
+    return isCount(number, kMost.size()) && (number.size() < kMost.size() || number <= kMost);
 }
 
 // The key at the end of a combination.

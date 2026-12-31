@@ -309,8 +309,9 @@ not fit this check and are not supported in format version 1.
   shortcut there is, and the second one for any key.
 - The core checks the syntax only. It does not check that a keyboard has the key.
 
-`workspace`: a text of only digits is a number from 1 to 2147483647, with no `0` in front. A larger
-one makes Hyprland 0.56 crash. For any other text, only the general string rules apply (§5.2).
+`workspace`: when the first word of the text has only digits, it is a number from 1 to 2147483647, with
+no `0` in front. Hyprland 0.56 crashes with a larger one, also with spaces around it or with `silent`
+after it. For any other text, only the general string rules apply (§5.2).
 
 `monitor-mode`: the width and the height have 1 to 5 digits, and the refresh rate 1 to 4, with at
 most 3 after a point. None starts with `0`. `monitor-position`: each number has 1 to 6 digits, after
