@@ -660,7 +660,11 @@ void TestSchemaBindings::largeDefinition()
     for (int i = 0; i < 5000; ++i) {
         ids.push_back("o" + std::to_string(i));
         const std::string comma = i > 0 ? "," : "";
-        options += comma + '"' + ids.back() + R"(":{"$ref":"#/$defs/d","title":"T","default":{}})";
+        // Half of them are lists of it.
+        options += comma + '"' + ids.back() +
+                   (i % 2 == 0 ? R"(":{"$ref":"#/$defs/d","title":"T","default":{}})"
+                               : R"(":{"type":"array","items":{"$ref":"#/$defs/d"},"maxItems":3,)"
+                                 R"("title":"T","default":[]})");
         bindings += comma + '"' + ids.back() + R"(":{"global":{"location":"extras","path":[")" +
                     ids.back() + "\"]}}";
     }

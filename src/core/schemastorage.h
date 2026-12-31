@@ -50,8 +50,9 @@ struct Contents
 {
     bool onlyLuaNames = true; // every field's name can be a bare Lua key
     bool hasColor = false;
-    bool hasAlpha = false;   // a color that may have alpha
-    bool hasCommand = false; // `x-executes`
+    bool hasAlpha = false;          // a color that may have alpha
+    bool hasCommand = false;        // `x-executes`
+    std::size_t chosenCommands = 0; // how many nodes have `format: command`
 
     void add(const Contents &other);
 };
