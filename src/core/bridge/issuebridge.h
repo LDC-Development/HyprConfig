@@ -62,6 +62,8 @@ enum Code : std::uint8_t
     ParseFailed,
     FileTooLarge,
     OwnFileNotLoaded,
+    NewFileAtRisk,
+    FileReadOnly,
     NothingToSave,
     UnsavedChanges,
     UnresolvedConflicts,

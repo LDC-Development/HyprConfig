@@ -60,6 +60,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unistd.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -202,12 +203,13 @@ class TestModule : public FakeModule
     }
 
     // Answers the last report, and waits until the target has the answer.
-    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {})
+    void answerLast(ReloadResult reload, std::vector<IssueCode> notices = {},
+                    std::vector<fs::path> needRestart = {})
     {
         emit applied({
             .number = reports.back().number,
             .reload = reload,
-            .needRestart = {},
+            .needRestart = std::move(needRestart),
             .notices = std::move(notices),
         });
         QCoreApplication::processEvents();
@@ -754,6 +756,15 @@ class TestTargetOperations : public QObject
         QVERIFY(option("gap")->isModified());
         QCOMPARE(m_target->status(), TargetBridge::Ready);
 
+        // The yes is for what the user was asked about, not for what comes later.
+        QVERIFY(m_target->acceptChangedOwnFile().ok());
+        QVERIFY(m_target->discardChanges().ok());
+        put(m_own, "-- more of mine");
+        QVERIFY(option("gap")->set(3).ok());
+        saveAndWrite();
+        QCOMPARE(m_results.back().outcome, Operations::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), QStringLiteral("-- more of mine"));
+
         QVERIFY(m_target->acceptChangedOwnFile().ok());
         save();
         QCOMPARE(contentOf(m_own), QStringLiteral("return 1\n"));
@@ -892,6 +903,52 @@ class TestTargetOperations : public QObject
         QVERIFY(m_results.back().restartNeeded);
     }
 
+    // The module knows files that the target only reads after a restart (§8.2). What changed in one
+    // waits, whatever the option usually needs.
+    void optionsInAFileThatNeedsARestart()
+    {
+        open();
+        QVERIFY(option("old")->set(true).ok());
+        QVERIFY(option("gap")->set(2).ok());
+        QVERIFY(m_target->setScopeMonitor(QStringLiteral("DP-1")).ok());
+        QVERIFY(option("size")->set(5).ok());
+        saveAndWrite();
+        QVERIFY(!m_target->restartNeeded());
+        Watch watch(*m_core);
+        // One that the report does not have says nothing about an option.
+        m_module->answerLast(ReloadResult::NotNeeded, {},
+                             {m_monitor, m_monitor.parent_path() / "other.json"});
+        QCOMPARE(watch.check(), QString());
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // The file still waits, and so does the option.
+        QVERIFY(option("size")->set(6).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_monitor});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // Only what this operation changed: the save before changed "old" and "gap".
+        QVERIFY(option("size")->set(7).ok());
+        saveAndWrite();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_main, m_own});
+        QVERIFY(!m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(), QList<OptionBridge *>{option("size")});
+
+        // An undo changes files too.
+        QVERIFY(m_target->setScopeMonitor({}).ok());
+        QVERIFY(option("gap")->set(3).ok());
+        save();
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded, {}, {m_own});
+        QCOMPARE(m_results.back().operation, Operations::Restore);
+        QVERIFY(m_results.back().restartNeeded);
+        QCOMPARE(m_target->restartOptions(),
+                 (QList<OptionBridge *>{option("size"), option("gap")}));
+    }
+
     // ---- files that another program changes -----------------------------------------------------
 
     void aChangedFileIsShown()
@@ -949,6 +1006,78 @@ class TestTargetOperations : public QObject
                  QJsonDocument::fromJson(R"({"panel": {"size": 5}, "old": true})"));
         wait();
         QVERIFY(m_reloaded.isEmpty()); // the save's own writing is no change
+    }
+
+    void aFileThatCannotBeWritten()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        put(m_main, R"({"panel": {"size": 3}})");
+        open();
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("size")->set(4).ok());
+
+        fs::permissions(m_main, fs::perms::owner_read);
+        Watch watch(*m_core);
+        QVERIFY(m_target->save().ok());
+        QCOMPARE(watch.check(), QString());
+        QTRY_COMPARE(m_results.size(), 1);
+        QCOMPARE(m_results.back().outcome, Operations::Failed);
+        QCOMPARE(codesOf(m_results.back().issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(m_results.back().issues.constFirst().message,
+                 QStringLiteral("~/config/app/shell.json is read-only, so nothing was changed."));
+        QTRY_VERIFY(!m_target->readOnlyFiles().isEmpty());
+        QCOMPARE(watch.check(), QString());
+        QCOMPARE(m_target->readOnlyFiles(), QStringList{QStringLiteral("~/config/app/shell.json")});
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+
+        // Its options are locked, with their values. Those of other files are not.
+        const OptionBridge *size = option("size");
+        QCOMPARE(size->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(!size->editable() && !size->resettable());
+        QCOMPARE(size->value(), QVariant(4));
+        QCOMPARE(codesOf(option("size")->set(5).issues), std::vector{IssueCode::FileReadOnly});
+        QCOMPARE(codesOf(option("size")->reset().issues), std::vector{IssueCode::FileReadOnly});
+        QVERIFY(option("size")->revert().ok());
+        QCOMPARE(size->value(), QVariant(3));
+        QVERIFY(option("gap")->editable() && option("gap")->set(2).ok());
+
+        fs::permissions(m_main, fs::perms::owner_all);
+        QTRY_VERIFY(option("size")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+    }
+
+    // HyprConfig never reads the file it owns again, but whether it can write it counts at once
+    // too.
+    void anOwnFileThatCanBeWrittenAgain()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        const fs::path folder = m_own.parent_path();
+        fs::create_directories(folder);
+        fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+        open();
+        QCOMPARE(m_target->status(), TargetBridge::Ready);
+        QCOMPARE(m_target->readOnlyFiles(),
+                 QStringList{QStringLiteral("~/config/hypr/hyprconfig.lua")});
+        QCOMPARE(option("gap")->lockReason(), OptionBridge::FileReadOnly);
+        QVERIFY(option("size")->editable());
+
+        fs::permissions(folder, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
+        QVERIFY(m_target->readOnlyFiles().isEmpty());
+        QVERIFY(option("gap")->set(2).ok());
+        save();
+        QVERIFY(fs::exists(m_own));
+
+        // And the other way round, now that the file is there.
+        fs::permissions(m_own, fs::perms::owner_read);
+        QTRY_VERIFY(!option("gap")->editable());
+        QVERIFY(m_reloaded.isEmpty());
+        fs::permissions(m_own, fs::perms::owner_all);
+        QTRY_VERIFY(option("gap")->editable());
     }
 
     void aFileThatWaitsIsReadOnceNothingIsUnsaved_data()

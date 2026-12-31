@@ -13,11 +13,14 @@ ApplicationWindow {
     minimumHeight: metrics.height * 20
     visible: true
     title: qsTr("HyprConfig")
+    onClosing: close => close.accepted = mainView.mayClose()
 
     FontMetrics { id: metrics }
 
     MainView {
+        id: mainView
         anchors.fill: parent
         targets: Core.targets
+        onCloseAgreed: window.close()
     }
 }

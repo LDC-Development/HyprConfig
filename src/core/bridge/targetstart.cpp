@@ -3,8 +3,12 @@
 #include "core/bridge/qmlvalue.h"
 #include "core/bridge/targetbridge.h"
 #include "core/json.h"
+#include "core/modulecheck.h"
 #include "core/schemaloader.h"
 
+#include <cstddef>
+#include <filesystem>
+#include <optional>
 #include <QObject>
 #include <string>
 #include <utility>
@@ -31,33 +35,72 @@ std::string placeOf(const schema::FileError &error)
     return "as it can't be read";
 }
 
-} // namespace
+schema::Translation translationOf(const TargetBridge &target, const std::filesystem::path &schemas,
+                                  const QString &language)
+{
+    auto read = schema::loadTranslation(schemas, toText(target.id()), toText(language));
+    if (const auto *error = std::get_if<schema::LoadError>(&read)) {
+        qWarning("HyprConfig: the translation \"%s\" of %s is not valid, %s. Its texts are in "
+                 "English.",
+                 error->file.c_str(), qUtf8Printable(target.id()), placeOf(error->error).c_str());
+        return {};
+    }
+    return std::move(std::get<schema::Translation>(read));
+}
 
-void startTarget(TargetBridge &target, std::unique_ptr<version::Detector> detector,
-                 std::filesystem::path schemas, schema::Locations locations)
+// Starts one target, whose module breaks no rule.
+void start(TargetBridge &target, std::unique_ptr<version::Detector> detector, core::Module &module,
+           const core::AppPlaces &places, const QString &language)
 {
     version::Detector *running = detector.release();
     running->setParent(&target);
-    const auto load = [&target, running, schemas = std::move(schemas),
-                       locations = std::move(locations)](const version::Result &detected) {
+    const auto load = [&target, &module, running, schemas = places.schemas, state = places.state,
+                       language](const version::Result &detected) {
         running->deleteLater();
         std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files;
+        schema::Translation translation;
         // A relative path would read the folder that the app was started in.
         if (detected.failure == version::Failure::None && schemas.is_absolute()) {
-            files = schema::loadSchemas(schemas, toText(target.id()), locations);
+            files = schema::loadSchemas(schemas, toText(target.id()), module.info().locations);
+            translation = translationOf(target, schemas, language);
         }
         if (const auto *error = std::get_if<schema::LoadError>(&files)) {
             qWarning("HyprConfig: the schema file \"%s\" of %s is not valid, %s.",
                      error->file.c_str(), qUtf8Printable(target.id()),
                      placeOf(error->error).c_str());
         }
-        target.setDetected(detected, std::move(files));
+        target.setDetected(detected, std::move(files), std::move(translation));
         if (target.status() == TargetBridge::Loading) {
-            target.setSaved({});
+            target.openFiles(module, state);
         }
     };
     QObject::connect(running, &version::Detector::finished, &target, load);
     running->start();
+}
+
+} // namespace
+
+void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places,
+                  const QString &language)
+{
+    std::vector<const core::ModuleInfo *> modules;
+    modules.reserve(targets.size());
+    for (const StartingTarget &starting : targets) {
+        modules.push_back(&starting.module->info());
+    }
+    const std::vector<std::optional<core::ModuleMistake>> mistakes =
+        core::checkModules(modules, places.config);
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        StartingTarget &starting = targets[i];
+        if (const auto &mistake = mistakes[i]) {
+            qWarning("HyprConfig: the module of %s breaks the rule %s of core/modulecheck.h, so it "
+                     "is not used.",
+                     qUtf8Printable(starting.target->id()), core::nameOf(*mistake));
+            starting.target->setModuleInvalid();
+            continue;
+        }
+        start(*starting.target, std::move(starting.detector), *starting.module, places, language);
+    }
 }
 
 } // namespace hyprconfig::bridge

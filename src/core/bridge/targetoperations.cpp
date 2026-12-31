@@ -12,6 +12,7 @@
 #include "core/targetstore.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -21,6 +22,7 @@
 #include <QVariantMap>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,6 +54,9 @@ void TargetBridge::openFiles(core::Module &module, const std::filesystem::path &
     connect(&m_files->watch, &core::FileWatch::changed, this, &TargetBridge::readChangedFiles);
     m_files->watch.watch(m_files->store.placesToWatch());
     m_files->store.load();
+    m_loaded->values.setReadOnly([this](std::size_t option, std::string_view monitor) {
+        return m_files->store.isReadOnly(option, monitor);
+    });
     State next = m_state;
     showValues(next);
     showBackups(next);
@@ -207,6 +212,7 @@ void TargetBridge::run(const std::function<core::StoreResult()> &write)
     result.outcome = static_cast<Operations::Outcome>(done.outcome);
     result.issues = issuesOf(done);
     result.backupId = toQString(done.backupId);
+    m_files->changed = std::move(done.changed);
 
     State next = m_state;
     if (done.outcome == core::StoreOutcome::Done) {
@@ -216,10 +222,7 @@ void TargetBridge::run(const std::function<core::StoreResult()> &write)
         next.changedOnDisk = false;
         showValues(next);
         for (const std::size_t index : done.needRestart) {
-            if (!next.restartOptions.contains(optionAt(index))) {
-                next.restartOptions.append(optionAt(index));
-                result.restartNeeded = true;
-            }
+            addRestart(next, index);
         }
     } else {
         if (mustReadAgain(done)) {
@@ -254,7 +257,22 @@ void TargetBridge::finishApplied(const core::ApplyResult &answer)
     for (const core::IssueCode notice : answer.notices) {
         next.notices.append(IssueValue::about(notice));
     }
+    // What changed in a file that the target only reads after a restart.
+    for (const core::ChangedOption &changed : m_files->changed) {
+        if (std::ranges::find(answer.needRestart, changed.file) != answer.needRestart.end()) {
+            addRestart(next, changed.option);
+        }
+    }
     finish(std::move(next));
+}
+
+void TargetBridge::addRestart(State &next, std::size_t option)
+{
+    OptionBridge *changed = optionAt(option);
+    if (!next.restartOptions.contains(changed)) {
+        next.restartOptions.append(changed);
+        m_files->result.restartNeeded = true;
+    }
 }
 
 void TargetBridge::finish(State next)
@@ -277,6 +295,10 @@ void TargetBridge::showValues(State &next)
         core::TargetValues values = store.values();
         m_loaded->values.updateSaved(std::move(values.values));
         m_unsupportedMonitors = std::move(values.unsupportedMonitors);
+        next.readOnlyFiles.clear();
+        for (const std::filesystem::path &file : store.readOnlyFiles()) {
+            next.readOnlyFiles.append(displayName(file));
+        }
     }
     showMigrations(next);
 }

@@ -5,6 +5,10 @@ import QtQuick.Controls
 Button {
     id: button
 
+    horizontalPadding: metrics.averageCharacterWidth * 1.5
+
+    FontMetrics { id: metrics; font: button.font }
+
     contentItem: PlainLabel {
         text: button.text
         font: button.font

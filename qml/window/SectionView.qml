@@ -14,6 +14,9 @@ ColumnLayout {
     required property OptionSection section
     property bool showAdvanced: false
 
+    // The user wants to edit the items of this option, which have a page of their own.
+    signal listRequested(option: Option)
+
     // `advanced` never changes, but `hidden` can. So hidden options stay in these lists and their
     // rows are only made invisible: no row is ever made again while the user edits another one.
     readonly property var normalOptions: Array.from(section.options).filter(o => !o.advanced)
@@ -100,6 +103,7 @@ ColumnLayout {
                 objectName: "optionRow"
                 Layout.fillWidth: true
                 option: rowItem.modelData
+                onListRequested: sectionView.listRequested(rowItem.modelData)
             }
             Rectangle {
                 Layout.fillWidth: true

@@ -131,6 +131,7 @@ class TargetBridge : public QObject
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> restartOptions READ restartOptions NOTIFY
                    restartOptionsChanged)
+    Q_PROPERTY(QStringList readOnlyFiles READ readOnlyFiles NOTIFY readOnlyFilesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::BackupBridge *> backups READ backups NOTIFY backupsChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::MigrationBridge *> migrations READ migrations NOTIFY
                    migrationsChanged)
@@ -162,6 +163,10 @@ class TargetBridge : public QObject
     setDetected(const core::version::Result &detected,
                 std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> files,
                 core::schema::Translation translation = {});
+    // Or, in place of this and all that follows: the target's module breaks a rule
+    // (core::checkModules()), a mistake in the app. The target is Failed, and nothing of it is read
+    // or written.
+    void setModuleInvalid();
     // Then, once, while it is Loading: reads the user's files. From here on it reads them again
     // when another program changes them, writes them, and nothing else calls the two steps below.
     // `module` is that of this target and outlives this object. For `state` and `clock`, see
@@ -201,6 +206,8 @@ class TargetBridge : public QObject
     [[nodiscard]] QList<ConflictBridge *> conflicts() const { return m_conflicts; }
     [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
+    // Names for display. A folder stands for the files that monitors do not have yet.
+    [[nodiscard]] QStringList readOnlyFiles() const { return m_state.readOnlyFiles; }
     [[nodiscard]] QList<BackupBridge *> backups() const { return m_state.backups; }
     [[nodiscard]] QList<MigrationBridge *> migrations() const { return m_state.migrations; }
     [[nodiscard]] bool canUndo() const;
@@ -260,6 +267,7 @@ class TargetBridge : public QObject
     void conflictsChanged();
     void restartNeededChanged();
     void restartOptionsChanged();
+    void readOnlyFilesChanged();
     void backupsChanged();
     void migrationsChanged();
     void canUndoChanged();
@@ -287,8 +295,9 @@ class TargetBridge : public QObject
         bool changedOnDisk = false;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
-        QList<BackupBridge *> backups;        // children of this object, newest first
-        QList<MigrationBridge *> migrations;  // children of this object, in the order they run in
+        QStringList readOnlyFiles;
+        QList<BackupBridge *> backups;       // children of this object, newest first
+        QList<MigrationBridge *> migrations; // children of this object, in the order they run in
     };
 
     // The schema that was chosen, and all that is made from it.
@@ -351,6 +360,8 @@ class TargetBridge : public QObject
     void readChangedFiles();
     // After a change of the user, when some files wait with unsaved changes in them.
     void lookAgain();
+    // The option has a saved value that the target only uses after a restart.
+    void addRestart(State &next, std::size_t option);
     // Puts in `next` and in the options what the store has: values or a problem.
     void showValues(State &next);
     void showBackups(State &next);
