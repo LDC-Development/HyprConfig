@@ -373,8 +373,14 @@ QVariant OptionBridge::forQml(const schema::SharedValue &value) const
 
 IssueValue OptionBridge::aboutItem(core::IssueCode code, std::size_t item) const
 {
-    const QVariant saved =
-        forQml(m_target->values().saved(m_index, {})).toList().value(static_cast<qsizetype>(item));
+    // Only that item, because a long list can have a notice for each of them.
+    const schema::ValueSchema &shape = schema::resolved(m_option.value);
+    const schema::SharedValue list = m_target->values().saved(m_index, {});
+    QVariant saved;
+    if (shape.kind == schema::ValueSchema::Kind::List && list != nullptr &&
+        item < list->items().size()) {
+        saved = toQml(*shape.items, list->items()[item]);
+    }
     IssueValue notice = IssueValue::aboutItem(code, m_schema.itemSummary(saved));
     notice.path = {static_cast<double>(item)};
     notice.optionId = id();

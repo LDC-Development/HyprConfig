@@ -23,11 +23,11 @@ std::optional<std::string> Module::render(const std::filesystem::path & /*path*/
     return std::nullopt;
 }
 
-std::optional<RenderedItem> Module::itemAt(const std::filesystem::path & /*path*/,
-                                           std::span<const StoredValue> /*values*/,
-                                           std::size_t /*line*/) const
+std::vector<std::optional<RenderedItem>> Module::itemsAt(const std::filesystem::path & /*path*/,
+                                                         std::span<const StoredValue> /*values*/,
+                                                         std::span<const std::size_t> lines) const
 {
-    return std::nullopt;
+    return std::vector<std::optional<RenderedItem>>(lines.size());
 }
 
 bool Module::isListed(std::span<const std::string> /*path*/, const json::Value & /*item*/) const

@@ -30,14 +30,19 @@ class FakeModule : public hyprconfig::core::Module
     }
 
     // Line 1 is for the first item of the first value, line 2 for the second one, and so on.
-    [[nodiscard]] std::optional<hyprconfig::core::RenderedItem>
-    itemAt(const std::filesystem::path & /*path*/,
-           std::span<const hyprconfig::core::StoredValue> values, std::size_t line) const override
+    [[nodiscard]] std::vector<std::optional<hyprconfig::core::RenderedItem>>
+    itemsAt(const std::filesystem::path & /*path*/,
+            std::span<const hyprconfig::core::StoredValue> values,
+            std::span<const std::size_t> lines) const override
     {
-        if (values.empty() || line == 0 || line > values.front().value.items().size()) {
-            return std::nullopt;
+        std::vector<std::optional<hyprconfig::core::RenderedItem>> items(lines.size());
+        const std::size_t last = values.empty() ? 0 : values.front().value.items().size();
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i] > 0 && lines[i] <= last) {
+                items[i] = hyprconfig::core::RenderedItem{.value = 0, .item = lines[i] - 1};
+            }
         }
-        return hyprconfig::core::RenderedItem{.value = 0, .item = line - 1};
+        return items;
     }
 
     void apply(const hyprconfig::core::SaveReport &report) override

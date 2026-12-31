@@ -258,12 +258,12 @@ class Module : public QObject
     [[nodiscard]] virtual std::optional<std::string>
     render(const std::filesystem::path &path, std::span<const StoredValue> values) const;
 
-    // Which of these values, and which item of it, a line of that text is for. The first line is 1.
-    // Nothing for any other line. It depends only on its arguments. A module without lists does not
-    // implement this.
-    [[nodiscard]] virtual std::optional<RenderedItem> itemAt(const std::filesystem::path &path,
-                                                             std::span<const StoredValue> values,
-                                                             std::size_t line) const;
+    // Which of these values, and which item of it, each of these lines of that text is for. The
+    // first line is 1. Nothing for any other line. It depends only on its arguments. A module
+    // without lists does not implement this.
+    [[nodiscard]] virtual std::vector<std::optional<RenderedItem>>
+    itemsAt(const std::filesystem::path &path, std::span<const StoredValue> values,
+            std::span<const std::size_t> lines) const;
 
     // Whether the program lists this item of HyprConfig's own among its things (§5.3), once it has
     // read the file. `path` is that of the option, one in a location that joins. By default it

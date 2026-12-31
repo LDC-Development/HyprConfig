@@ -61,9 +61,9 @@ class HyprlandModule : public core::Module
            std::span<const core::StoredValue> values) const override;
 
     // By configLines() and isListedByHyprland().
-    [[nodiscard]] std::optional<core::RenderedItem>
-    itemAt(const std::filesystem::path &path, std::span<const core::StoredValue> values,
-           std::size_t line) const override;
+    [[nodiscard]] std::vector<std::optional<core::RenderedItem>>
+    itemsAt(const std::filesystem::path &path, std::span<const core::StoredValue> values,
+            std::span<const std::size_t> lines) const override;
     [[nodiscard]] bool isListed(std::span<const std::string> path,
                                 const core::json::Value &item) const override;
 
