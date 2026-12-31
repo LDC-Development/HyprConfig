@@ -287,7 +287,8 @@
           "enum": [
             "color", "path", "font-family", "icon-name", "monitor", "workspace", "identifier",
             "hyprland-option", "regex", "key-combination", "monitor-mode", "monitor-position",
-            "input-device", "global-shortcut", "environment-value"
+            "input-device", "global-shortcut", "environment-value", "xkb-layouts", "xkb-variants",
+            "xkb-options"
           ]
         },
         "x-alpha": { "type": "boolean" },

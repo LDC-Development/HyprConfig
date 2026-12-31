@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -128,6 +129,19 @@ struct ValueSchema
 // The node itself, or for a `$ref` the definition it points to.
 [[nodiscard]] const ValueSchema &resolved(const ValueSchema &schema);
 const ValueSchema &resolved(const ValueSchema &&schema) = delete; // would dangle
+
+// §5.3: the `xkb-` formats belong together, so nodes that are together, the fields of a group or
+// the options of a section, have each of them at most once, and the variants only with the layouts.
+struct WrongXkbFormat
+{
+    std::size_t node = 0; // index in the nodes
+    // ConflictingKeywords for the second one of a format, MissingKeyword for the variants alone.
+    SchemaErrorCode code = SchemaErrorCode::ConflictingKeywords;
+};
+
+// The first that breaks it, or nothing.
+[[nodiscard]] std::optional<WrongXkbFormat>
+checkXkbFormats(std::span<const ValueSchema *const> nodes);
 
 // What a node of any kind says about itself (§5.1). For a `$ref`, a text or a default written next
 // to it takes the place of the definition's. A flag counts from both, so neither one can unlock a

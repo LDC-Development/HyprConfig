@@ -23,13 +23,13 @@ qml/            UI. Builds itself from schemas. No file I/O, no business logic h
 src/core/       Detection, schema loading, validation, writers, backups, hyprctl IPC.
 src/modules/    One folder per target: hyprland/, caelestia/, ... Each module reads and
                 writes its own config files through the core.
-src/analysis/   System analysis and install flow (Phase 2+).
-src/setup/      Setup session config and first-run logic (Phase 2+).
-src/helper/     Privileged helper, run via polkit (Phase 3). Security-critical.
+src/analysis/   System analysis and install flow (Phase 3+).
+src/setup/      Setup session config and first-run logic (Phase 3+).
+src/helper/     Privileged helper, run via polkit (Phase 4). Security-critical.
 tests/          Automated tests.
 schemas/        Data files that describe every option (type, default, limits, docs).
                 One folder per target, one file per supported version range.
-data/           Other data files, e.g. roles.json for the system analysis (Phase 2+).
+data/           Other data files, e.g. roles.json for the system analysis (Phase 3+).
 docs/           Design documents. Read the relevant one before working on a feature.
 tools/          Python developer scripts. Not shipped.
 ```
@@ -67,11 +67,13 @@ never become code on a user's machine.
    `docs/contracts/schema-format.md`). Table keys are either names validated against the
    schema or strings written as escaped string keys. Strings are always escaped with the
    single escaping function in the core. Never build Lua by concatenating unescaped text.
+   A command chosen by the user is written as one of these escaped strings too. Only the fixed
+   call around it is new, see "Commands chosen by the user" below.
 3. Validate every value against its schema (type, min/max, allowed values) before writing.
 4. No network access in the app.
 5. Do not run shell commands built from user or schema text. Call `hyprctl` with an
    argument list, never through a shell string.
-6. **Privileged helper (Phase 3):** package installation from the GUI goes through a small,
+6. **Privileged helper (Phase 4):** package installation from the GUI goes through a small,
    separate helper started via polkit. It accepts only a fixed set of operations (install
    packages from an allowed list, enable a login manager). It never runs arbitrary commands
    or text coming from the UI, schemas or data files. Only this step runs as root.
@@ -79,9 +81,46 @@ never become code on a user's machine.
 
 When reviewing a PR, explicitly check for: code or commands hidden in schemas or data files,
 changes to the Lua writer or escaping, new process launches, changes to the privileged
-helper, and changes to build or CI scripts.
+helper, changes to build or CI scripts, changes to the ready-made commands, and any new source of
+commands (see the section below).
 
-## System analysis and installation rules (Phase 2+)
+### Commands chosen by the user (Phase 1)
+
+Shortcuts and programs that start with Hyprland run a command. This is the one place where the
+app writes a command, and only in these ways:
+
+- The user chooses the command in the app, in one of three ways:
+  - types it;
+  - picks an installed program. The app fills in the command from the program's `.desktop` file,
+    the same files that application menus use. It quotes each argument so that the shell takes
+    it as plain text, because Hyprland runs a command in a shell and menus don't;
+  - picks a ready-made one, such as volume, brightness or a screenshot. These are a fixed list in
+    the code of the Hyprland module. A PR that changes this list has the `security` label.
+- Apart from those `.desktop` files and the app's own state (below), it never comes from a file: no
+  schema, no preset, no shared file and no file imported from elsewhere.
+- The app shows the full command and asks the user to confirm it before saving, in all three
+  cases. For a shortcut that also works on the lock screen (`locked`), it says so there.
+- The app refuses a command with characters that don't show on the screen, so the user sees what
+  will run. Examples are line breaks, control characters, zero-width characters, marks that change
+  the direction of the text, and any space other than the normal one.
+- The app writes it only into its own Hyprland file, as one string escaped by the core's escaping
+  function, in one of two fixed forms:
+  - a shortcut: `hl.bind("<keys>", hl.dsp.exec_cmd("<command>"), { <options> })`. The keys are
+    checked and escaped too, and the options are only known ones;
+  - a program that starts with Hyprland: `hl.exec_cmd("<command>")`, inside the function of the
+    `hyprland.start` event.
+
+  Nothing else is written around the command.
+- The app also keeps the command, as text, in its own state and in the backups. The state is not
+  trusted: before every save or migration, the core checks each command again, and asks again
+  about one that is not what the user confirmed. Undo brings back a backup as it was, and does
+  not ask.
+- The app never runs the command. Hyprland runs it, the same way it would run a line the user
+  wrote by hand in `hyprland.lua`.
+- Any other source of commands, or any other form of code around one, needs a new decision in this
+  file and a security review.
+
+## System analysis and installation rules (Phase 3+)
 
 Full design: `docs/system-analysis.md`. Non-negotiable:
 
@@ -94,7 +133,7 @@ Full design: `docs/system-analysis.md`. Non-negotiable:
 - Roles (audio, network, login screen, GPU, polkit agent, …) accept several providers.
   Reuse an active provider; never add a second one for the same role.
 
-## Session and coexistence rules (Phase 2+)
+## Session and coexistence rules (Phase 3+)
 
 - Everything Hyprland-related lives inside the Hyprland session: env vars, theme settings,
   polkit agent, notifications, bar. Never write global files such as `/etc/environment`.
@@ -193,7 +232,7 @@ Code sessions) change this repository while you work. Areas, owners and contract
 **Branches:** `<github-user>/<short-topic>`, e.g. `cmos1155/caelestia-bar-schema`.
 
 **Labels:** every issue and PR gets one `area: …` label (matching `docs/team.md`) and, when
-relevant, `phase 1|2|3`, `security`, `contract` or `schema`.
+relevant, `phase 1|2|3|4`, `security`, `contract` or `schema`.
 
 **Style and checks:** format C++ with the repo's `.clang-format`, keep `.clang-tidy` clean,
 follow `.editorconfig`. CI (`.github/workflows/build.yml`) builds on Arch Linux with
@@ -203,8 +242,8 @@ warnings as errors and runs tests; a PR must be green before merging.
 template, and name the area.
 
 **Right after opening a PR:** request the other maintainer's review by hand
-(`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS does not request reviewers while
-the repository is private on GitHub's free plan.
+(`gh pr edit <number> --add-reviewer <login>`). CODEOWNERS never requests the PR's author, so a
+PR that only touches your own area requests nobody by itself.
 
 **After a PR is open:** to bring in a newer `main` (for example, to fix a conflict), run
 `git fetch origin`, then merge it into the branch with `git merge origin/main`. Do not rebase

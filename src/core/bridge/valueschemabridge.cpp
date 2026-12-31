@@ -61,6 +61,12 @@ ValueSchemaBridge::Format toFormat(std::optional<schema::Format> format)
         return ValueSchemaBridge::GlobalShortcut;
     case schema::Format::EnvironmentValue:
         return ValueSchemaBridge::EnvironmentValue;
+    case schema::Format::XkbLayouts:
+        return ValueSchemaBridge::XkbLayouts;
+    case schema::Format::XkbVariants:
+        return ValueSchemaBridge::XkbVariants;
+    case schema::Format::XkbOptions:
+        return ValueSchemaBridge::XkbOptions;
     }
     return ValueSchemaBridge::NoFormat;
 }

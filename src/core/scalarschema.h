@@ -111,9 +111,9 @@ enum class SchemaErrorCode : std::uint8_t
     BadKeywordValue,     // a keyword value outside what the contract allows (a negative length,
                          // an unknown format or unit, maxLength above 4096, …)
     ConflictingKeywords, // two keywords that exclude each other (`minimum` and
-                         // `exclusiveMinimum`, `type` and `x-anyType`, …)
-    MissingKeyword,      // a required keyword is absent (`type`, `x-enumLabels`, `maxItems`, and
-                         // at an option's root `title` and `default`)
+                         // `exclusiveMinimum`, …), or two of an `xkb-` format together (§5.3)
+    MissingKeyword,      // a required keyword is absent (`type`, `maxItems`, and at an option's
+                         // root `title` and `default`), or `xkb-variants` without `xkb-layouts`
     NoValidValue,        // the bounds, lengths or item counts leave no valid value
     BadEnumValue,        // an `enum` value of the wrong type, invalid against the node, or equal
                          // to another one (also after case folding with x-enumCaseInsensitive)

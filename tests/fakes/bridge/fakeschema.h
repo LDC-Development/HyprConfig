@@ -142,6 +142,9 @@ class FakeValueSchema : public QObject
         InputDevice,
         GlobalShortcut,
         EnvironmentValue,
+        XkbLayouts,
+        XkbVariants,
+        XkbOptions,
     };
     Q_ENUM(Format)
     enum Unit : std::uint8_t
