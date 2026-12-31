@@ -22,7 +22,8 @@ class QTimer;
 //   shell.
 // - The standard input is empty and the standard error is thrown away.
 // - The run time and the size of the output are limited. Past either limit the program is killed,
-//   and its output is not used.
+//   and its output is not used. One that had already ended when this thread, busy until then,
+//   looked at the time counts as in time.
 // - The output is data from another program. The caller only compares or parses it, and never puts
 //   it in a message or a log as it is.
 namespace hyprconfig::core {

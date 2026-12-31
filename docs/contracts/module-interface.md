@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 3; [`ui-bridge.md`](ui-bridge.md), bridge version 1 |
@@ -47,9 +47,10 @@ All of this is constant while the app runs.
 |---|---|
 | `id` | The target id (schema contract §3), such as `caelestia`. Also the name of its folder in `schemas/` and of its backups, so it has at most 32 characters: a lowercase letter, then lowercase letters, digits and `_`. |
 | `name` | The name to show before the schema is loaded (bridge contract §5.1). |
-| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. |
+| `versionCheck` | Which of the core's version checks to use, and the absolute paths it needs: a program to run, a file to read, or both. Caelestia needs both: newer versions have a file with the version, and older ones a program ([#76](https://github.com/LDC-Development/HyprConfig/issues/76)). The checks live in the core (`src/core/versiondetect.h`), and a new target adds one there. That of Hyprland also finds out which configuration format is in use (bridge contract §5.2). |
 | `locations` | The locations of schema contract §9.1: id, format, scope, path root, and `files` or `keys` for the monitor scope. |
 | `files` | The file of each location (§3). |
+| `hasOutsideConfig` | The target's options can also be set in places HyprConfig does not read (bridge contract §6.8). The module then answers the question of §5.3. `true` for Hyprland, `false` for Caelestia, and `false` when a module says nothing. |
 
 `main()` makes every module, and gives it the user's config folder and the fixed paths it needs,
 such as that of `hyprctl`. A module MUST NOT read them from the environment, a setting, a schema or
@@ -182,7 +183,7 @@ The report has no option values.
 | `number` | The one of the report it answers. |
 | `reload` | `NotNeeded`, `Done` or `Failed` (bridge contract §8.2). |
 | `needRestart` | The files of the report that the target only reads after it restarts. Usually empty. |
-| `notices` | Issue codes of the bridge contract (§9.4) that the user should see while the target is `Ready`, such as `OwnFileNotLoaded`. They replace those of the answer before. A new code is a change to the bridge contract. |
+| `notices` | Issue codes of the bridge contract (§9.4) that the user should see while the target is `Ready`, such as `NewFileAtRisk`. They replace those of the answer before. `OwnFileNotLoaded` is not one of them: the core adds it (§5.3). A new code is a change to the bridge contract. |
 
 - `needRestart` is for a need that comes from the files and not from an option. Caelestia does
   not watch a folder that did not exist when it started (`docs/caelestia-module.md` §6). Options
@@ -198,6 +199,53 @@ The report has no option values.
   waits for, so a late answer is never taken for the next one.
 - A failed reload does not undo the save.
 
+### 5.3 Values set outside HyprConfig
+
+Only for a module with `hasOutsideConfig`. The core asks at the moments bridge contract §6.8 lists,
+with `askOutside(question)`. The module asks the running program and answers with the signal
+`outsideAnswered(answer)`.
+
+| Question | Meaning |
+|---|---|
+| `number` | A different one for each question. |
+| `options` | The options to ask about: every one that the installed version has. For each one, the path of its global binding (schema contract §9.2) and its value schema. The schema is there only until `askOutside()` returns, so the module keeps no pointer to it. |
+
+| Answer | Meaning |
+|---|---|
+| `number` | The one of the question it answers. |
+| `known` | `false` when the program did not answer, or may not be using the current files, for example because its configuration has errors. Then there are no `values`, and `outsideConfigKnown` is `false`. |
+| `values` | One for each option of the question, in the same order: not set, set to a value, or unknown. |
+| `userConfig` | Which file of the user the line that loads HyprConfig's file goes in: `Own` (`hyprland.lua`) or `CaelestiaDotfiles` (`hypr-user.lua`, issue [#38](https://github.com/LDC-Development/HyprConfig/issues/38)). It only chooses the text of a notice (below). The module finds it out by checking whether a file exists, and never opens one. |
+
+- **The module reads what the program printed, and the core checks it.** The module turns the text
+  into a JSON value of the kind that the value schema asks for. A color is a text in HyprConfig's
+  own form, `#RRGGBBAA`. The core validates that value like one from a file. One that is not valid
+  is unknown.
+- **Options that HyprConfig's own file sets.** The program cannot tell whose value it reports, so
+  the core never shows it (`OutsideUnknown`). It only looks at whether they are set. When `known`
+  is `true`, at least one of them is not set and none is set, the user's config does not load the
+  file. The core then adds the notice `OwnFileNotLoaded` (bridge contract §5.1). Each answer
+  decides again, and with `known` `false` there is no notice. A saved value that is not in the file
+  (§4) does not count: whether its option is set says nothing about the file.
+- **When another program changes that file** after the question, the answer can be about the file
+  from before or the one from after. So an option that either of them sets is unknown, and only
+  those that both set count for the notice.
+- The module says "unknown" for anything it does not expect: another option's name, a member too
+  many or too few, a type that does not fit, or text that is not strict JSON. It never guesses, and
+  one unknown option does not change the others.
+- The core never asks while an operation runs, and a save does not wait for an answer. A new
+  question or a call of `apply()` ends the one before: the module stops its programs and never
+  answers it. The core also ignores an answer whose `number` is not that of its last question.
+- The answer comes later, never from inside `askOutside()`. After 30 seconds without one, the core
+  goes on as if `known` were `false`, and the module stops its programs. Nothing waits for the
+  answer.
+- **Several options in one call.** Starting a program for each of about 375 options would take
+  seconds on a slow computer, so a module asks about as many as the program can take at once. When it
+  cannot tell for sure which answer belongs to which option, it asks about each of them alone, and
+  never guesses. For Hyprland, each call has at most 1000 bytes of requests, and the first of them
+  is about the errors of the configuration (bridge contract §17 says why).
+- Rule 2 of §6 says what may go into the arguments of the program. Only one program runs at a time.
+
 ---
 
 ## 6. What a module never does
@@ -212,9 +260,10 @@ These rules come on top of `CLAUDE.md`. Reviewers check them on every PR that to
    of the program.
 
    The only exception is the call that asks for the values set outside HyprConfig (bridge contract
-   §6.8). One of its arguments is the name of an option, made from the path of its binding (schema
-   contract §9.2): ASCII letters, digits, `_` and `-`, with one `:` or `.` between the parts, and a
-   letter or `_` at the start. So the program can never take it for anything but a name.
+   §6.8). One of its arguments has the names of options, with fixed text of the module around them.
+   A name is made from the path of the option's binding (schema contract §9.2): ASCII letters, digits,
+   `_` and `-`, with one `:` or `.` between the parts, and a letter or `_` at the start. So the program
+   can never take it for anything but a name, and a name can never end a request or start another.
 3. It never opens a connection: no network, no socket and no D-Bus. Hyprland's own socket can run
    commands.
 4. It never logs a value.
@@ -237,6 +286,7 @@ program there.
 | `owner` | `HyprConfig` | `Target` |
 | `render` | The Lua text (#15) | Not needed |
 | `apply` | Runs `hyprctl reload` when needed (#15) | Starts nothing. `needRestart` has the files of the report that are in one of `newFolders`. |
+| `askOutside` | Runs `hyprctl -j --batch "configerrors;getoption <name>;…"` until it has asked about every option (#75) | Not needed |
 
 A sketch in C++. The names can still change in the PR that adds `src/core/module.h`; the meaning
 is the one above.
@@ -264,6 +314,32 @@ struct ModuleInfo
     VersionCheck versionCheck; // the kind of check, and its paths
     schema::Locations locations;
     std::vector<LocationFile> files; // one for each location, in the same order
+    bool hasOutsideConfig = false;
+};
+
+struct OutsideQuestion
+{
+    struct Option
+    {
+        std::vector<std::string> path;
+        const schema::ValueSchema *schema = nullptr; // only until askOutside() returns
+    };
+    std::uint64_t number = 0;
+    std::vector<Option> options;
+};
+
+struct OutsideAnswer
+{
+    struct Value
+    {
+        enum class State { Unknown, NotSet, Set } state = State::Unknown;
+        std::shared_ptr<const json::Value> value; // only with Set
+    };
+    enum class UserConfig { Own, CaelestiaDotfiles };
+    std::uint64_t number = 0;
+    bool known = false;
+    std::vector<Value> values;
+    UserConfig userConfig = UserConfig::Own;
 };
 
 class Module : public QObject
@@ -275,9 +351,11 @@ class Module : public QObject
     [[nodiscard]] virtual std::string render(const std::filesystem::path &path,
                                              std::span<const StoredValue> values) const;
     virtual void apply(const SaveReport &report) = 0;
+    virtual void askOutside(const OutsideQuestion &question); // does nothing by default
 
   signals:
     void applied(const hyprconfig::core::ApplyResult &result);
+    void outsideAnswered(const hyprconfig::core::OutsideAnswer &answer);
 };
 ```
 
@@ -285,9 +363,6 @@ class Module : public QObject
 
 ## 8. Not in version 1
 
-- **Values set outside HyprConfig** (issue
-  [#75](https://github.com/LDC-Development/HyprConfig/issues/75)): how the core asks Hyprland for
-  them (bridge contract §6.8). It is one more method, and comes with the code that asks.
 - **How JSON is laid out** in a target's file: indentation and the order of the keys. The core
   does it, and the PR that writes JSON decides it. `docs/caelestia-module.md` §9.3 says what
   Caelestia needs.

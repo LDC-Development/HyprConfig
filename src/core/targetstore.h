@@ -54,6 +54,15 @@ enum class StoreOutcome : std::uint8_t
     Failed,
 };
 
+// An option that a save or an undo changed, in one of the files.
+struct ChangedOption
+{
+    std::size_t option = 0;     // index in Catalog::options
+    std::filesystem::path file; // as it is in the report
+
+    friend bool operator==(const ChangedOption &, const ChangedOption &) = default;
+};
+
 struct StoreResult
 {
     StoreOutcome outcome = StoreOutcome::Failed;
@@ -68,6 +77,7 @@ struct StoreResult
     SaveReport report; // for ModuleCall. Without files when there was nothing to write
     std::vector<std::size_t> needRestart; // the options that changed and have `"x-apply":
                                           // "restart"`, as indexes in Catalog::options, sorted
+    std::vector<ChangedOption> changed;   // by file, for ApplyResult::needRestart
 };
 
 // A migration that applies to the files of the target now (ui-bridge §11).
@@ -167,9 +177,11 @@ class TargetStore
     [[nodiscard]] StoreResult migrate(std::span<const schema::SchemaFile> schemas,
                                       std::span<const MigrationAnswer> answers);
 
-    // Lets the next save or migration replace a file of HyprConfig that something else changed. It
-    // holds until a save or an undo has written.
-    void acceptChangedOwnFile() { m_accepted = true; }
+    // Lets a save or a migration replace the files of HyprConfig that the last one ended with
+    // NeedsConfirmation for. It holds until a save, a migration or an undo has written, and only
+    // while each of them is still what the user was asked about: one that changed again is asked
+    // about again.
+    void acceptChangedOwnFile();
 
     // The backups, newest first. The app's own state is not among their files.
     [[nodiscard]] std::vector<BackupInfo> backups() const;
@@ -248,6 +260,11 @@ class TargetStore
                                                            OutsideChanges &found) const;
     [[nodiscard]] std::optional<std::string> textOf(const FileId &id,
                                                     const json::Value &values) const;
+    // What one file sets, as values() has it.
+    [[nodiscard]] std::vector<schema::SavedValue> valuesIn(const FileId &id) const;
+    // Adds the options that the file sets to something else than `before`.
+    void addChanged(StoreResult &result, const FileId &id,
+                    const std::vector<schema::SavedValue> &before) const;
 
     // The steps of a save. Each says why it stops, and then nothing was written, or it was put
     // back.
@@ -256,8 +273,8 @@ class TargetStore
     // Why the file may not be written at all, or nothing.
     [[nodiscard]] std::optional<StoreResult> refuseWrite(const FileId &id) const;
     // Whether the file is still as the app knows it. Sets how it is about to change.
-    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change) const;
-    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan) const;
+    [[nodiscard]] std::optional<StoreResult> check(const FileId &id, FileChange &change);
+    [[nodiscard]] std::optional<StoreResult> checkAll(Plan &plan);
     [[nodiscard]] std::optional<StoreResult> writeAll(const Plan &plan,
                                                       const std::string &backupId);
 
@@ -273,7 +290,9 @@ class TargetStore
     std::set<FileId> m_readOnly;            // those of m_files that can't be written
     std::optional<FileProblem> m_problem;
     bool m_loaded = false;
-    bool m_accepted = false;
+    // For each file of HyprConfig that something else changed, which version of it (versionOf()).
+    std::map<FileId, std::string> m_asked;           // the user was asked about, by the last save
+    std::map<FileId, std::string> m_accepted;        // the user agreed to replace
     std::vector<std::filesystem::path> m_newFolders; // since the app started
 };
 

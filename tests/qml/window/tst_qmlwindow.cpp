@@ -1,6 +1,8 @@
 // Runs the QML tests of the main window in qml/window/ (tests/qml/window/tst_*.qml) against the
-// real bridge, on the example schema and a small one written here. See docs/testing.md.
+// real bridge: on the example schema and a small one written here, and for saving on targets with
+// files of their own (bench.h). See docs/testing.md.
 
+#include "bench.h"
 #include "core/bridge/corebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/targetbridge.h"
@@ -11,6 +13,8 @@
 #include <QCoreApplication>
 #include <QList>
 #include <QObject>
+#include <QQmlContext>
+#include <QQmlEngine>
 #include <QString>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtQuickTest/quicktest.h>
@@ -209,8 +213,9 @@ class TargetInAnyState : public TargetBridge
     bool m_unsaved = false;
 };
 
-// Loads the English singular and plural of the counted texts, as main() does in the app, and makes
-// the one Core that the tests get as a singleton, before any QML is loaded (ui-bridge.md §2.1).
+// Loads the English singular and plural of the counted texts, as main() does in the app. Then, for
+// each test file, makes the one Core that the tests get as a singleton, before any QML is loaded
+// (ui-bridge.md §2.1), and hands over the bench.
 class WindowTestSetup : public QObject
 {
     Q_OBJECT
@@ -222,7 +227,14 @@ class WindowTestSetup : public QObject
             qFatal("the English plurals do not load");
         }
         QCoreApplication::installTranslator(&m_english);
+    }
 
+    // Each test file has an engine of its own, and new targets.
+    void qmlEngineAvailable(QQmlEngine *engine)
+    {
+        engine->rootContext()->setContextProperty(QStringLiteral("Bench"), &m_bench);
+
+        m_core.reset();
         const core::schema::Version version{.major = 1, .minor = 1};
         std::vector<std::unique_ptr<TargetBridge>> targets;
         targets.push_back(std::make_unique<TargetBridge>(exampleSchema(), version));
@@ -232,6 +244,7 @@ class WindowTestSetup : public QObject
 
   private:
     QTranslator m_english;
+    Bench m_bench;
     std::unique_ptr<CoreBridge> m_core;
 };
 
