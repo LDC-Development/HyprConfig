@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -21,6 +22,8 @@
 // one, an `x-order` that leaves a property out (also with one property), `uniqueItems` on a list
 // whose items are not scalars, `minProperties` or `maxProperties` on a group, an empty
 // `properties`, and a group `default` that sets a field the group does not list.
+//
+// What `x-when` on a field and `x-uniqueBy` mean for a value is in core/groupfields.h.
 //
 // `$ref` (§5.6) points into the file's `$defs`, read once by parseDefinitions() and shared by every
 // node that points to it. Next to `$ref` only the annotations are allowed (and, at an option's
@@ -38,14 +41,26 @@ inline constexpr std::size_t kMaxNesting = 3;
 // §5.5 and §13: the largest `maxProperties`.
 inline constexpr std::size_t kMaxEntriesLimit = 1000;
 
+// §5.5: the most fields that `x-uniqueBy` names.
+inline constexpr std::size_t kMaxUniqueBy = 4;
+
 struct ValueSchema;
+
+// `x-when` on a field of a group (§5.5): the field only counts for some values of another one.
+struct FieldCondition
+{
+    std::size_t field = 0; // index in ValueSchema::fields, of one that comes earlier
+    std::vector<json::Value> values;
+    bool isIn = true; // the other field has one of `values`, or, when this is false, none of them
+};
 
 // A field of a group.
 struct Field
 {
     std::string name;
-    bool required = false;               // listed in the group's `required`
-    std::unique_ptr<ValueSchema> schema; // never null
+    bool required = false;                             // listed in the group's `required`
+    std::unique_ptr<ValueSchema> schema;               // never null
+    std::optional<FieldCondition> when = std::nullopt; // never set for a required field
 };
 
 // A value schema node, read and checked. Made only by parseValueSchema().
@@ -81,7 +96,9 @@ struct ValueSchema
     bool uniqueItems = false; // lists of scalars only
     bool ordered = false;     // `x-ordered`
     std::string itemKey;      // `x-itemKey`, lists of groups only; empty when absent
-    bool executes = false;    // `x-executes`, lists of strings only
+    // `x-uniqueBy`, lists of groups only: names of fields that each hold a single value.
+    std::vector<std::string> uniqueBy;
+    bool executes = false; // `x-executes`, lists of strings only
 
     // Kind::Group: the fields in `x-order`, and their indexes in `fields` sorted by name, for
     // lookups by name.
@@ -112,6 +129,19 @@ struct ValueSchema
 // The node itself, or for a `$ref` the definition it points to.
 [[nodiscard]] const ValueSchema &resolved(const ValueSchema &schema);
 const ValueSchema &resolved(const ValueSchema &&schema) = delete; // would dangle
+
+// §5.3: the `xkb-` formats belong together, so nodes that are together, the fields of a group or
+// the options of a section, have each of them at most once, and the variants only with the layouts.
+struct WrongXkbFormat
+{
+    std::size_t node = 0; // index in the nodes
+    // ConflictingKeywords for the second one of a format, MissingKeyword for the variants alone.
+    SchemaErrorCode code = SchemaErrorCode::ConflictingKeywords;
+};
+
+// The first that breaks it, or nothing.
+[[nodiscard]] std::optional<WrongXkbFormat>
+checkXkbFormats(std::span<const ValueSchema *const> nodes);
 
 // What a node of any kind says about itself (§5.1). For a `$ref`, a text or a default written next
 // to it takes the place of the definition's. A flag counts from both, so neither one can unlock a

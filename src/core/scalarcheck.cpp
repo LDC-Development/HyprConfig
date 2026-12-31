@@ -39,7 +39,125 @@ constexpr auto kFormats = std::to_array<FormatEntry>({
     {"identifier", Format::Identifier},
     {"hyprland-option", Format::HyprlandOption},
     {"regex", Format::Regex},
+    {"key-combination", Format::KeyCombination},
+    {"monitor-mode", Format::MonitorMode},
+    {"monitor-position", Format::MonitorPosition},
+    {"input-device", Format::InputDevice},
+    {"global-shortcut", Format::GlobalShortcut},
+    {"environment-value", Format::EnvironmentValue},
+    {"xkb-layouts", Format::XkbLayouts},
+    {"xkb-variants", Format::XkbVariants},
+    {"xkb-options", Format::XkbOptions},
 });
+
+// The modifiers of a key combination, in the one order they can have.
+constexpr auto kModifiers = std::to_array<std::string_view>({"SUPER", "CTRL", "ALT", "SHIFT"});
+
+// Words that Hyprland takes for a modifier, so none of them is a key.
+constexpr auto kModifierWords = std::to_array<std::string_view>({
+    "SUPER",
+    "CTRL",
+    "ALT",
+    "SHIFT",
+    "CONTROL",
+    "CAPS",
+    "WIN",
+    "LOGO",
+    "META",
+    "MOD1",
+    "MOD2",
+    "MOD3",
+    "MOD4",
+    "MOD5",
+});
+
+// Whether `text` is 1 to `most` digits, without a zero in front.
+bool isCount(std::string_view text, std::size_t most)
+{
+    return !text.empty() && text.size() <= most && text.front() != '0' &&
+           std::ranges::all_of(text, isDigit);
+}
+
+// As isCount(), for a number from `low` to `high`, of at most 5 digits.
+bool isCountIn(std::string_view text, int low, int high)
+{
+    constexpr std::size_t digits = 5;
+    if (!isCount(text, digits)) {
+        return false;
+    }
+    int number = 0;
+    for (const char c : text) {
+        number = (number * 10) + (c - '0');
+    }
+    return number >= low && number <= high;
+}
+
+// The key at the end of a combination.
+bool isKey(std::string_view text)
+{
+    constexpr int kLastCode = 65535;
+    constexpr int kFirstButton = 272; // the left one, BTN_LEFT in Linux
+    constexpr std::string_view kCode = "code:";
+    constexpr std::string_view kMouse = "mouse:";
+    if (text.starts_with(kCode)) {
+        return isCountIn(text.substr(kCode.size()), 1, kLastCode);
+    }
+    if (text.starts_with(kMouse)) {
+        return isCountIn(text.substr(kMouse.size()), kFirstButton, kLastCode);
+    }
+    return !text.empty() && text.size() <= kMaxKeyNameLength &&
+           std::ranges::all_of(text,
+                               [](char c) { return isLetter(c) || isDigit(c) || c == '_'; }) &&
+           std::ranges::none_of(kModifierWords, [text](std::string_view word) {
+               return equalIgnoringAsciiCase(word, text);
+           });
+}
+
+// Splits `text` at the first `separator`, which is in neither part. Without one, the second part is
+// nothing.
+std::pair<std::string_view, std::optional<std::string_view>> splitAt(std::string_view text,
+                                                                     char separator)
+{
+    const std::size_t at = text.find(separator);
+    if (at == std::string_view::npos) {
+        return {text, std::nullopt};
+    }
+    return {text.substr(0, at), text.substr(at + 1)};
+}
+
+// A coordinate: 1 to 6 digits, after a `-` when it is negative.
+bool isCoordinate(std::string_view text)
+{
+    constexpr std::size_t digits = 6;
+    if (text.starts_with('-')) {
+        text.remove_prefix(1);
+    }
+    return !text.empty() && text.size() <= digits && std::ranges::all_of(text, isDigit);
+}
+
+// The code of a keyboard layout, or of an option, which can also have the characters in `more`.
+bool isXkbCode(std::string_view text, std::string_view more = {})
+{
+    return !text.empty() && text.size() <= kMaxXkbCodeLength &&
+           std::ranges::all_of(text, [more](char c) {
+               return isLetter(c) || isDigit(c) || c == '_' || c == '-' ||
+                      more.find(c) != std::string_view::npos;
+           });
+}
+
+// Whether `isPart` is true for each part of `text`, which have a `,` between them.
+template <typename IsPart> bool isListOf(std::string_view text, IsPart isPart)
+{
+    std::optional<std::string_view> rest = text;
+    while (rest.has_value()) {
+        const auto [part, next] = splitAt(*rest, ',');
+        if (!isPart(part)) {
+            return false;
+        }
+        rest = next;
+    }
+    return true;
+}
 
 bool isHyprlandOptionSegment(std::string_view segment)
 {
@@ -147,6 +265,100 @@ bool isHyprlandOption(std::string_view text)
     }
 }
 
+bool isKeyCombination(std::string_view text)
+{
+    constexpr std::string_view kBetween = " + ";
+    const auto *next = kModifiers.begin();
+    for (std::size_t end = text.find(kBetween); end != std::string_view::npos;
+         end = text.find(kBetween)) {
+        next = std::find(next, kModifiers.end(), text.substr(0, end));
+        if (next == kModifiers.end()) {
+            return false;
+        }
+        ++next; // the ones after it can still come
+        text.remove_prefix(end + kBetween.size());
+    }
+    return isKey(text);
+}
+
+bool isMonitorMode(std::string_view text)
+{
+    constexpr std::size_t kSizeDigits = 5;
+    constexpr std::size_t kRateDigits = 4;
+    constexpr std::size_t kFractionDigits = 3;
+    if (text == "preferred" || text == "highres" || text == "highrr") {
+        return true;
+    }
+    const auto [size, rate] = splitAt(text, '@');
+    const auto [width, height] = splitAt(size, 'x');
+    if (!height.has_value() || !isCount(width, kSizeDigits) || !isCount(*height, kSizeDigits)) {
+        return false;
+    }
+    if (!rate.has_value()) {
+        return true;
+    }
+    const auto [whole, fraction] = splitAt(*rate, '.');
+    return isCount(whole, kRateDigits) &&
+           (!fraction.has_value() || (!fraction->empty() && fraction->size() <= kFractionDigits &&
+                                      std::ranges::all_of(*fraction, isDigit)));
+}
+
+bool isMonitorPosition(std::string_view text)
+{
+    if (text == "auto" || text == "auto-left" || text == "auto-right" || text == "auto-up" ||
+        text == "auto-down") {
+        return true;
+    }
+    const auto [x, y] = splitAt(text, 'x');
+    return y.has_value() && isCoordinate(x) && isCoordinate(*y);
+}
+
+bool isLine(std::string_view text, std::size_t most)
+{
+    std::size_t length = 0;
+    bool control = false;
+    const bool utf8 = forEachCodePoint(text, [&](char32_t c) {
+        ++length;
+        control = control || isControl(c);
+    });
+    return utf8 && !control && length > 0 && length <= most;
+}
+
+bool isInputDevice(std::string_view text)
+{
+    return isLine(text, kMaxInputDeviceLength) && std::ranges::none_of(text, [](char c) {
+               return c == ' ' || c == ',' || (c >= 'A' && c <= 'Z');
+           });
+}
+
+bool isGlobalShortcut(std::string_view text)
+{
+    const auto [app, name] = splitAt(text, ':');
+    return isLine(text, kMaxGlobalShortcutLength) && !app.empty() && name.has_value() &&
+           !name->empty();
+}
+
+bool isEnvironmentValue(std::string_view text)
+{
+    return isLine(text, kMaxEnvironmentValueLength) && text.find('/') == std::string_view::npos;
+}
+
+bool isXkbLayouts(std::string_view text)
+{
+    return text.empty() || isListOf(text, [](std::string_view code) { return isXkbCode(code); });
+}
+
+bool isXkbVariants(std::string_view text)
+{
+    return isListOf(text, [](std::string_view code) { return code.empty() || isXkbCode(code); });
+}
+
+bool isXkbOptions(std::string_view text)
+{
+    return text.empty() ||
+           isListOf(text, [](std::string_view code) { return isXkbCode(code, ":+."); });
+}
+
 bool matchesFormat(std::string_view text, Format format, bool alpha)
 {
     switch (format) {
@@ -158,6 +370,24 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
         return isIdentifier(text);
     case Format::HyprlandOption:
         return isHyprlandOption(text);
+    case Format::KeyCombination:
+        return isKeyCombination(text);
+    case Format::MonitorMode:
+        return isMonitorMode(text);
+    case Format::MonitorPosition:
+        return isMonitorPosition(text);
+    case Format::InputDevice:
+        return isInputDevice(text);
+    case Format::GlobalShortcut:
+        return isGlobalShortcut(text);
+    case Format::EnvironmentValue:
+        return isEnvironmentValue(text);
+    case Format::XkbLayouts:
+        return isXkbLayouts(text);
+    case Format::XkbVariants:
+        return isXkbVariants(text);
+    case Format::XkbOptions:
+        return isXkbOptions(text);
     case Format::Path:
     case Format::FontFamily:
     case Format::IconName:

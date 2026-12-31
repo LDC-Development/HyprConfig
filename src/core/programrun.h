@@ -18,11 +18,12 @@ class QTimer;
 // - The program is an absolute path that only main() chooses. It never comes from user settings, a
 //   schema, a data file or an environment variable, so nothing outside the code can make HyprConfig
 //   start another program. It is never looked up in PATH.
-// - The arguments are fixed text in the code of the caller, passed as a list and never through a
-//   shell.
+// - The arguments are fixed text in the code of the caller. All that may be added to it are names
+//   that the caller has checked, one or several. They are passed as a list, never through a shell.
 // - The standard input is empty and the standard error is thrown away.
 // - The run time and the size of the output are limited. Past either limit the program is killed,
-//   and its output is not used.
+//   and its output is not used. One that had already ended when this thread, busy until then,
+//   looked at the time counts as in time.
 // - The output is data from another program. The caller only compares or parses it, and never puts
 //   it in a message or a log as it is.
 namespace hyprconfig::core {

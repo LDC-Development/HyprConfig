@@ -1,11 +1,14 @@
 #include "core/bridge/valueschemabridge.h"
 
 #include "core/bridge/qmlvalue.h"
+#include "core/groupfields.h"
+#include "core/json.h"
 #include "core/scalarcheck.h"
 #include "core/scalarschema.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <optional>
 #include <QHash>
 #include <QLocale>
@@ -46,6 +49,24 @@ ValueSchemaBridge::Format toFormat(std::optional<schema::Format> format)
         return ValueSchemaBridge::HyprlandOption;
     case schema::Format::Regex:
         return ValueSchemaBridge::Regex;
+    case schema::Format::KeyCombination:
+        return ValueSchemaBridge::KeyCombination;
+    case schema::Format::MonitorMode:
+        return ValueSchemaBridge::MonitorMode;
+    case schema::Format::MonitorPosition:
+        return ValueSchemaBridge::MonitorPosition;
+    case schema::Format::InputDevice:
+        return ValueSchemaBridge::InputDevice;
+    case schema::Format::GlobalShortcut:
+        return ValueSchemaBridge::GlobalShortcut;
+    case schema::Format::EnvironmentValue:
+        return ValueSchemaBridge::EnvironmentValue;
+    case schema::Format::XkbLayouts:
+        return ValueSchemaBridge::XkbLayouts;
+    case schema::Format::XkbVariants:
+        return ValueSchemaBridge::XkbVariants;
+    case schema::Format::XkbOptions:
+        return ValueSchemaBridge::XkbOptions;
     }
     return ValueSchemaBridge::NoFormat;
 }
@@ -339,6 +360,11 @@ QString ValueSchemaBridge::itemKey() const
     return toQString(m_shape.itemKey);
 }
 
+QStringList ValueSchemaBridge::uniqueBy() const
+{
+    return toQStringList(m_shape.uniqueBy);
+}
+
 QList<ValueSchemaBridge *> ValueSchemaBridge::fields() const
 {
     QList<ValueSchemaBridge *> fields;
@@ -387,6 +413,18 @@ ValueSchemaBridge *ValueSchemaBridge::field(const QString &name) const
 {
     const auto found = std::ranges::find(m_fields, name, &ValueSchemaBridge::name);
     return found != m_fields.end() ? found->get() : nullptr;
+}
+
+QList<ValueSchemaBridge *> ValueSchemaBridge::fieldsFor(const QVariant &value) const
+{
+    const core::json::Value group = toJson(value);
+    QList<ValueSchemaBridge *> fields;
+    for (std::size_t i = 0; i < m_fields.size(); ++i) {
+        if (schema::fieldCounts(m_shape, i, group)) {
+            fields.append(m_fields[i].get());
+        }
+    }
+    return fields;
 }
 
 ValueSchemaBridge *ValueSchemaBridge::below(const core::ValuePathStep &step) const
@@ -486,7 +524,14 @@ QVariant ValueSchemaBridge::newValue() const
                 value.insert(field->name(), part);
             }
         }
-        return value;
+        // Which fields count depends on all the values.
+        QVariantMap counting;
+        for (const ValueSchemaBridge *field : fieldsFor(value)) {
+            if (const auto part = value.constFind(field->name()); part != value.constEnd()) {
+                counting.insert(field->name(), *part);
+            }
+        }
+        return counting;
     }
     default:
         return {};

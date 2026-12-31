@@ -1,4 +1,6 @@
 qt_add_library(hyprconfig_core STATIC
+    applanguage.cpp
+    applanguage.h
     appplaces.cpp
     appplaces.h
     atomicfile.cpp
@@ -12,12 +14,18 @@ qt_add_library(hyprconfig_core STATIC
     duplicates.h
     filewatch.cpp
     filewatch.h
+    groupfields.cpp
+    groupfields.h
     issue.cpp
     issue.h
     json.cpp
     json.h
     jsonwriter.cpp
     jsonwriter.h
+    keyboardnames.cpp
+    keyboardnames.h
+    luacall.cpp
+    luacall.h
     luaescape.cpp
     luaescape.h
     migrate.cpp
@@ -39,6 +47,10 @@ qt_add_library(hyprconfig_core STATIC
     optionvalues.h
     ownstate.cpp
     ownstate.h
+    outsidecall.cpp
+    outsidecall.h
+    outsidevalues.cpp
+    outsidevalues.h
     programrun.cpp
     programrun.h
     scalarcheck.cpp
@@ -75,6 +87,8 @@ qt_add_library(hyprconfig_core STATIC
     targetfile.h
     targetstore.cpp
     targetstore.h
+    trialcall.cpp
+    trialcall.h
     valuecheck.cpp
     valuecheck.h
     valueedit.cpp
@@ -87,7 +101,7 @@ qt_add_library(hyprconfig_core STATIC
 
 # Headers are included as "core/<file>.h".
 target_include_directories(hyprconfig_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(hyprconfig_core PUBLIC Qt6::Core)
+target_link_libraries(hyprconfig_core PUBLIC Qt6::Core PRIVATE PkgConfig::XKBREGISTRY)
 hyprconfig_set_compile_options(hyprconfig_core)
 
 # Where the schemas are, seen from the folder of the installed program. A relative path, so the app
@@ -97,6 +111,15 @@ file(RELATIVE_PATH schemas_from_bin
 )
 set_source_files_properties(schemafolder.cpp PROPERTIES
     COMPILE_DEFINITIONS "HYPRCONFIG_SCHEMAS_FROM_BIN=\"${schemas_from_bin}\""
+)
+
+# Where the system keeps the list of keyboard layouts.
+pkg_get_variable(xkb_folder xkeyboard-config xkb_base)
+if(NOT xkb_folder)
+    set(xkb_folder "/usr/share/X11/xkb")
+endif()
+set_source_files_properties(keyboardnames.cpp PROPERTIES
+    COMPILE_DEFINITIONS "HYPRCONFIG_XKB_FOLDER=\"${xkb_folder}\""
 )
 
 # What QML sees of the core, in a library of its own.

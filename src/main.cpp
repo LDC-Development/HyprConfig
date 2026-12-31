@@ -1,3 +1,4 @@
+#include "core/applanguage.h"
 #include "core/appplaces.h"
 #include "core/bridge/corebridge.h"
 #include "core/bridge/targetbridge.h"
@@ -5,12 +6,13 @@
 #include "core/confirmedversions.h"
 #include "core/monitors.h"
 #include "core/versiondetect.h"
-#include "modules/hyprland/hyprland.h"
+#include "modules/hyprland/hyprlandmodule.h"
 #include "modules/hyprland/monitorreader.h"
 
 #include <filesystem>
 #include <memory>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QScreen>
@@ -49,6 +51,19 @@ int main(int argc, char *argv[])
         qWarning("The English plurals are missing from the app.");
     }
 
+    // On top of them, the language of the user, once the window's own texts are translated to it.
+    // The options are then in that language too.
+    QString language = core::chooseLanguage(QLocale::system().uiLanguages(),
+                                            core::windowLocales(QStringLiteral(":/i18n")));
+    QTranslator translated;
+    if (!language.isEmpty()) {
+        if (translated.load(QStringLiteral(":/i18n/hyprconfig_%1.qm").arg(language))) {
+            QCoreApplication::installTranslator(&translated);
+        } else {
+            language.clear();
+        }
+    }
+
     // The kernel says where the program is.
     std::error_code error;
     const core::AppPlaces places =
@@ -58,17 +73,24 @@ int main(int argc, char *argv[])
     }
     core::version::ConfirmedVersions confirmed(places.state / "confirmed-versions.json");
 
+    // They outlive the targets, which use them until the end.
+    hyprland::HyprlandModule hyprlandModule(places.config, places.hyprctl);
+
     // What QML gets as `Core` (docs/contracts/ui-bridge.md §2.1), with a target for each module.
     // Made before the engine, so it is also deleted after it.
     std::vector<std::unique_ptr<bridge::TargetBridge>> targets;
     targets.push_back(std::make_unique<bridge::TargetBridge>(
-        QString::fromLatin1(hyprland::kId), QString::fromLatin1(hyprland::kName), &confirmed));
-    bridge::CoreBridge bridgeCore(std::move(targets));
-    bridge::startTarget(
-        *bridgeCore.targets().constFirst(),
-        std::make_unique<core::version::Detector>(core::version::Kind::Hyprland,
-                                                  QString::fromStdString(places.hyprctl.string())),
-        places.schemas, hyprland::locations());
+        QString::fromStdString(hyprlandModule.info().id),
+        QString::fromStdString(hyprlandModule.info().name), &confirmed));
+    bridge::CoreBridge bridgeCore(std::move(targets), language);
+    std::vector<bridge::StartingTarget> starting;
+    starting.push_back({
+        .target = bridgeCore.targets().constFirst(),
+        .module = &hyprlandModule,
+        .detector = std::make_unique<core::version::Detector>(
+            core::version::Kind::Hyprland, QString::fromStdString(places.hyprctl.string())),
+    });
+    bridge::startTargets(std::move(starting), places, language);
 
     // Qt says when a monitor comes, goes, moves or gets another size. Hyprland says what it is.
     hyprland::MonitorReader monitors(places.hyprctl);
@@ -94,6 +116,12 @@ int main(int argc, char *argv[])
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
 
     engine.loadFromModule(QStringLiteral("HyprConfig"), QStringLiteral("Main"));
+
+    // The user may have changed their own files elsewhere before they come back to the window.
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &bridgeCore,
+                     [&bridgeCore](Qt::ApplicationState state) {
+                         bridgeCore.setWindowActive(state == Qt::ApplicationActive);
+                     });
 
     return QGuiApplication::exec();
 }

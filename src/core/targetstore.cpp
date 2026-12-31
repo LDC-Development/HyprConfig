@@ -8,7 +8,9 @@
 #include "core/valuecheck.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <set>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <variant>
@@ -57,6 +59,22 @@ bool isLink(const fs::path &path)
 {
     std::error_code error;
     return fs::is_symlink(fs::symlink_status(path, error));
+}
+
+// Tells what a file holds now from what it holds after another change. `text` is null when there is
+// no file, or when it is too large to read.
+std::string versionOf(const fs::path &path, const std::string *text)
+{
+    if (text != nullptr) {
+        return textHashOf(*text);
+    }
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(path, error);
+    if (error) {
+        return "no file";
+    }
+    const auto time = fs::last_write_time(path, error).time_since_epoch().count();
+    return std::to_string(size) + " bytes, " + std::to_string(time);
 }
 
 // The options that are not set to the same in both, in some scope. Sorted.
@@ -124,6 +142,7 @@ struct TargetStore::Plan
         fs::path path;
         std::string bytes;
         std::optional<fs::perms> permissions;
+        std::optional<fs::perms> limit;
     };
     std::vector<Output> outputs;
     std::vector<fs::path> paths; // of `outputs`
@@ -195,16 +214,53 @@ std::optional<TargetStore::FileId> TargetStore::fileAt(const fs::path &path) con
     return std::nullopt;
 }
 
-std::optional<TargetStore::FileId> TargetStore::fileOf(const ValueChange &change) const
+std::optional<TargetStore::FileId> TargetStore::fileOf(std::size_t option,
+                                                       std::string_view monitor) const
 {
-    const schema::Binding &binding = m_schema.bindings[change.option];
-    const auto &place = change.monitor.empty() ? binding.global : binding.monitor;
+    const schema::Binding &binding = m_schema.bindings[option];
+    const auto &place = monitor.empty() ? binding.global : binding.monitor;
     if (!place.has_value()) {
         return std::nullopt;
     }
     const std::size_t group = m_groupOf[place->location];
     const bool perMonitor = !m_groups[group].file.fileName.empty();
-    return FileId{.group = group, .monitor = perMonitor ? change.monitor : std::string()};
+    return FileId{.group = group, .monitor = std::string(perMonitor ? monitor : "")};
+}
+
+void TargetStore::findReadOnly()
+{
+    m_readOnly.clear();
+    for (const auto &[id, known] : m_files) {
+        if (!canReplaceFile(pathOfFile(id))) {
+            m_readOnly.insert(id);
+        }
+    }
+}
+
+bool TargetStore::isReadOnly(std::size_t option, std::string_view monitor) const
+{
+    const std::optional<FileId> id = fileOf(option, monitor);
+    if (!id.has_value()) {
+        return false;
+    }
+    // A monitor without a file: where it would be.
+    return m_files.contains(*id) ? m_readOnly.contains(*id) : !canReplaceFile(pathOfFile(*id));
+}
+
+std::vector<fs::path> TargetStore::readOnlyFiles() const
+{
+    std::set<fs::path> files;
+    for (const FileId &id : m_readOnly) {
+        files.insert(pathOfFile(id));
+    }
+    for (const Group &group : m_groups) {
+        // As for any file in it.
+        if (!group.file.fileName.empty() &&
+            !canReplaceFile(group.file.path / group.file.fileName)) {
+            files.insert(group.file.path);
+        }
+    }
+    return {files.begin(), files.end()};
 }
 
 // ---- reading -----------------------------------------------------------------------------------
@@ -233,6 +289,7 @@ std::optional<FileProblem> TargetStore::load()
     if (m_loaded) {
         m_files = std::move(files);
         m_unsupported = std::move(unsupported);
+        findReadOnly();
     }
     return m_problem;
 }
@@ -315,7 +372,7 @@ OutsideChanges TargetStore::readChanged(std::span<const ValueChange> unsaved)
 
     std::set<FileId> edited;
     for (const ValueChange &change : unsaved) {
-        if (auto id = fileOf(change)) {
+        if (auto id = fileOf(change.option, change.monitor)) {
             edited.insert(*std::move(id));
         }
     }
@@ -332,6 +389,7 @@ OutsideChanges TargetStore::readChanged(std::span<const ValueChange> unsaved)
     changed.merge(m_files); // which keeps the new ones
     m_files = std::move(changed);
     m_unsupported = std::move(unsupported);
+    findReadOnly();
     return found;
 }
 
@@ -377,9 +435,6 @@ std::vector<fs::path> TargetStore::placesToWatch() const
 {
     std::vector<fs::path> places;
     for (const Group &group : m_groups) {
-        if (group.state.has_value()) {
-            continue;
-        }
         places.push_back(group.file.path);
         if (group.file.fileName.empty()) {
             continue;
@@ -413,22 +468,37 @@ TargetValues TargetStore::values() const
     return result;
 }
 
+std::vector<schema::SavedValue> TargetStore::valuesIn(const FileId &id) const
+{
+    const auto known = m_files.find(id);
+    if (known == m_files.end()) {
+        return {};
+    }
+    return readValues(m_schema, m_module.info().locations, m_groups[id.group].pathRoot,
+                      known->second.values, id.monitor)
+        .values;
+}
+
+void TargetStore::addChanged(StoreResult &result, const FileId &id,
+                             const std::vector<schema::SavedValue> &before) const
+{
+    for (const std::size_t option : differences(before, valuesIn(id))) {
+        result.changed.push_back({.option = option, .file = pathForModule(id)});
+    }
+}
+
 // ---- saving ------------------------------------------------------------------------------------
 
-StoreResult TargetStore::save(std::span<const ValueChange> changes)
+TargetStore::Changed TargetStore::change(std::span<const ValueChange> changes) const
 {
-    if (!m_loaded) {
-        return failed(IssueCode::TargetNotReady);
-    }
-
+    Changed result;
     // Each change goes to one file.
     std::map<FileId, std::vector<ValueChange>> byFile;
-    std::vector<Issue> issues;
     for (const ValueChange &change : changes) {
-        if (auto id = fileOf(change)) {
+        if (auto id = fileOf(change.option, change.monitor)) {
             byFile[*std::move(id)].push_back(change);
         } else {
-            issues.push_back({
+            result.issues.push_back({
                 .code = IssueCode::NotInScope,
                 .path = {},
                 .optionId = m_schema.catalog.options[change.option].id,
@@ -436,8 +506,6 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         }
     }
 
-    std::vector<NewFile> files;
-    std::set<std::size_t> changed;
     for (const auto &[id, own] : byFile) {
         const auto known = m_files.find(id);
         const json::Value none = emptyObject();
@@ -445,7 +513,7 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
         auto made = changeValues(m_schema, m_module.info().locations, m_groups[id.group].pathRoot,
                                  before, id.monitor, own);
         if (auto *refused = std::get_if<std::vector<Issue>>(&made)) {
-            std::ranges::move(*refused, std::back_inserter(issues));
+            std::ranges::move(*refused, std::back_inserter(result.issues));
             continue;
         }
         auto &after = std::get<json::Value>(made);
@@ -453,22 +521,57 @@ StoreResult TargetStore::save(std::span<const ValueChange> changes)
             continue;
         }
         if (m_groups[id.group].state.has_value()) {
-            addWrongParts(issues, m_schema.catalog, own);
+            addWrongParts(result.issues, m_schema.catalog, own);
         }
-        files.push_back({.id = id, .values = std::move(after)});
+        result.files.push_back({.id = id, .values = std::move(after), .limit = {}});
         for (const ValueChange &change : own) {
-            changed.insert(change.option);
+            result.options.insert(change.option);
         }
     }
-    if (!issues.empty()) {
+    return result;
+}
+
+StoreResult TargetStore::save(std::span<const ValueChange> changes)
+{
+    if (!m_loaded) {
+        return failed(IssueCode::TargetNotReady);
+    }
+    Changed changed = change(changes);
+    if (!changed.issues.empty()) {
         StoreResult result;
-        result.issues = std::move(issues);
+        result.issues = std::move(changed.issues);
         return result;
     }
-
-    StoreResult result = write(std::move(files), BackupReason::Save);
+    StoreResult result = write(std::move(changed.files), BackupReason::Save);
     if (result.outcome == StoreOutcome::Done) {
-        addApply(result, m_schema.catalog, {changed.begin(), changed.end()});
+        addApply(result, m_schema.catalog, {changed.options.begin(), changed.options.end()});
+    }
+    return result;
+}
+
+std::variant<std::vector<StoredValue>, std::vector<Issue>>
+TargetStore::valuesToTry(std::span<const ValueChange> changes) const
+{
+    const auto isTried = [this](std::size_t option) {
+        return m_schema.catalog.options[option].tryFirst;
+    };
+    std::vector<ValueChange> own;
+    std::ranges::copy_if(changes, std::back_inserter(own),
+                         [&isTried](const ValueChange &change) { return isTried(change.option); });
+    const Changed changed = change(own);
+    if (!changed.issues.empty()) {
+        return changed.issues;
+    }
+    std::vector<StoredValue> result;
+    for (const NewFile &file : changed.files) {
+        RenderedValues made =
+            valuesToRender(m_schema, m_module.info().locations, m_version,
+                           m_groups[file.id.group].pathRoot, file.values, file.id.monitor);
+        for (std::size_t i = 0; i < made.values.size(); ++i) {
+            if (isTried(made.options[i])) {
+                result.push_back(std::move(made.values[i]));
+            }
+        }
     }
     return result;
 }
@@ -481,18 +584,30 @@ std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Val
     }
     return m_module.render(pathForModule(id),
                            valuesToRender(m_schema, m_module.info().locations, m_version,
-                                          group.pathRoot, values, id.monitor));
+                                          group.pathRoot, values, id.monitor)
+                               .values);
 }
 
-std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change) const
+std::optional<StoreResult> TargetStore::refuseWrite(const FileId &id) const
+{
+    if (isLink(pathOfState(id))) {
+        return failed(IssueCode::WriteFailed, pathOfState(id));
+    }
+    if (!canReplaceFile(pathOfFile(id))) {
+        return failed(IssueCode::FileReadOnly, pathOfFile(id));
+    }
+    return std::nullopt;
+}
+
+std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &change)
 {
     const fs::path path = pathOfFile(id);
     const auto found = m_files.find(id);
     const Known none{.bytes = {}, .textHash = {}, .values = {}};
     const Known &known = found != m_files.end() ? found->second : none;
 
-    if (isLink(pathOfState(id))) {
-        return failed(IssueCode::WriteFailed, pathOfState(id));
+    if (auto refused = refuseWrite(id)) {
+        return refused;
     }
     if (!m_groups[id.group].state.has_value()) {
         const auto now = readTargetFile(path);
@@ -517,15 +632,21 @@ std::optional<StoreResult> TargetStore::check(const FileId &id, FileChange &chan
     const auto *text = std::get_if<std::string>(&now);
     const bool same =
         known.hasState ? text != nullptr && textHashOf(*text) == known.textHash : missing;
-    if (!same && !m_accepted) {
-        return ended(StoreOutcome::NeedsConfirmation, IssueCode::OwnFileChanged, path);
+    if (!same) {
+        std::string version = versionOf(path, text);
+        const auto accepted = m_accepted.find(id);
+        if (accepted == m_accepted.end() || accepted->second != version) {
+            m_asked.insert_or_assign(id, std::move(version));
+            return ended(StoreOutcome::NeedsConfirmation, IssueCode::OwnFileChanged, path);
+        }
     }
     change = missing ? FileChange::Created : FileChange::Replaced;
     return std::nullopt;
 }
 
-std::optional<StoreResult> TargetStore::checkAll(Plan &plan) const
+std::optional<StoreResult> TargetStore::checkAll(Plan &plan)
 {
+    m_asked.clear();
     std::optional<StoreResult> worst;
     for (WrittenFile &file : plan.files) {
         const FileId id{.group = m_groupOf[file.location], .monitor = file.monitor};
@@ -533,6 +654,9 @@ std::optional<StoreResult> TargetStore::checkAll(Plan &plan) const
         if (refused.has_value() && (!worst.has_value() || refused->outcome > worst->outcome)) {
             worst = std::move(refused);
         }
+    }
+    if (worst.has_value() && worst->outcome != StoreOutcome::NeedsConfirmation) {
+        m_asked.clear(); // the user is told about something else
     }
     return worst;
 }
@@ -559,11 +683,17 @@ std::optional<StoreResult> TargetStore::plan(std::vector<NewFile> files, Plan &p
                 .path = pathOfState(file.id),
                 .bytes = std::move(*state),
                 .permissions = kPrivateFile,
+                .limit = {},
             });
         } else {
             known.bytes = *text;
         }
-        plan.outputs.push_back({.path = path, .bytes = std::move(*text), .permissions = {}});
+        plan.outputs.push_back({
+            .path = path,
+            .bytes = std::move(*text),
+            .permissions = {},
+            .limit = isThere(path) ? std::nullopt : file.limit,
+        });
         plan.files.push_back({
             .path = pathForModule(file.id),
             .location = m_groups[file.id.group].location,
@@ -591,7 +721,7 @@ std::optional<StoreResult> TargetStore::writeAll(const Plan &plan, const std::st
     for (std::size_t i = 0; i < plan.outputs.size(); ++i) {
         const Plan::Output &output = plan.outputs[i];
         if (createParentFolders(output.path, m_newFolders) &&
-            writeFileAtomically(output.path, output.bytes, output.permissions)) {
+            writeFileAtomically(output.path, output.bytes, output.permissions, output.limit)) {
             continue;
         }
         // A write that failed left its file as it was, and the ones after it were not touched.
@@ -608,6 +738,14 @@ std::optional<StoreResult> TargetStore::writeAll(const Plan &plan, const std::st
         return result;
     }
     return std::nullopt;
+}
+
+void TargetStore::acceptChangedOwnFile()
+{
+    // On top of an earlier yes: the last save does not ask again about a file that has one.
+    for (const auto &[id, version] : m_asked) {
+        m_accepted.insert_or_assign(id, version);
+    }
 }
 
 StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
@@ -632,9 +770,13 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         }
         m_backups.prune();
         for (auto &[id, known] : plan.after) {
-            m_files.insert_or_assign(std::move(id), std::move(known));
+            const std::vector<schema::SavedValue> before = valuesIn(id);
+            const auto file = m_files.insert_or_assign(std::move(id), std::move(known)).first;
+            addChanged(result, file->first, before);
         }
-        m_accepted = false;
+        findReadOnly();
+        m_asked.clear();
+        m_accepted.clear();
         result.backupId = std::move(backup.id);
         result.report.files = std::move(plan.files);
     }
@@ -754,11 +896,21 @@ StoreResult TargetStore::migrate(std::span<const schema::SchemaFile> schemas,
     }
 
     std::vector<NewFile> files;
+    fs::perms shared = fs::perms::all;
     for (FileTree &file : std::get<std::vector<FileTree>>(changed)) {
         files.push_back({
             .id = fileOf(file.pathRoot, std::move(file.monitor)),
             .values = std::move(file.tree),
+            .limit = {},
         });
+        std::error_code error;
+        const fs::file_status status = fs::status(pathOfFile(files.back().id), error);
+        if (fs::exists(status)) {
+            shared &= status.permissions();
+        }
+    }
+    for (NewFile &file : files) {
+        file.limit = shared | kPrivateFile;
     }
     const TargetValues old = values();
     StoreResult result = write(std::move(files), BackupReason::Migrate);
@@ -794,6 +946,7 @@ StoreResult TargetStore::restore(std::string_view id)
     {
         FileId id;
         bool existed = false;
+        std::vector<schema::SavedValue> before;
     };
     std::vector<fs::path> ours; // the store refuses a backup that names anything else
     std::vector<Restored> files;
@@ -803,14 +956,14 @@ StoreResult TargetStore::restore(std::string_view id)
         if (!found.has_value()) {
             continue;
         }
-        if (isLink(pathOfState(*found))) {
-            return failed(IssueCode::WriteFailed, pathOfState(*found));
+        if (auto refused = refuseWrite(*found)) {
+            return std::move(*refused);
         }
         ours.push_back(file.path);
         if (pathOfState(*found) == file.path) {
             continue;
         }
-        files.push_back({.id = *found, .existed = isThere(file.path)});
+        files.push_back({.id = *found, .existed = isThere(file.path), .before = valuesIn(*found)});
         if (file.existed || !m_groups[found->group].state.has_value()) {
             continue;
         }
@@ -858,9 +1011,13 @@ StoreResult TargetStore::restore(std::string_view id)
             .change = change,
         });
     }
-    m_accepted = false;
+    m_asked.clear();
+    m_accepted.clear();
     load();
     addApply(result, m_schema.catalog, differences(before.values, values().values));
+    for (const Restored &file : files) {
+        addChanged(result, file.id, file.before);
+    }
     return result;
 }
 

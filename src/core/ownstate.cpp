@@ -1,5 +1,6 @@
 #include "core/ownstate.h"
 
+#include "core/groupfields.h"
 #include "core/jsonwriter.h"
 #include "core/optionrules.h"
 #include "core/storedcolor.h"
@@ -84,35 +85,42 @@ std::optional<std::string> ownStateBytes(std::string_view text, const json::Valu
     return root.has_value() ? json::write(*root, configFileLimits) : std::nullopt;
 }
 
-std::vector<StoredValue> valuesToRender(const schema::SchemaFile &schema,
-                                        const schema::Locations &locations, schema::Version version,
-                                        std::string_view pathRoot, const json::Value &values,
-                                        std::string_view monitor)
+RenderedValues valuesToRender(const schema::SchemaFile &schema, const schema::Locations &locations,
+                              schema::Version version, std::string_view pathRoot,
+                              const json::Value &values, std::string_view monitor)
 {
-    std::vector<StoredValue> result;
+    RenderedValues result;
     const FileValues read = readValues(schema, locations, pathRoot, values, monitor);
     for (const schema::SavedValue &saved : read.values) {
         const schema::Option &option = schema.catalog.options[saved.option];
         const schema::Binding &binding = schema.bindings[saved.option];
         const auto &place = saved.monitor.empty() ? binding.global : binding.monitor;
         if (!place.has_value() || !existsIn(option, version) ||
-            !schema::validateValue(option.value, saved.value).empty() ||
-            !hasOnlyKnownFields(option.value, saved.value) ||
-            !schema::sameCommands(option.value, nullptr, &saved.value)) {
+            !isRendered(option.value, saved.value)) {
             continue;
         }
+        const json::Value ready = place->joins
+                                      ? schema::withCountingFields(option.value, saved.value)
+                                      : saved.value.clone();
         StoredValue stored{
             .location = place->location,
             .path = place->path,
             .monitorAt = place->monitorAt,
-            .value = schema::writeColors(option.value, saved.value, binding.colors, nullptr),
+            .value = schema::writeColors(option.value, ready, binding.colors, nullptr),
         };
         if (stored.monitorAt.has_value()) {
             stored.path[*stored.monitorAt] = saved.monitor;
         }
-        result.push_back(std::move(stored));
+        result.values.push_back(std::move(stored));
+        result.options.push_back(saved.option);
     }
     return result;
+}
+
+bool isRendered(const schema::ValueSchema &schema, const json::Value &value)
+{
+    return schema::validateValue(schema, value).empty() && hasOnlyKnownFields(schema, value) &&
+           schema::sameCommands(schema, nullptr, &value);
 }
 
 } // namespace hyprconfig::core

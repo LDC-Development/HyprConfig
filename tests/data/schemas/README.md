@@ -31,6 +31,7 @@ defines a fake `example_shell` module with these locations:
 | `secrets` | json | global | | `secrets` | A separate file for tokens. |
 | `extras` | lua | global | | `extras` | A Lua file the shell reads. |
 | `extras_monitor` | lua | monitor | `keys` | `extras` | The same Lua file as `extras`, from the same starting point, so the two are checked together for overlaps (contract §9.1, §9.2). Per-monitor values live in a `monitors` table, reached through the `{monitor}` placeholder. |
+| `joined` | lua | global | | `joined` | What is there comes on top of what the user's own files have (it joins, contract §9.1). Only for the cases in `conformance/`: this file does not use it. |
 
 `locations.json`, next to this file, holds the same table for the tests and for
 `tools/check_schemas.py`.
@@ -65,7 +66,7 @@ which has `"x-until": "1.5.0"`.
 | §5.8 `x-anyType` | `action` in `idle.steps` (string or list of strings), values of `game_mode.options` (integer, number or boolean; the default has all three) |
 | §6 pages and sections | 4 pages; `panel` has a description and an icon, `behavior` has no icon; `panel/content` has a description; `system/about` has no title and holds `general.*` options, placed apart from their ids |
 | §7 scopes | global only (most options), global and monitor (`panel.enabled`, `panel.position`, `panel.height`, `panel.margins`, `wallpaper.fill_mode`), monitor only (`workspaces.first`) |
-| §8 `x-when` | `equals` (`panel.position`), `in` inside `all` (`panel.height`), `notEquals` on a number (`appearance.blur`), `equals` on an integer (`pointer.follow_delay`), `all` holding `any` (`notifications.sound_volume`), a condition on an option that is itself conditional (`notifications.urgent_bypass`) |
+| §8 `x-when` | `equals` (`panel.position`), `in` inside `all` (`panel.height`), `notEquals` on a number (`appearance.blur`), `equals` on an integer (`pointer.follow_delay`), `all` holding `any` (`notifications.sound_volume`), a condition on an option that is itself conditional (`notifications.urgent_bypass`), `x-whenHint` (`panel.height`) |
 | §8 `x-apply` | `live` written out (`panel.enabled`) and by default (most), `reload` (`appearance.scale`), `restart` (`panel.position`) |
 | §8 metadata | `x-keywords` (`panel.enabled`, `panel.height`, `appearance.transparency`, `idle.steps`), `x-advanced` (`panel.inactive_border`, `weather.token`), `x-sensitive` (`weather.location`, `weather.token`), `x-defaultFromTarget` (`wallpaper.directory`, `osd.monitor`), `readOnly` (`general.config_version`), `deprecated` with `x-deprecation` (`panel.autohide`, replaced by `panel.visibility`) |
 | §8, §13 rule 4 `x-executes` | all three shapes §5.7 allows: `idle.before_sleep_command` (a string), `idle.lock_command` (a list of strings), `action` inside the items of `idle.steps` (a string or a list of strings; other fields of the item stay editable) |

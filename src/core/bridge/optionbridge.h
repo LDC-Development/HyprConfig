@@ -53,10 +53,21 @@ class OptionBridge : public QObject
     {
         FromScope,
         FromGlobal,
+        FromOutside,
         FromDefault,
         FromTarget,
+        NotSetHere,
     };
     Q_ENUM(Source)
+
+    // What sets the option outside HyprConfig (§6.8).
+    enum Outside : std::uint8_t
+    {
+        NotSetOutside,
+        SetOutside,
+        OutsideUnknown,
+    };
+    Q_ENUM(Outside)
 
     enum LockReason : std::uint8_t
     {
@@ -66,6 +77,7 @@ class OptionBridge : public QObject
         NotInScope,
         NotAvailable,
         TargetNotReady,
+        FileReadOnly,
     };
     Q_ENUM(LockReason)
 
@@ -92,12 +104,16 @@ class OptionBridge : public QObject
     Q_PROPERTY(QString since READ since CONSTANT)
     Q_PROPERTY(QString until READ until CONSTANT)
     Q_PROPERTY(QVariant defaultValue READ defaultValue CONSTANT)
+    Q_PROPERTY(bool tryFirst READ tryFirst CONSTANT)
+    Q_PROPERTY(bool joins READ joins CONSTANT)
     // §6.3
     Q_PROPERTY(bool inScope READ inScope NOTIFY inScopeChanged)
     Q_PROPERTY(bool isSet READ isSet NOTIFY isSetChanged)
     Q_PROPERTY(QVariant value READ value NOTIFY valueChanged)
     Q_PROPERTY(QVariant effectiveValue READ effectiveValue NOTIFY effectiveValueChanged)
     Q_PROPERTY(Source effectiveSource READ effectiveSource NOTIFY effectiveSourceChanged)
+    Q_PROPERTY(Outside outside READ outside NOTIFY outsideChanged)
+    Q_PROPERTY(QVariant outsideValue READ outsideValue NOTIFY outsideValueChanged)
     Q_PROPERTY(QStringList overriddenOn READ overriddenOn NOTIFY overriddenOnChanged)
     Q_PROPERTY(QVariant savedValue READ savedValue NOTIFY savedValueChanged)
     Q_PROPERTY(bool isModified READ isModified NOTIFY isModifiedChanged)
@@ -111,6 +127,7 @@ class OptionBridge : public QObject
     Q_PROPERTY(bool hidden READ hidden NOTIFY hiddenChanged)
     Q_PROPERTY(bool disabled READ disabled NOTIFY disabledChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> disabledBy READ disabledBy CONSTANT)
+    Q_PROPERTY(QString disabledHint READ disabledHint CONSTANT)
     Q_PROPERTY(bool ineffective READ ineffective NOTIFY ineffectiveChanged)
     // §6.6
     Q_PROPERTY(bool invalid READ invalid NOTIFY problemsChanged)
@@ -123,6 +140,7 @@ class OptionBridge : public QObject
         core::schema::SharedValue value;
         core::schema::SharedValue saved;
         core::schema::EffectiveValue effective;
+        core::schema::OutsideValue outside;
         QStringList overriddenOn;
         QStringList modifiedScopes;
         std::vector<core::Issue> problems;
@@ -170,16 +188,21 @@ class OptionBridge : public QObject
     [[nodiscard]] bool executes() const { return m_schema.executes(); }
     [[nodiscard]] bool deprecated() const { return m_schema.deprecated(); }
     [[nodiscard]] QString deprecationMessage() const { return m_deprecationMessage; }
+    [[nodiscard]] QString disabledHint() const { return m_disabledHint; }
     [[nodiscard]] OptionBridge *replacement() const;
     [[nodiscard]] QString since() const;
     [[nodiscard]] QString until() const;
     [[nodiscard]] QVariant defaultValue() const { return m_schema.defaultValue(); }
+    [[nodiscard]] bool tryFirst() const { return m_option.tryFirst; }
+    [[nodiscard]] bool joins() const;
 
     [[nodiscard]] bool inScope() const { return m_state.inScope; }
     [[nodiscard]] bool isSet() const { return m_state.value != nullptr; }
     [[nodiscard]] QVariant value() const { return forQml(m_state.value); }
     [[nodiscard]] QVariant effectiveValue() const { return forQml(m_state.effective.value); }
     [[nodiscard]] Source effectiveSource() const;
+    [[nodiscard]] Outside outside() const;
+    [[nodiscard]] QVariant outsideValue() const { return forQml(m_state.outside.value); }
     [[nodiscard]] QStringList overriddenOn() const { return m_state.overriddenOn; }
     [[nodiscard]] QVariant savedValue() const { return forQml(m_state.saved); }
     [[nodiscard]] bool isModified() const { return m_state.isModified; }
@@ -226,6 +249,8 @@ class OptionBridge : public QObject
     renameKey(const QVariantList &mapPath, const QString &oldKey, const QString &newKey);
     Q_INVOKABLE hyprconfig::bridge::EditResultValue reset();
     Q_INVOKABLE hyprconfig::bridge::EditResultValue revert();
+    // The same for the scope of `monitor`, or for the global one when it is empty.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue revertIn(const QString &monitor);
 
     // The node for the part of the value at `path`, or null (§6.7).
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::ValueSchemaBridge *
@@ -237,6 +262,8 @@ class OptionBridge : public QObject
     void valueChanged();
     void effectiveValueChanged();
     void effectiveSourceChanged();
+    void outsideChanged();
+    void outsideValueChanged();
     void overriddenOnChanged();
     void savedValueChanged();
     void isModifiedChanged();
@@ -258,6 +285,7 @@ class OptionBridge : public QObject
     ValueSchemaBridge m_schema;
     QStringList m_keywords;
     QString m_deprecationMessage;
+    QString m_disabledHint;
     TargetBridge *m_target;
     OptionSectionBridge *m_section = nullptr;
     State m_state;

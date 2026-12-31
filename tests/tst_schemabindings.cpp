@@ -210,6 +210,9 @@ void TestSchemaBindings::moduleLocations()
     QVERIFY(refused([](auto &all) { all[1].monitorsIn.reset(); }));
     QVERIFY(refused([](auto &all) { all[0].monitorsIn = MonitorsIn::Files; }));
     QVERIFY(!refused([](auto &all) { all[1].monitorsIn = MonitorsIn::Keys; }));
+    // Only the global scope has something to join.
+    QVERIFY(!refused([](auto &all) { all[0].joins = true; }));
+    QVERIFY(refused([](auto &all) { all[1].joins = true; }));
 }
 
 void TestSchemaBindings::exampleSchema()

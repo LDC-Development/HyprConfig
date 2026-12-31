@@ -9,7 +9,7 @@
 #include <vector>
 
 // The one place that writes option values as Lua. Everything a Lua file of HyprConfig holds goes
-// through here, but for the fixed text of the module around it.
+// through here, but for the fixed text of the module around it (core/luacall.h).
 //
 // Lua runs whatever is in the file, so this is a security boundary (CLAUDE.md, security rule 2;
 // docs/contracts/schema-format.md §13, rule 5). No text from a schema, a file or the user is ever
@@ -44,5 +44,10 @@ inline constexpr std::size_t kMaxLuaNesting = 64;
 // - two paths are the same, or one goes through the other;
 // - a value holds a null or a number that is not finite, or nests too deep.
 [[nodiscard]] std::optional<std::string> luaTable(std::span<const StoredValue> values);
+// The same for some of the values of a file. No pointer is null.
+[[nodiscard]] std::optional<std::string> luaTable(std::span<const StoredValue *const> values);
+
+// One value on one line, as luaTable() writes it. Nothing for one that it refuses.
+[[nodiscard]] std::optional<std::string> luaValue(const json::Value &value);
 
 } // namespace hyprconfig::core

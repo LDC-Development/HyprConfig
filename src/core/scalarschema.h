@@ -111,9 +111,9 @@ enum class SchemaErrorCode : std::uint8_t
     BadKeywordValue,     // a keyword value outside what the contract allows (a negative length,
                          // an unknown format or unit, maxLength above 4096, …)
     ConflictingKeywords, // two keywords that exclude each other (`minimum` and
-                         // `exclusiveMinimum`, `type` and `x-anyType`, …)
-    MissingKeyword,      // a required keyword is absent (`type`, `x-enumLabels`, `maxItems`, and
-                         // at an option's root `title` and `default`)
+                         // `exclusiveMinimum`, …), or two of an `xkb-` format together (§5.3)
+    MissingKeyword,      // a required keyword is absent (`type`, `maxItems`, and at an option's
+                         // root `title` and `default`), or `xkb-variants` without `xkb-layouts`
     NoValidValue,        // the bounds, lengths or item counts leave no valid value
     BadEnumValue,        // an `enum` value of the wrong type, invalid against the node, or equal
                          // to another one (also after case folding with x-enumCaseInsensitive)
@@ -135,7 +135,8 @@ enum class SchemaErrorCode : std::uint8_t
                         // already in a section
     NotInASection,      // an option that no section lists
     BadConditionOption, // a condition on an option that does not hold a single value of a known
-                        // type, or whose default the target works out
+                        // type, or whose default the target works out; or, for a field of a group,
+                        // on something other than an earlier field with such a value
     BadConditionValue,  // a condition with a value of another type, or not in the option's `enum`
     ConditionCycle,     // conditions that depend on each other
 
@@ -144,7 +145,8 @@ enum class SchemaErrorCode : std::uint8_t
     MissingBinding,     // an option without a binding
     WrongScopes,        // a binding whose entries are not exactly the option's scopes
     UnknownLocation,    // a location the target's module does not define
-    WrongLocationScope, // a location of the other scope, or a rename between the two
+    WrongLocationScope, // a location of the other scope, or a rename between the two; or, for an
+                        // option with `x-tryFirst`, a location that does not join
     NotALuaName,        // a path segment, or a field name inside the option's value, that cannot be
                         // a bare key in a `lua` location
     OverlappingPaths,   // a path that meets another one with the same path root (§9.2)
@@ -192,6 +194,8 @@ struct NodeContext
     // and the root-only keywords of §4 (`x-scopes`, `x-apply`, `x-when`, …) are left for the
     // catalog to read and check. Anywhere else those keywords are unknown.
     bool optionRoot = false;
+    // The node is a field of a group, which reads the field's own `x-when` (§5.5).
+    bool field = false;
 };
 
 [[nodiscard]] std::variant<ScalarSchema, SchemaError> parseScalarSchema(const json::Value &node,

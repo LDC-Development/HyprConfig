@@ -5,10 +5,34 @@
 | `0.56.json` | 0.56.2 up to, not including, 0.57.0 | `general`, `decoration`, `animations`, `input`, `input_capture`, `gestures`, the layouts (`dwindle`, `master`, `scrolling` and `layout`), `group`, `cursor`, `binds`, `misc`, `render`, `xwayland`, `ecosystem`, `opengl`, `quirks` and `experimental` |
 | `0.57.json` | 0.57.0, 0.57.1, 0.57.2 and any later 0.57 | the same, plus what 0.57 added to them, such as blur styles, wobble, `cursor.warp_on_monitor_change` and `layers` |
 
+Both also have the lists of [`docs/contracts/hyprland-lists.md`](../../docs/contracts/hyprland-lists.md),
+in the location `calls`: things that the user adds, such as `monitors`. They are the same in both files,
+but for what a comment there says. `monitors` is `readOnly` until the window can try a change before it
+saves it (#191).
+
 There are two files because 0.57 changed limits, not only added options: corners go up to 20 in 0.56
 and up to 100 in 0.57. One file for both would have to keep the smaller limit for everyone.
-`binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen` also changed type: yes or
-no in 0.56, several choices in 0.57.
+`scrolling.follow_focus`, `binds.workspace_back_and_forth` and `misc.exit_window_retains_fullscreen`
+also changed type: yes or no in 0.56, several choices in 0.57. A value saved for 0.56 is not valid
+in 0.57, so each of them has a migration in `0.57.json`. The next change like this needs one too.
+
+## Essentials and Advanced
+
+30 options are **Essentials**: what most people change. Every other option has `x-advanced`, and the
+window shows those only when the user asks for them. An option is in the same group in every file.
+
+| Page | Essentials |
+|---|---|
+| Windows | `general.gaps_in`, `general.gaps_out`, `general.border_size`, `general.col.active_border`, `general.col.inactive_border`, `general.layout` |
+| Appearance | `decoration.rounding`, `decoration.active_opacity`, `decoration.inactive_opacity`, `decoration.blur.enabled`, `decoration.blur.size`, `decoration.blur.passes`, `decoration.shadow.enabled`, `decoration.shadow.range`, `decoration.shadow.color` |
+| Animations | `animations.enabled` |
+| Keyboard | `input.kb_layout`, `input.kb_variant`, `input.kb_options`, `input.repeat_rate`, `input.repeat_delay`, `input.numlock_by_default` |
+| Mouse | `input.sensitivity`, `input.accel_profile`, `input.natural_scroll`, `input.follow_mouse` |
+| Touchpad | `input.touchpad.tap_to_click`, `input.touchpad.natural_scroll` |
+| Mouse pointer | `cursor.inactive_timeout`, `cursor.hide_on_key_press` |
+
+A new option starts with `x-advanced`. It only becomes one of the Essentials when most people would
+look for it, so that the list stays short.
 
 ## Sources
 
@@ -83,6 +107,13 @@ A value the schema accepts must work in every version of its file.
   it refuses the very minimum it announces. For the shadow, the limit also changed between 0.57.1 and
   0.57.2. Look for this in every new limit that is not a whole number.
 
+## Hints
+
+Every option with an `x-when` has an `x-whenHint`: one sentence, "Only used when …", that names the
+other options by their titles and the choices by their labels, in quotes. The same condition always
+has the same sentence. When a title or a label changes, change the hints that name it too, also in
+the translations.
+
 ## Translations
 
 `i18n/pt_BR.json` has the texts of both files in Brazilian Portuguese. Where the two versions say
@@ -103,6 +134,7 @@ New texts should use the same words:
 | main window, stack (Master layout) | janela principal, pilha |
 | tab (of a group) | aba |
 | app, pointer | aplicativo, ponteiro |
+| Only used when … is on, is off, is set to … | Só vale quando … está ligado, está desligado, está em … |
 
 The names of layouts, commands and window rules stay as they are in Hyprland. Numbers have a decimal
 comma, as the window shows them, except in `scrolling.explicit_column_widths`: the user types that
