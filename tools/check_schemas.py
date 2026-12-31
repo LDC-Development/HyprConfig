@@ -509,8 +509,10 @@ XKB_RES = {
 # The modifiers of a key combination, in the one order they can have, and every word that Hyprland
 # takes for a modifier.
 MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
-MODIFIER_WORDS = frozenset(
+# Its modifiers, every shortcut there is, and any key.
+NO_KEYS = frozenset(
     (*MODIFIERS, "CONTROL", "CAPS", "WIN", "LOGO", "META", *(f"MOD{i}" for i in range(1, 6)))
+    + ("ALL", "CATCHALL")
 )
 
 
@@ -537,7 +539,14 @@ def is_key_combination(text: str) -> bool:
         return False
     if number := KEY_NUMBER_RE.fullmatch(key):
         return (272 if number[1] == "mouse" else 1) <= int(number[2]) <= 65535
-    return bool(KEY_RE.fullmatch(key)) and key.upper() not in MODIFIER_WORDS
+    return bool(KEY_RE.fullmatch(key)) and key.upper() not in NO_KEYS
+
+
+# Only a number has a rule of its own: Hyprland 0.56 crashes with one that does not fit in 32 bits.
+def is_workspace(text: str) -> bool:
+    if not re.fullmatch(r"[0-9]+", text):
+        return True
+    return text[0] != "0" and len(text) <= 10 and int(text) <= 2147483647
 
 
 def is_line(text: str, limit: int) -> bool:
@@ -573,6 +582,7 @@ def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
     checks = {
         "hyprland-option": is_hyprland_option,
         "key-combination": is_key_combination,
+        "workspace": is_workspace,
         "input-device": is_input_device,
         "global-shortcut": is_global_shortcut,
         "environment-value": is_environment_value,
