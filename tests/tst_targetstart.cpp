@@ -3,6 +3,7 @@
 // version, for the reload and for what is set outside HyprConfig: never the real one.
 
 #include "core/appplaces.h"
+#include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
@@ -367,6 +368,10 @@ void TestTargetStart::aSave()
     const QByteArray text = contentOf("config/hypr/hyprconfig.lua");
     QVERIFY(text.contains("border_size = 7"));
     QVERIFY(text.contains("rounding = 12"));
+    const GeneratedFileValue shown = m_target->generatedFiles().value(0);
+    QCOMPARE(shown.name, QStringLiteral("~/config/hypr/hyprconfig.lua"));
+    QCOMPARE(shown.state, GeneratedFiles::Written);
+    QCOMPARE(shown.text.toUtf8(), text);
 
     // The next start of the app.
     m_target = std::make_unique<TargetBridge>(QString::fromLatin1(hyprland::kId),

@@ -8,6 +8,7 @@
 #include "core/backupstore.h"
 #include "core/bridge/conflictbridge.h"
 #include "core/bridge/corebridge.h"
+#include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/migrationbridge.h"
 #include "core/bridge/monitorbridge.h"
@@ -884,6 +885,73 @@ class TestTargetOperations : public QObject
         QCOMPARE(option("size")->savedValue(), QVariant(5));
         QVERIFY(!option("size")->isModified());
         QVERIFY(option("gap")->isModified() || option("gap")->savedValue() == QVariant(2));
+    }
+
+    // ---- the file that the app writes (§5.7) ---------------------------------------------------
+
+    void theStatesOfAGeneratedFile()
+    {
+        const auto same = [](auto ours, auto theirs) {
+            return static_cast<int>(ours) == static_cast<int>(theirs);
+        };
+        using State = core::GeneratedFile::State;
+        QVERIFY(same(GeneratedFiles::Written, State::Written));
+        QVERIFY(same(GeneratedFiles::Changed, State::Changed));
+        QVERIFY(same(GeneratedFiles::Missing, State::Missing));
+        QVERIFY(same(GeneratedFiles::Unreadable, State::Unreadable));
+    }
+
+    void theGeneratedFile()
+    {
+        open();
+        const QSignalSpy changes(m_target, &TargetBridge::generatedFilesChanged);
+        const auto shown = [this] { return m_target->generatedFiles().value(0); };
+        QCOMPARE(m_target->generatedFiles().size(), 1);
+        QCOMPARE(shown().name, QStringLiteral("~/config/hypr/hyprconfig.lua"));
+        QCOMPARE(shown().state, GeneratedFiles::Missing);
+        QVERIFY(!shown().sensitive);
+
+        QVERIFY(option("gap")->set(3).ok());
+        QCOMPARE(changes.count(), 0); // it is not what the next save would write
+        save();
+        QCOMPARE(shown().state, GeneratedFiles::Written);
+        QCOMPARE(shown().text, contentOf(m_own));
+        QCOMPARE(changes.count(), 1);
+        wait(); // the app sees its own write too, which is no change
+        QCOMPARE(changes.count(), 1);
+
+        // It is read again when something else changes it, and nothing of it is used.
+        put(m_own, "return 'mine'\n");
+        QTRY_COMPARE(shown().state, GeneratedFiles::Changed);
+        QCOMPARE(shown().text, QStringLiteral("return 'mine'\n"));
+        QCOMPARE(changes.count(), 2);
+        QCOMPARE(option("gap")->value(), QVariant(3));
+        QVERIFY(m_reloaded.isEmpty());
+        QVERIFY(!m_target->changedOnDisk());
+        fs::remove(m_own);
+        QTRY_COMPARE(shown().state, GeneratedFiles::Missing);
+        QVERIFY(shown().text.isEmpty());
+
+        // An undo writes it too.
+        QVERIFY(m_target->undoLastSave().ok());
+        QCoreApplication::processEvents();
+        m_module->answerLast(ReloadResult::NotNeeded);
+        QCOMPARE(shown().state, GeneratedFiles::Written);
+        QCOMPARE(shown().text, contentOf(m_own));
+    }
+
+    // With changes that are not saved, too.
+    void theGeneratedFileWhileEditing()
+    {
+        open();
+        QVERIFY(option("gap")->set(3).ok());
+        save();
+        QVERIFY(option("gap")->set(4).ok());
+        put(m_own, "x");
+        QTRY_COMPARE(m_target->generatedFiles().value(0).text, QStringLiteral("x"));
+        QCOMPARE(option("gap")->value(), QVariant(4));
+        QVERIFY(option("gap")->isModified());
+        QVERIFY(m_target->conflicts().isEmpty());
     }
 
     // ---- reload and restart --------------------------------------------------------------------

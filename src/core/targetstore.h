@@ -37,6 +37,26 @@ struct FileProblem
     std::filesystem::path file;
 };
 
+// A file that only HyprConfig writes, as it is now (ui-bridge §5.7).
+struct GeneratedFile
+{
+    enum class State : std::uint8_t
+    {
+        Written,    // as the app last wrote it
+        Changed,    // something else changed it, or the app does not know it
+        Missing,    // it is not there
+        Unreadable, // it can't be opened, or it is too large
+    };
+
+    std::filesystem::path path;
+    State state = State::Missing;
+    std::string text; // empty unless it is Written or Changed. It can hold anything
+    // Whether the app wrote a value of an option with `x-sensitive` into it.
+    bool sensitive = false;
+
+    friend bool operator==(const GeneratedFile &, const GeneratedFile &) = default;
+};
+
 struct TargetValues
 {
     std::vector<schema::SavedValue> values; // for schema::OptionValues
@@ -137,13 +157,17 @@ class TargetStore
     [[nodiscard]] bool isReadOnly(std::size_t option, std::string_view monitor) const;
     // Those files, sorted. The folder stands for the files that monitors do not have yet.
     [[nodiscard]] std::vector<std::filesystem::path> readOnlyFiles() const;
+    // The files that HyprConfig owns, read again each time, for the user to look at. Nothing is
+    // ever taken from them. Empty before the first load() that worked. placesToWatch() has them
+    // too.
+    [[nodiscard]] std::vector<GeneratedFile> generatedFiles() const;
 
     // Looks at the files that the target owns, and reads those that another program changed, but
     // for the ones that `unsaved` has changes for (ui-bridge §10.1 and §10.2). A file that can't be
     // read any more is in problem(), as after a load(), and the next call of this reads every file
     // again, also with changes.
     //
-    // A file that HyprConfig owns is never read, so a change of it is for save() to find.
+    // A file that HyprConfig owns is never read here, so a change of it is for save() to find.
     [[nodiscard]] OutsideChanges readChanged(std::span<const ValueChange> unsaved);
     // Where another program can change something that readChanged() finds, for FileWatch. Also the
     // files that HyprConfig owns, for whether they can be written.

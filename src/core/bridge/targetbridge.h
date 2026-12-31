@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/backupstore.h"
+#include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/confirmedversions.h"
@@ -130,6 +131,8 @@ class TargetBridge : public QObject
     Q_PROPERTY(QList<hyprconfig::bridge::OptionBridge *> modifiedOptions READ modifiedOptions NOTIFY
                    modifiedOptionsChanged)
     Q_PROPERTY(bool changedOnDisk READ changedOnDisk NOTIFY changedOnDiskChanged)
+    Q_PROPERTY(QList<hyprconfig::bridge::GeneratedFileValue> generatedFiles READ generatedFiles
+                   NOTIFY generatedFilesChanged)
     Q_PROPERTY(QList<hyprconfig::bridge::ConflictBridge *> conflicts READ conflicts NOTIFY
                    conflictsChanged)
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY restartNeededChanged)
@@ -219,6 +222,10 @@ class TargetBridge : public QObject
     [[nodiscard]] bool hasUnsavedChanges() const { return !m_modifiedOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> modifiedOptions() const { return m_modifiedOptions; }
     [[nodiscard]] bool changedOnDisk() const { return m_state.changedOnDisk; }
+    [[nodiscard]] QList<GeneratedFileValue> generatedFiles() const
+    {
+        return m_state.generatedFiles;
+    }
     [[nodiscard]] QList<ConflictBridge *> conflicts() const { return m_conflicts; }
     [[nodiscard]] bool restartNeeded() const { return !m_state.restartOptions.isEmpty(); }
     [[nodiscard]] QList<OptionBridge *> restartOptions() const { return m_state.restartOptions; }
@@ -297,6 +304,7 @@ class TargetBridge : public QObject
     void hasUnsavedChangesChanged();
     void modifiedOptionsChanged();
     void changedOnDiskChanged();
+    void generatedFilesChanged();
     void conflictsChanged();
     void restartNeededChanged();
     void restartOptionsChanged();
@@ -335,6 +343,7 @@ class TargetBridge : public QObject
         bool changedOnDisk = false;
         bool trying = false;
         int trySecondsLeft = 0;
+        QList<GeneratedFileValue> generatedFiles;
         QList<IssueValue> notices;
         QList<OptionBridge *> restartOptions; // in the order in which they were saved
         QStringList readOnlyFiles;
@@ -419,7 +428,8 @@ class TargetBridge : public QObject
     void lookAgain();
     // The option has a saved value that the target only uses after a restart.
     void addRestart(State &next, std::size_t option);
-    // Puts in `next` and in the options what the store has: values or a problem.
+    // Puts in `next` and in the options what the store has: values or a problem, and the files that
+    // HyprConfig writes.
     void showValues(State &next);
     void showBackups(State &next);
     void showMigrations(State &next);

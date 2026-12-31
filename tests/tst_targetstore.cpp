@@ -56,7 +56,7 @@ constexpr std::string_view kSchema = R"j({
   "title": "Test",
   "versions": { "min": "1.0.0", "max": null },
   "groups": [ { "id": "all", "title": "All", "sections": [ { "id": "main", "options": [
-    "size", "slow", "old", "gap", "tint", "newer", "rule", "run"
+    "size", "slow", "old", "gap", "tint", "newer", "rule", "run", "secret"
   ] } ] } ],
   "options": {
     "size": {
@@ -78,7 +78,8 @@ constexpr std::string_view kSchema = R"j({
         "run": { "type": "string", "title": "Run", "x-executes": true }
       }
     },
-    "run": { "type": "string", "default": "", "title": "Run", "x-executes": true }
+    "run": { "type": "string", "default": "", "title": "Run", "x-executes": true },
+    "secret": { "type": "string", "default": "", "title": "Secret", "x-sensitive": true }
   },
   "storage": {
     "bindings": {
@@ -97,7 +98,8 @@ constexpr std::string_view kSchema = R"j({
       },
       "newer": { "global": { "location": "own", "path": ["newer"] } },
       "rule": { "global": { "location": "own", "path": ["rule"] } },
-      "run": { "global": { "location": "own", "path": ["run"] } }
+      "run": { "global": { "location": "own", "path": ["run"] } },
+      "secret": { "global": { "location": "own", "path": ["secret"] } }
     }
   }
 })j";
@@ -597,6 +599,73 @@ class TestTargetStore : public QObject
         places = files.placesToWatch();
         QCOMPARE(places.size(), std::size_t{5});
         QVERIFY(isThere(m_monitor));
+    }
+
+    // Only for looking at: whatever is in them, nothing of it is used.
+    void theFilesThatTheAppWrites()
+    {
+        using State = GeneratedFile::State;
+        const auto shownFiles = [](const TargetStore &files) {
+            std::vector<std::pair<fs::path, State>> all;
+            for (const GeneratedFile &file : files.generatedFiles()) {
+                all.emplace_back(file.path, file.state);
+            }
+            return all;
+        };
+        using Files = std::vector<std::pair<fs::path, State>>;
+        TargetStore files = store();
+        QVERIFY(files.generatedFiles().empty());
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(shownFiles(files), (Files{{m_own, State::Missing}}));
+
+        QCOMPARE(save(files, {change("gap", "2"), change("gap", "3", "DP-1"), change("size", "4")})
+                     .outcome,
+                 StoreOutcome::Done);
+        QCOMPARE(shownFiles(files),
+                 (Files{{m_own, State::Written}, {m_ownMonitor, State::Written}}));
+        QCOMPARE(files.generatedFiles().front().text, contentOf(m_own));
+        QVERIFY(!files.generatedFiles().front().text.empty());
+
+        // A new start of the app knows it again.
+        TargetStore again = store();
+        QVERIFY(!again.load().has_value());
+        QCOMPARE(shownFiles(again), shownFiles(files));
+
+        const std::string odd = "gap = 9 -- \xFF";
+        put(m_own, odd);
+        QCOMPARE(files.generatedFiles().front().state, State::Changed);
+        QCOMPARE(files.generatedFiles().front().text, odd);
+        QCOMPARE(settingsOf(files).at("gap"), "2");
+
+        put(m_own, std::string(configFileLimits.maxBytes + 1, ' '));
+        QCOMPARE(files.generatedFiles().front().state, State::Unreadable);
+        QVERIFY(files.generatedFiles().front().text.empty());
+        fs::remove(m_own);
+        QCOMPARE(files.generatedFiles().front().state, State::Missing);
+        fs::create_directories(m_own);
+        QCOMPARE(files.generatedFiles().front().state, State::Unreadable);
+    }
+
+    // One that the app does not know, such as after copying the configuration to a new computer.
+    void aGeneratedFileWithoutAState()
+    {
+        put(m_own, "set({})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(files.generatedFiles().front().state, GeneratedFile::State::Changed);
+    }
+
+    void aSensitiveValueInAGeneratedFile()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QVERIFY(!files.generatedFiles().front().sensitive);
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+        QVERIFY(!files.generatedFiles().front().sensitive);
+        QCOMPARE(save(files, {change("secret", "\"x\"")}).outcome, StoreOutcome::Done);
+        QVERIFY(files.generatedFiles().front().sensitive);
+        QCOMPARE(save(files, {change("secret", "")}).outcome, StoreOutcome::Done);
+        QVERIFY(!files.generatedFiles().front().sensitive);
     }
 
     // ---- saving --------------------------------------------------------------------------------
