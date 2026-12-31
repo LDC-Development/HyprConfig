@@ -81,7 +81,13 @@ class TestTargetStart : public QObject
     [[nodiscard]] static StartingTarget starting(TargetBridge &target, Module &module);
     [[nodiscard]] AppPlaces placesWith(const fs::path &schemas) const
     {
-        return {.schemas = schemas, .hyprctl = {}, .state = at("state"), .config = at("config")};
+        return {
+            .schemas = schemas,
+            .hyprctl = {},
+            .state = at("state"),
+            .config = at("config"),
+            .programs = {},
+        };
     }
 
     // A path in the test's folder.

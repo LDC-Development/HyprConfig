@@ -17,8 +17,10 @@ namespace hyprconfig::bridge {
 
 CoreBridge *CoreBridge::s_instance = nullptr;
 
-CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language)
-    : m_targets(std::move(targets)), m_comeBack(new QTimer(this)), m_language(std::move(language))
+CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language,
+                       core::ProgramPlaces programs)
+    : m_targets(std::move(targets)), m_comeBack(new QTimer(this)), m_language(std::move(language)),
+      m_programs(std::move(programs))
 {
     m_comeBack->setSingleShot(true);
     m_comeBack->setInterval(kComeBackTime);
@@ -30,6 +32,7 @@ CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QStri
     // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
     for (const auto &target : m_targets) {
         target->setParent(this);
+        target->setProgramFolders(m_programs.programs);
         connect(target.get(), &TargetBridge::hasUnsavedChangesChanged, this,
                 &CoreBridge::tellUnsavedChanges);
         connect(target.get(), &TargetBridge::busyChanged, this, &CoreBridge::tellBusy);
@@ -94,6 +97,15 @@ QList<KeyboardOptionGroupValue> CoreBridge::keyboardOptions()
     QList<KeyboardOptionGroupValue> all;
     for (const core::KeyboardOptionGroup &group : keyboardNames().options) {
         all.append(KeyboardOptionGroupValue::from(group));
+    }
+    return all;
+}
+
+QList<CommandChoiceValue> CoreBridge::installedPrograms() const
+{
+    QList<CommandChoiceValue> all;
+    for (const core::CommandChoice &one : core::installedPrograms(m_programs, toText(m_language))) {
+        all.append({.name = toQString(one.name), .command = toQString(one.command)});
     }
     return all;
 }

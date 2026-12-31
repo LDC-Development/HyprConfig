@@ -546,6 +546,12 @@ hyprconfig_set_compile_options(tst_chosencommands)
 
 add_test(NAME chosencommands COMMAND tst_chosencommands)
 
+qt_add_executable(tst_installedprograms tst_installedprograms.cpp)
+target_link_libraries(tst_installedprograms PRIVATE hyprconfig_core Qt6::Test)
+hyprconfig_set_compile_options(tst_installedprograms)
+
+add_test(NAME installedprograms COMMAND tst_installedprograms)
+
 qt_add_executable(tst_targettrial tst_targettrial.cpp fakemodule.h)
 target_link_libraries(tst_targettrial PRIVATE hyprconfig_bridge Qt6::Test)
 hyprconfig_set_compile_options(tst_targettrial)

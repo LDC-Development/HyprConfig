@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Status** | Approved, version 1 (issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). Both maintainers (Nullzeiger, Cmos) approved it in [PR #212](https://github.com/LDC-Development/HyprConfig/pull/212). |
-| **Amendments** | 1. Commands that the user chose: the action `run_command`, and the list `startup_programs` (§2, §4, §9.2, §10, §11; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). Files without them stay as they are, so the version stays 1 (§13). |
+| **Amendments** | 1. Commands that the user chose: the action `run_command`, and the list `startup_programs` (§2, §4, §9.2, §10, §11; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). Files without them stay as they are, so the version stays 1 (§13). 2. The ready-made commands (§4; the same issues). |
 | **Connects** | The schemas of Hyprland ↔ the Hyprland module ↔ the UI |
-| **Depends on** | [`schema-format.md`](schema-format.md) with amendment 12, [`module-interface.md`](module-interface.md) with amendment 6, [`ui-bridge.md`](ui-bridge.md) with amendment 8 |
+| **Depends on** | [`schema-format.md`](schema-format.md) with amendment 12, [`module-interface.md`](module-interface.md) with amendment 7, [`ui-bridge.md`](ui-bridge.md) with amendment 9 |
 | **Based on** | Hyprland [`v0.56.2`](https://github.com/hyprwm/Hyprland/tree/v0.56.2) and [`v0.57.2`](https://github.com/hyprwm/Hyprland/tree/v0.57.2), read on 2026-12-27 (§11) |
 
 Monitors, shortcuts, gestures, rules, variables, settings for one device and animations are not
@@ -188,6 +188,10 @@ What the module writes:
 - **`run_command`.** Hyprland gives the text to `/bin/sh -c`. With `locked`, whoever is in front of the
   computer can run it without the password, so the bridge says that before it asks for a yes (bridge
   contract §8.5).
+- **Ready-made commands** (`readyCommands()`, module contract §4; bridge contract §5.6) are a short list
+  in `readycommands.cpp`: the volume, the microphone, the brightness, the music, a picture of the screen
+  that can be pasted, and locking the screen. Those for the sound, the brightness and the music are the
+  ones of Hyprland's own example. A test has the same list, so a change is always a change of both.
 - Not here: submaps, keys held together that are not modifiers, the switch of a laptop's lid, and
   shortcuts for one keyboard only.
 
@@ -365,11 +369,11 @@ end)
 | Page | From the bridge |
 |---|---|
 | Displays (#191) | `monitors` with `Target.monitors` for the modes and places, and the trial (§8.4) |
-| Shortcuts (#194) | `shortcuts` with `itemsOutside`, `Target.globalShortcuts`, and the question about a command (§8.5) |
+| Shortcuts (#194) | `shortcuts` with `itemsOutside`, `Target.globalShortcuts`, `Target.readyCommands()`, `Core.installedPrograms()`, and the question about a command (§8.5) |
 | Gestures (#196) | `touchpad_gestures` |
 | Rules (#202) | `window_rules`, `workspace_rules`, `variables` |
 | Devices, on the Mouse, Touchpad and Keyboard pages | `devices` with `Target.inputDevices`, `Core.keyboardLayouts` |
-| Programs to start (#199) | `startup_programs`, and the question about a command (§8.5) |
+| Programs to start (#199) | `startup_programs`, `Core.installedPrograms()`, and the question about a command (§8.5) |
 
 A page made for one of these lists finds its option by its id. That is the exception to "no option is
 named in QML" (bridge contract §1, principle 9). Until a page exists, the general controls for lists

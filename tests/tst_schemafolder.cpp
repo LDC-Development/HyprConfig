@@ -5,6 +5,7 @@
 #include "core/schemafolder.h"
 #include "core/versiondetect.h"
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <QByteArray>
@@ -17,6 +18,7 @@
 #include <QtEnvironmentVariables>
 #include <QTest>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -71,6 +73,10 @@ class TestSchemaFolder : public QObject
         QCOMPARE(places.hyprctl, app.parent_path() / "fake-hyprctl");
         QCOMPARE(places.state, app.parent_path() / "state");
         QCOMPARE(places.config, app.parent_path() / "config");
+        // Only the programs of the system: it opens no file of the user.
+        QCOMPARE(places.programs.entries, (std::vector<fs::path>{"/usr/local/share/applications",
+                                                                 "/usr/share/applications"}));
+        QCOMPARE(places.programs.programs, (std::vector<fs::path>{"/usr/local/bin", "/usr/bin"}));
 
         // The stand-in answers what the app asks, and nothing else.
         for (const auto &[arguments, code] : {
@@ -118,6 +124,30 @@ class TestSchemaFolder : public QObject
         QCOMPARE(places.hyprctl, fs::path("/usr/bin/hyprctl"));
         QCOMPARE(places.state, fromCMake("XDG_STATE_HOME") / "hyprconfig");
         QCOMPARE(places.config, fromCMake("XDG_CONFIG_HOME"));
+
+        // Where the menus and the shell look for programs.
+        const auto programsWith = [&app](const char *data, const char *path, const char *desktop) {
+            qputenv("XDG_DATA_DIRS", data);
+            qputenv("PATH", path);
+            qputenv("XDG_CURRENT_DESKTOP", desktop);
+            return findAppPlaces(app).programs;
+        };
+        const std::array kept{
+            qgetenv("XDG_DATA_DIRS"),
+            qgetenv("PATH"),
+            qgetenv("XDG_CURRENT_DESKTOP"),
+        };
+        const auto some = programsWith("/one:two::/three/", "/bin/a:.::b:/c", "Hyprland:wlroots");
+        const auto usual = programsWith("", "", "");
+        programsWith(kept[0], kept[1], kept[2]);
+        const fs::path own = fromCMake("XDG_DATA_HOME") / "applications";
+        QCOMPARE(some.entries,
+                 (std::vector<fs::path>{own, "/one/applications", "/three/applications"}));
+        QCOMPARE(some.programs, (std::vector<fs::path>{"/bin/a", "/c"}));
+        QCOMPARE(some.desktops, (std::vector<std::string>{"Hyprland", "wlroots"}));
+        QCOMPARE(usual.entries, (std::vector<fs::path>{own, "/usr/local/share/applications",
+                                                       "/usr/share/applications"}));
+        QVERIFY(usual.programs.empty() && usual.desktops.empty());
 
         // `..` after a link leads to the folder above the one that the link names, for the app as
         // for Hyprland. Without it, the path stays as the user wrote it.

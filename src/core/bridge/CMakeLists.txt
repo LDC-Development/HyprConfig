@@ -11,6 +11,7 @@ qt_add_qml_module(hyprconfig_bridge
     OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/HyprConfig/Core"
     SOURCES
         chosencommandbridge.h
+    commandchoicebridge.h
         conflictbridge.cpp
         conflictbridge.h
         corebridge.cpp

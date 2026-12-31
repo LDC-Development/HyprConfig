@@ -5,6 +5,7 @@
 #include "modules/hyprland/hyprland.h"
 #include "modules/hyprland/listcalls.h"
 #include "modules/hyprland/optionquery.h"
+#include "modules/hyprland/readycommands.h"
 #include "modules/hyprland/trialrequest.h"
 
 #include <cstdint>
@@ -114,6 +115,11 @@ bool HyprlandModule::worksOnLockScreen(std::span<const std::string> path,
                                        const core::json::Value &item) const
 {
     return runsOnLockScreen(path, item);
+}
+
+std::span<const core::ReadyCommand> HyprlandModule::readyCommands() const
+{
+    return hyprland::readyCommands();
 }
 
 void HyprlandModule::apply(const core::SaveReport &report)

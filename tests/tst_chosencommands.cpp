@@ -5,6 +5,7 @@
 // Every test works in a new temporary folder, which is also HOME. No command is ever run.
 
 #include "core/bridge/chosencommandbridge.h"
+#include "core/bridge/commandchoicebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
@@ -18,6 +19,7 @@
 #include "core/versiondetect.h"
 #include "fakemodule.h"
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -161,6 +163,16 @@ class TaskModule : public FakeModule
             }
         }
         return items;
+    }
+
+    [[nodiscard]] std::span<const core::ReadyCommand> readyCommands() const override
+    {
+        static constexpr auto kReady = std::to_array<core::ReadyCommand>({
+            {.name = "Kitty", .command = "kitty -1", .programs = {"kitty"}},
+            {.name = "Both", .command = "kitty && foot", .programs = {"kitty", "foot"}},
+            {.name = "Nothing", .command = "true", .programs = {}},
+        });
+        return kReady;
     }
 
     [[nodiscard]] bool worksOnLockScreen(std::span<const std::string> /*path*/,
@@ -633,7 +645,8 @@ class ChosenCommandsTest : public QObject
                 function confirm(): string {
                     const field = target.option("tasks").schema.items.field("run")
                     const ok = target.confirmCommands(target.commandsToConfirm()).ok
-                    return [field.format === ValueSchema.Command, ok, target.commandsToConfirm().length].join(" ")
+                    const ready = target.readyCommands().map(c => c.name + "=" + c.command)
+                    return [field.format === ValueSchema.Command, ok, target.commandsToConfirm().length, ready].join(" ")
                 }
             })",
                           QUrl(QStringLiteral("test.qml")));
@@ -644,8 +657,35 @@ class ChosenCommandsTest : public QObject
         QVERIFY(QMetaObject::invokeMethod(object.get(), "ask", Q_RETURN_ARG(QString, text)));
         QCOMPARE(text, QStringLiteral("true kitty tasks 0 false, foot tasks 1 true"));
         QVERIFY(QMetaObject::invokeMethod(object.get(), "confirm", Q_RETURN_ARG(QString, text)));
-        QCOMPARE(text, QStringLiteral("true true 0"));
+        QCOMPARE(text, QStringLiteral("true true 0 Nothing=true"));
         save();
+    }
+
+    // Only those whose programs are all there.
+    void theReadyMadeOnes()
+    {
+        open();
+        const auto offered = [this] {
+            QStringList all;
+            for (const CommandChoiceValue &one : m_target->readyCommands()) {
+                all.append(one.name + QStringLiteral(": ") + one.command);
+            }
+            return all;
+        };
+        QCOMPARE(offered(), QStringList{QStringLiteral("Nothing: true")});
+        const fs::path folder = m_folder->path().toStdString();
+        const auto add = [&folder](const char *name) {
+            QFile file(folder / name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        };
+        add("kitty");
+        QCOMPARE(offered().size(), 1); // the target does not know the folder
+        m_target->setProgramFolders({folder});
+        QCOMPARE(offered(),
+                 (QStringList{QStringLiteral("Kitty: kitty -1"), QStringLiteral("Nothing: true")}));
+        add("foot");
+        QCOMPARE(offered().size(), 3);
     }
 
     void beforeTheTargetIsReady()
@@ -653,6 +693,7 @@ class ChosenCommandsTest : public QObject
         m_target =
             std::make_unique<TargetBridge>(QStringLiteral("test_shell"), QStringLiteral("Test"));
         QVERIFY(m_target->commandsToConfirm().isEmpty());
+        QVERIFY(m_target->readyCommands().isEmpty());
         QCOMPARE(codesOf(m_target->confirmCommands({})), Codes{IssueCode::TargetNotReady});
     }
 

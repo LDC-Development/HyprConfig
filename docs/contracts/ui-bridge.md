@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). 6. Lists such as monitors and shortcuts, the modes of each monitor, the files that HyprConfig writes, and the names of keyboard layouts (§4.1, §5.1, §5.4 to §5.7, §6.2, §6.9, §7, §8.1, §8.4, §9.4, §13, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188), [#189](https://github.com/LDC-Development/HyprConfig/issues/189), [#203](https://github.com/LDC-Development/HyprConfig/issues/203) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). It only adds members, so the bridge version stays 1 (§19). 7. Migrations are refused for an untested version that the user has not confirmed, as a save is (§5.2, §11). 8. Commands that the user chose: they are confirmed before a save (§7, §8.1, §8.4, §8.5, §9.4, §11, §13; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). It only adds members, so the bridge version stays 1 (§19). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). 6. Lists such as monitors and shortcuts, the modes of each monitor, the files that HyprConfig writes, and the names of keyboard layouts (§4.1, §5.1, §5.4 to §5.7, §6.2, §6.9, §7, §8.1, §8.4, §9.4, §13, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188), [#189](https://github.com/LDC-Development/HyprConfig/issues/189), [#203](https://github.com/LDC-Development/HyprConfig/issues/203) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). It only adds members, so the bridge version stays 1 (§19). 7. Migrations are refused for an untested version that the user has not confirmed, as a save is (§5.2, §11). 8. Commands that the user chose: they are confirmed before a save (§7, §8.1, §8.4, §8.5, §9.4, §11, §13; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). It only adds members, so the bridge version stays 1 (§19). 9. Commands to pick from instead of typing one: the installed programs, and the ready-made ones of the target (§4, §4.2, §5.6; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). It only adds members, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -161,6 +161,7 @@ in the core. Changes go through the edit methods (§6.7).
 | `valueAt(value: var, path: list)` | `var` | Pure helper: the part of `value` at `path` (§6.7), or `undefined` when the path does not exist. |
 | `toColor(value: string)` | `color` | Turns a HyprConfig color (`#RRGGBBAA`) into a QML `color`. |
 | `fromColor(c: color, alpha: bool)` | `string` | Turns a QML `color` into `#RRGGBBAA`. With `alpha` `false`, `AA` is `FF`. |
+| `installedPrograms()` | `list<commandChoice>` | The programs to pick a command from (§4.2). |
 
 Why the color helpers: QML's own color strings put the alpha channel first (`#AARRGGBB`),
 while HyprConfig's values put it last (schema contract §5.3 and §9.3). A value assigned
@@ -184,6 +185,27 @@ from the system's own list, the first time that the UI asks. Both are empty when
   type one.
 - A control for `xkb-layouts` also edits the `xkb-variants` that belongs to it, in the same section or
   group (schema contract §5.3): the variant at a position is for the layout at that position.
+
+### 4.2 Installed programs
+
+For the pickers of the format `command` (schema contract §5.3). `installedPrograms()` has the programs
+that a menu shows in the running desktop, in the order of their names. They come from the `.desktop`
+files of the system and of the user (Desktop Entry Specification 1.5).
+
+`commandChoice` is a value type: `name`, such as `Firefox`, in `Core.language` where the file has it, and
+`command`, all of it. The name is one line, without the marks that change the direction of a text, so it
+can stand next to the command.
+
+- The command has what the file has for a start without any file to open, so without codes such as `%U`.
+  Each argument is quoted where the shell would read something else in it. For a program that has to
+  start in a folder of its own (`Path`), `env -C` comes first.
+- Left out: a program that is not there any more, that needs a terminal or that the file hides from this
+  desktop, and a command that the format refuses.
+- **It is only an offer.** Any program can add such a file and call itself anything. So the UI shows the
+  command next to the name, puts it into the field like a text that the user typed, and the question
+  before the save is the same (§8.5).
+- The core reads the files each time, which takes some milliseconds. So the UI asks when it opens the
+  picker, and not in a binding.
 
 ---
 
@@ -414,6 +436,11 @@ together with the values set outside (§6.8). Both lists are empty when it does 
 
 Hyprland does not say which mice are touchpads. The core goes by the name, so the user can still pick
 another kind.
+
+`readyCommands()` is a method that returns a `list<commandChoice>` (§4.2): commands for what people often
+want, such as the volume or a picture of the screen. They are fixed text in the code of the target's
+module, and only those whose programs are installed are there. As with any other command, the user
+confirms the one that they pick (§8.5).
 
 ### 5.7 The files that HyprConfig writes
 

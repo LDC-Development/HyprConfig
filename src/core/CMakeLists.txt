@@ -18,6 +18,8 @@ qt_add_library(hyprconfig_core STATIC
     duplicates.h
     filewatch.cpp
     filewatch.h
+    installedprograms.cpp
+    installedprograms.h
     groupfields.cpp
     groupfields.h
     issue.cpp

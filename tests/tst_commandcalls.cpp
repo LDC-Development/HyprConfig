@@ -6,6 +6,7 @@
 #include "core/commandtext.h"
 #include "core/json.h"
 #include "core/luawriter.h"
+#include "core/module.h"
 #include "core/schemaloader.h"
 #include "listcallstext.h"
 #include "modules/hyprland/configtext.h"
@@ -23,9 +24,11 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QtEnvironmentVariables>
 #include <QTest>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -224,6 +227,42 @@ end)
         QVERIFY(!module.worksOnLockScreen(shortcuts, parsed(R"({"locked": false})")));
         QVERIFY(!module.worksOnLockScreen(programs, locked));
         QVERIFY(!module.worksOnLockScreen(other, locked));
+    }
+
+    // They run on the user's computer, so a new or another one is always a change of this list too,
+    // and of security (CLAUDE.md).
+    void theReadyMadeOnes()
+    {
+        const HyprlandModule module("/config", "/hyprctl");
+        QStringList all;
+        for (const core::ReadyCommand &one : module.readyCommands()) {
+            QVERIFY2(core::schema::isCommand(one.command), one.command);
+            QStringList programs;
+            for (const char *program : one.programs) {
+                if (program != nullptr) {
+                    programs.append(QString::fromLatin1(program));
+                    QVERIFY2(std::string_view(one.command).find(program) != std::string::npos,
+                             program);
+                }
+            }
+            all.append(QStringLiteral("%1 [%2]").arg(QString::fromLatin1(one.command),
+                                                     programs.join(u' ')));
+        }
+        QCOMPARE(all, (QStringList{
+                          QStringLiteral("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ [wpctl]"),
+                          QStringLiteral("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- [wpctl]"),
+                          QStringLiteral("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle [wpctl]"),
+                          QStringLiteral("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle [wpctl]"),
+                          QStringLiteral("brightnessctl -e4 -n2 set 5%+ [brightnessctl]"),
+                          QStringLiteral("brightnessctl -e4 -n2 set 5%- [brightnessctl]"),
+                          QStringLiteral("playerctl play-pause [playerctl]"),
+                          QStringLiteral("playerctl next [playerctl]"),
+                          QStringLiteral("playerctl previous [playerctl]"),
+                          QStringLiteral("area=$(slurp) && grim -g \"$area\" - | "
+                                         "wl-copy -t image/png [slurp grim wl-copy]"),
+                          QStringLiteral("grim - | wl-copy -t image/png [grim wl-copy]"),
+                          QStringLiteral("hyprlock [hyprlock]"),
+                      }));
     }
 
     // Without the function around them, they would run at once.

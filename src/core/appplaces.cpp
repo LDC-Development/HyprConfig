@@ -2,10 +2,15 @@
 
 #include "core/schemafolder.h"
 
+#include <algorithm>
+#include <iterator>
 #include <optional>
 #include <QByteArray>
+#include <QList>
 #include <QtEnvironmentVariables>
+#include <string>
 #include <system_error>
+#include <vector>
 
 namespace hyprconfig::core {
 
@@ -51,6 +56,40 @@ fs::path xdgFolder(const char *variable, const fs::path &standard)
     return home.is_absolute() ? withoutSteps(home / standard) : fs::path();
 }
 
+std::vector<std::string> partsOf(const char *variable, const char *standard = "")
+{
+    std::vector<std::string> parts;
+    for (const QByteArray &part :
+         (qEnvironmentVariableIsEmpty(variable) ? QByteArray(standard) : qgetenv(variable))
+             .split(':')) {
+        if (!part.isEmpty()) {
+            parts.push_back(part.toStdString());
+        }
+    }
+    return parts;
+}
+
+// Where the menus and the shell of this session look. A relative folder does not count: it would
+// depend on the folder the app was started in.
+ProgramPlaces programPlaces()
+{
+    ProgramPlaces places{.entries = {}, .programs = {}, .desktops = partsOf("XDG_CURRENT_DESKTOP")};
+    std::vector<fs::path> data{xdgFolder("XDG_DATA_HOME", ".local/share")};
+    std::ranges::copy(partsOf("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+                      std::back_inserter(data));
+    for (const fs::path &folder : data) {
+        if (folder.is_absolute()) {
+            places.entries.push_back(folder / "applications");
+        }
+    }
+    for (const fs::path folder : partsOf("PATH")) {
+        if (folder.is_absolute()) {
+            places.programs.push_back(folder);
+        }
+    }
+    return places;
+}
+
 } // namespace
 
 AppPlaces findAppPlaces(const fs::path &executable)
@@ -68,6 +107,12 @@ AppPlaces findAppPlaces(const fs::path &executable)
             .hyprctl = standIn,
             .state = folder / "state",
             .config = folder / "config",
+            .programs =
+                {
+                    .entries = {"/usr/local/share/applications", "/usr/share/applications"},
+                    .programs = {"/usr/local/bin", "/usr/bin"},
+                    .desktops = partsOf("XDG_CURRENT_DESKTOP"),
+                },
         };
     }
     const fs::path state = xdgFolder("XDG_STATE_HOME", ".local/state");
@@ -76,6 +121,7 @@ AppPlaces findAppPlaces(const fs::path &executable)
         .hyprctl = "/usr/bin/hyprctl",
         .state = state.empty() ? fs::path() : state / "hyprconfig",
         .config = state.empty() ? fs::path() : xdgFolder("XDG_CONFIG_HOME", ".config"),
+        .programs = programPlaces(),
     };
 }
 

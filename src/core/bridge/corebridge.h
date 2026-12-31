@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/bridge/commandchoicebridge.h"
 #include "core/bridge/keyboardbridge.h"
 #include "core/bridge/targetbridge.h"
+#include "core/installedprograms.h"
 #include "core/keyboardnames.h"
 #include "core/monitors.h"
 
@@ -47,7 +49,9 @@ class CoreBridge : public QObject
     // The one Core that QML gets while it exists (§2.1). It must be made before any QML is loaded,
     // and outlive the engine. `targets` are in the order the UI shows them. `language` is the
     // locale of the translations they were made with, such as "pt_BR"; empty for English.
-    explicit CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language = {});
+    // `programs` is where the ones to pick from are, for this object and for every target.
+    explicit CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language = {},
+                        core::ProgramPlaces programs = {});
     ~CoreBridge() override;
     CoreBridge(const CoreBridge &) = delete;
     CoreBridge &operator=(const CoreBridge &) = delete;
@@ -80,6 +84,9 @@ class CoreBridge : public QObject
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::TargetBridge *target(const QString &id) const;
     Q_INVOKABLE [[nodiscard]] static QVariant valueAt(const QVariant &value,
                                                       const QVariantList &path);
+    // Reads their files each time, so one that was just installed is there too (§4.2).
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::CommandChoiceValue>
+    installedPrograms() const;
     // An invalid color for a text that is not #RRGGBBAA.
     Q_INVOKABLE [[nodiscard]] static QColor toColor(const QString &value);
     Q_INVOKABLE [[nodiscard]] static QString fromColor(const QColor &c, bool alpha);
@@ -102,6 +109,7 @@ class CoreBridge : public QObject
     QTimer *m_comeBack = nullptr; // child of this object
     bool m_wasLeft = false;
     QString m_language;
+    core::ProgramPlaces m_programs;
     QStringList m_connectedMonitors;
     bool m_monitorsKnown = false;
     std::optional<core::KeyboardNames> m_keyboard;

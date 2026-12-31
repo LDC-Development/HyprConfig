@@ -211,7 +211,8 @@ interpreter:
 
 Any new optional tool follows the same pattern: skipped locally when missing, required in CI.
 A test starts an external program with an argument list (`QProcess`), never through a shell
-(`CLAUDE.md`, security rule 5).
+(`CLAUDE.md`, security rule 5). Only `tst_installedprograms` runs `/bin/sh`, with its own `printf` in an
+empty folder: what a shell makes of the quotes is what it tests.
 
 ## QML tests
 

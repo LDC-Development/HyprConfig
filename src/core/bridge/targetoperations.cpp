@@ -8,6 +8,7 @@
 #include "core/bridge/targetbridge.h"
 #include "core/bridge/targetfiles.h"
 #include "core/filewatch.h"
+#include "core/installedprograms.h"
 #include "core/outsidevalues.h"
 #include "core/targetedit.h"
 #include "core/targetstore.h"
@@ -17,6 +18,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <QCoreApplication>
 #include <QStringList>
 #include <QVariant>
 #include <QVariantList>
@@ -207,6 +209,30 @@ EditResultValue TargetBridge::save()
     }
     start(Operations::Save, [this] { return m_files->store.save(unsavedChanges()); });
     return {};
+}
+
+void TargetBridge::setProgramFolders(std::vector<std::filesystem::path> folders)
+{
+    m_programFolders = std::move(folders);
+}
+
+QList<CommandChoiceValue> TargetBridge::readyCommands() const
+{
+    QList<CommandChoiceValue> commands;
+    if (m_files == nullptr) {
+        return commands;
+    }
+    for (const core::ReadyCommand &one : m_files->module.readyCommands()) {
+        if (std::ranges::all_of(one.programs, [this](const char *program) {
+                return program == nullptr || core::isInstalled(program, m_programFolders);
+            })) {
+            commands.append({
+                .name = QCoreApplication::translate("ReadyCommand", one.name),
+                .command = QString::fromUtf8(one.command),
+            });
+        }
+    }
+    return commands;
 }
 
 QList<ChosenCommandValue> TargetBridge::commandsToConfirm() const

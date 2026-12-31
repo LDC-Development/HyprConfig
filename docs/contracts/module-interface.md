@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. 5. `itemsAt()` takes all the lines at once, in the place of `itemAt()` (§4, §5.3). 6. Commands that the user chose (§4, §7; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). A module without them changes nothing, so the interface version stays 1. |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. 5. `itemsAt()` takes all the lines at once, in the place of `itemAt()` (§4, §5.3). 6. Commands that the user chose (§4, §7; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). A module without them changes nothing, so the interface version stays 1. 7. Ready-made commands (§4, §7; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 12; [`ui-bridge.md`](ui-bridge.md), bridge version 1, with amendment 8 |
@@ -161,6 +161,10 @@ What `render` gets and gives:
   schemas have one MUST implement `itemsAt`, and `worksOnLockScreen(path, item)`: whether the command in
   this item also runs while the screen is locked. The core asks the user before it is written, and says
   that to them (bridge contract §8.5).
+- **Ready-made commands** (`readyCommands()`) are the ones that the user can pick instead of typing one.
+  Each is fixed text in the module's code, never from a file or a schema, with the programs that it
+  needs. The core offers it only when they are all installed. A PR that changes one has the label
+  `security` (`CLAUDE.md`, "Commands chosen by the user").
 
 `itemsAt(path, values, lines)` says, for each of these lines of the text, which of the values it comes
 from, and which item of it, or nothing. Like `render`, it MUST depend only on its arguments. The
@@ -374,6 +378,13 @@ struct ModuleInfo
     bool hasOutsideConfig = false;
 };
 
+struct ReadyCommand
+{
+    const char *name; // in English, marked for translation
+    const char *command;
+    std::array<const char *, 3> programs; // that it needs
+};
+
 struct OutsideQuestion
 {
     struct Option
@@ -423,6 +434,7 @@ class Module : public QObject
                                         const json::Value &item) const; // true by default
     [[nodiscard]] virtual bool worksOnLockScreen(std::span<const std::string> path,
                                                  const json::Value &item) const; // false by default
+    [[nodiscard]] virtual std::span<const ReadyCommand> readyCommands() const; // none by default
     virtual void apply(const SaveReport &report) = 0;
     virtual void askOutside(const OutsideQuestion &question); // does nothing by default
     virtual void tryValues(const Trial &trial);               // answers that it can't
