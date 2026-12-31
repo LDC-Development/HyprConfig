@@ -1,6 +1,5 @@
 #include "core/schemastorage.h"
 
-#include "core/chosencommand.h"
 #include "core/scalarcheck.h"
 #include "core/schemakeywords.h"
 #include "core/schemasyntax.h"
@@ -52,6 +51,7 @@ void Contents::add(const Contents &other)
     hasColor = hasColor || other.hasColor;
     hasAlpha = hasAlpha || other.hasAlpha;
     hasCommand = hasCommand || other.hasCommand;
+    chosenCommands += other.chosenCommands;
 }
 
 // NOLINTNEXTLINE(misc-no-recursion): at most kMaxNesting deep, plus one `$ref`.
@@ -63,6 +63,7 @@ Contents ContentsReader::read(const ValueSchema &node)
         contents.hasColor = node.scalar.string.format == Format::Color;
         contents.hasAlpha = contents.hasColor && node.scalar.string.alpha;
         contents.hasCommand = node.scalar.executes;
+        contents.chosenCommands = node.scalar.string.format == Format::Command ? 1 : 0;
         break;
     case ValueSchema::Kind::List:
         contents = read(*node.items);
@@ -97,8 +98,8 @@ void CommandPlaces::add(const Catalog &catalog, const std::vector<Binding> &bind
 {
     ContentsReader contents;
     for (std::size_t i = 0; i < bindings.size(); ++i) {
-        const ValueSchema &value = catalog.options[i].value;
-        if (!contents.read(value).hasCommand && commandField(value) == nullptr) {
+        const Contents inside = contents.read(catalog.options[i].value);
+        if (!inside.hasCommand && inside.chosenCommands == 0) {
             continue;
         }
         for (const std::optional<Place> *place : {&bindings[i].global, &bindings[i].monitor}) {

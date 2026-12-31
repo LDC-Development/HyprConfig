@@ -11,8 +11,9 @@ namespace hyprconfig::core::schema {
 // schema that was loaded, there is no command anywhere else (commandIsInPlace()).
 [[nodiscard]] const Field *commandField(const ValueSchema &option);
 
-// Whether the option has `format: command` nowhere, or only as §5.3 allows it: on one field of the
-// groups in its own list, and with no command in the schema itself, as a default or as a choice.
+// For an option with one `format: command`: whether it is where §5.3 allows it, on a field of the
+// groups in the option's own list, and there is no command in the schema itself, as a default or as
+// a choice.
 [[nodiscard]] bool commandIsInPlace(const ValueSchema &option);
 
 } // namespace hyprconfig::core::schema
