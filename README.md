@@ -86,6 +86,10 @@ decisions and approve every change.
 Every change goes through automated tests, also with sanitizers, through clang-tidy, and through a
 review before it gets in.
 
+During one of those tests, we even found security flaws in Caelestia itself, and we reported them
+to a maintainer. So I, Nullzeiger, can say that the code in this project is high quality, even
+though no human wrote it by hand.
+
 Project rules for contributors using Claude Code are in [CLAUDE.md](CLAUDE.md).
 
 ## License
