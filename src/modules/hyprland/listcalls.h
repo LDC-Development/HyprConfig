@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The calls that HyprConfig makes for the lists of Hyprland, such as `hl.monitor` for the monitors
@@ -29,6 +30,9 @@ struct ListCalls
 {
     std::vector<ListCall> calls;
     bool beforeOptions = false; // the file has them before `hl.config`
+    // Fixed lines around the calls, for those that belong in a function. Empty without one.
+    std::string_view opening;
+    std::string_view closing;
 };
 
 // The calls for the values that are in the location `calls`: one entry for each list, in the order
@@ -44,5 +48,10 @@ listCalls(std::span<const core::StoredValue> values);
 // (core::Module::isListed()). `path` is that of the option.
 [[nodiscard]] bool isListedByHyprland(std::span<const std::string> path,
                                       const core::json::Value &item);
+
+// Whether the command in this item also runs while the screen is locked
+// (core::Module::worksOnLockScreen()).
+[[nodiscard]] bool runsOnLockScreen(std::span<const std::string> path,
+                                    const core::json::Value &item);
 
 } // namespace hyprconfig::modules::hyprland

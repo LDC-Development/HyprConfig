@@ -46,8 +46,14 @@ std::optional<std::vector<FileLine>> configLines(std::span<const core::StoredVal
                 continue;
             }
             lines.emplace_back(); // between the lists
+            if (!list.opening.empty()) {
+                lines.push_back({.text = std::string(list.opening)});
+            }
             for (const auto &[text, from] : list.calls) {
                 lines.push_back({.text = text, .from = from});
+            }
+            if (!list.closing.empty()) {
+                lines.push_back({.text = std::string(list.closing)});
             }
         }
     };

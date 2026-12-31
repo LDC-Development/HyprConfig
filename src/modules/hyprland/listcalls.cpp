@@ -3,6 +3,7 @@
 #include "core/luacall.h"
 #include "modules/hyprland/animationcalls.h"
 #include "modules/hyprland/callfields.h"
+#include "modules/hyprland/commandcalls.h"
 #include "modules/hyprland/devicecalls.h"
 #include "modules/hyprland/gesturecalls.h"
 #include "modules/hyprland/hyprland.h"
@@ -20,6 +21,7 @@ namespace hyprconfig::modules::hyprland {
 namespace {
 
 namespace json = core::json;
+using core::LuaCode;
 using core::LuaFields;
 using core::LuaText;
 using core::StoredValue;
@@ -61,7 +63,11 @@ struct List
     std::vector<ItemCall> (*calls)(const json::Value &value);
     // Whether Hyprland lists an item among its own things. Null when it always does.
     bool (*isListed)(const json::Value &item) = nullptr;
+    // Whether the command of an item runs on the lock screen. Null when none does.
+    bool (*onLockScreen)(const json::Value &item) = nullptr;
     bool beforeOptions = false;
+    LuaCode opening = ""; // of the function that has the calls
+    LuaCode closing = "";
 };
 
 // In the order of the file. The variables come first, for all that Hyprland starts after them.
@@ -74,8 +80,43 @@ constexpr auto kLists = std::to_array<List>({
     {.key = "workspace_rules", .calls = workspaceRuleCalls},
     {.key = "window_rules", .calls = windowRuleCalls},
     {.key = "gestures", .calls = gestureCalls},
-    {.key = kShortcutsKey, .calls = shortcutCalls, .isListed = isShortcutListed},
+    {
+        .key = kShortcutsKey,
+        .calls = shortcutCalls,
+        .isListed = isShortcutListed,
+        .onLockScreen = worksOnLockScreen,
+    },
+    {
+        .key = "startup_programs",
+        .calls = startupCalls,
+        .opening = kStartupOpening,
+        .closing = kStartupClosing,
+    },
 });
+
+// The list without the commands that nobody asked the user about, or nothing when it has none of
+// these. So a schema that is wrong can't bring one in: with another format, a command would only be
+// a text to the core.
+std::optional<json::Value> withoutUnasked(const StoredValue &list)
+{
+    const auto items = list.value.items();
+    const auto hasOne = [](const json::Value &item) { return item.find(kCommandField) != nullptr; };
+    if (list.commandField == kCommandField || std::ranges::none_of(items, hasOne)) {
+        return std::nullopt;
+    }
+    std::vector<json::Value> others;
+    for (const json::Value &item : items) {
+        std::vector<json::Member> members;
+        for (const json::Member &member : item.members()) {
+            if (member.key != kCommandField) {
+                members.push_back({.key = member.key, .value = member.value.clone()});
+            }
+        }
+        others.push_back(
+            json::Value::fromMembers(std::move(members)).value_or(json::Value::fromItems({})));
+    }
+    return json::Value::fromItems(std::move(others));
+}
 
 // The place of its list in kLists, or nothing.
 std::optional<std::size_t> listAt(std::span<const std::string> path)
@@ -111,7 +152,11 @@ std::optional<std::vector<ListCalls>> listCalls(std::span<const core::StoredValu
         }
         ListCalls &own = lists.emplace_back();
         own.beforeOptions = kLists.at(i).beforeOptions;
-        for (const auto &[call, item] : kLists.at(i).calls(values[*at].value)) {
+        own.opening = kLists.at(i).opening.text();
+        own.closing = kLists.at(i).closing.text();
+        const std::optional<json::Value> asked = withoutUnasked(values[*at]);
+        for (const auto &[call, item] :
+             kLists.at(i).calls(asked.has_value() ? *asked : values[*at].value)) {
             const std::optional<std::string> &text = call.text();
             if (!text.has_value()) {
                 return std::nullopt;
@@ -130,6 +175,13 @@ bool isListedByHyprland(std::span<const std::string> path, const json::Value &it
     const std::optional<std::size_t> list = listAt(path);
     return !list.has_value() || kLists.at(*list).isListed == nullptr ||
            kLists.at(*list).isListed(item);
+}
+
+bool runsOnLockScreen(std::span<const std::string> path, const json::Value &item)
+{
+    const std::optional<std::size_t> list = listAt(path);
+    return list.has_value() && kLists.at(*list).onLockScreen != nullptr &&
+           kLists.at(*list).onLockScreen(item);
 }
 
 } // namespace hyprconfig::modules::hyprland

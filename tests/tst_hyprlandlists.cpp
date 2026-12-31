@@ -4,10 +4,13 @@
 //
 // Every test works in a new temporary folder, which is also HOME.
 
+#include "commandschema.h"
+#include "core/bridge/chosencommandbridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/operationbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/targetbridge.h"
+#include "core/chosencommand.h"
 #include "core/issue.h"
 #include "core/schemaloader.h"
 #include "core/versiondetect.h"
@@ -30,6 +33,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QString>
+#include <QStringList>
 #include <QTemporaryDir>
 #include <QtEnvironmentVariables>
 #include <QTest>
@@ -44,6 +48,7 @@ using namespace hyprconfig::bridge;
 using namespace std::chrono_literals;
 using core::IssueCode;
 using modules::hyprland::HyprlandModule;
+using tests::schemasWithCommands;
 namespace fs = std::filesystem;
 namespace schema = core::schema;
 
@@ -59,6 +64,12 @@ constexpr std::array<const char *, 2> kCalls = {
     R"(position = "0x0", scale = 1.25 }))",
     R"(hl.monitor({ output = "HDMI-A-1", disabled = true }))",
 };
+
+// A command of the user, and what the file has for it.
+constexpr const char *kShortcut = R"({"keys": "XF86AudioMute", "action": "run_command", )"
+                                  R"("command": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"})";
+constexpr const char *kShortcutCall =
+    R"(hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")))";
 
 // The shipped schemas, without the lock of the monitors: it is there until the window can try a
 // change (docs/contracts/hyprland-lists.md §10).
@@ -146,7 +157,8 @@ class TestHyprlandLists : public QObject
         return files;
     }
 
-    void open(const char *version = "0.57.2")
+    void open(const char *version = "0.57.2",
+              std::vector<schema::SchemaFile> schemas = unlockedSchemas())
     {
         const QString program = qEnvironmentVariable("HYPRCONFIG_TEST_HYPRCTL");
         QVERIFY2(QDir::isAbsolutePath(program), "run this test through ctest");
@@ -162,7 +174,7 @@ class TestHyprlandLists : public QObject
                 .reported = version,
                 .distributor = {},
             },
-            unlockedSchemas());
+            std::move(schemas));
         m_target->openFiles(*m_module, at("state"));
         QCOMPARE(m_target->status(), TargetBridge::Ready);
     }
@@ -170,6 +182,48 @@ class TestHyprlandLists : public QObject
     [[nodiscard]] OptionBridge *monitors() const
     {
         return m_target->option(QStringLiteral("monitors"));
+    }
+
+    // Such as `kitty in shortcuts 0`.
+    [[nodiscard]] QStringList commandsToConfirm() const
+    {
+        QStringList all;
+        for (const ChosenCommandValue &one : m_target->commandsToConfirm()) {
+            all.append(QStringLiteral("%1 in %2 %3%4")
+                           .arg(one.command, one.option->id())
+                           .arg(one.item)
+                           .arg(one.onLockScreen ? QStringLiteral(", locked") : QString()));
+        }
+        return all;
+    }
+    [[nodiscard]] bool setList(const char *option, const std::string &items) const
+    {
+        return m_target->option(QString::fromLatin1(option))->set(fromJson(items.c_str())).ok();
+    }
+
+    void saveAll() const
+    {
+        QSignalSpy finished(m_target.get(), &TargetBridge::operationFinished);
+        QVERIFY(m_target->save().ok());
+        QVERIFY(finished.wait());
+        const auto result = finished.at(0).at(0).value<OperationResultValue>();
+        QCOMPARE(result.outcome, Operations::Done);
+        QCOMPARE(result.reload, Operations::ReloadDone);
+    }
+    void confirmAndSave() const
+    {
+        QVariantList shown;
+        for (const ChosenCommandValue &one : m_target->commandsToConfirm()) {
+            shown.append(QVariant::fromValue(one));
+        }
+        QVERIFY(m_target->confirmCommands(shown).ok());
+        saveAll();
+    }
+    // The file, without the comment at its top.
+    [[nodiscard]] QByteArray written() const
+    {
+        const QByteArray text = contentOf(m_file);
+        return text.mid(text.indexOf("\n\n") + 2);
     }
 
     // Tries the changes, until Hyprland has them.
@@ -341,6 +395,158 @@ class TestHyprlandLists : public QObject
         const qsizetype before = changes().size();
         startTrial();
         QCOMPARE(changes().size(), before);
+    }
+
+    void aCommandOfTheUser_data() { twoMonitors_data(); }
+    void aCommandOfTheUser()
+    {
+        QFETCH(const QByteArray, version);
+        open(version, schemasWithCommands());
+        QVERIFY(setList("shortcuts", "[" + std::string(kShortcut) + "]"));
+        QCOMPARE(static_cast<IssueCode>(m_target->save().issues.constFirst().code),
+                 IssueCode::CommandNotConfirmed);
+        QVERIFY(everything().empty());
+        QCOMPARE(commandsToConfirm(),
+                 QStringList{
+                     QStringLiteral("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle in shortcuts 0")});
+        confirmAndSave();
+        QCOMPARE(written(), QByteArray(kShortcutCall) + "\n");
+        // The app never runs it, and never gives it to hyprctl.
+        QCOMPARE(changes(), QByteArrayList{"reload"});
+
+        // After a new start: other keys are no other command, but the lock screen is.
+        open(version, schemasWithCommands());
+        const auto changed = [](const char *before, const char *after) {
+            const QString text = QString::fromLatin1(kShortcut).replace(QString::fromLatin1(before),
+                                                                        QString::fromLatin1(after));
+            return "[" + text.toStdString() + "]";
+        };
+        QVERIFY(setList("shortcuts", changed("XF86AudioMute", "SUPER + M")));
+        QCOMPARE(commandsToConfirm(), QStringList());
+        QVERIFY(setList("shortcuts", changed("}", R"(, "locked": true})")));
+        QCOMPARE(commandsToConfirm(),
+                 QStringList{QStringLiteral(
+                     "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle in shortcuts 0, locked")});
+    }
+
+    void programsToStart_data() { twoMonitors_data(); }
+    void programsToStart()
+    {
+        QFETCH(const QByteArray, version);
+        open(version, schemasWithCommands());
+        QVERIFY(setList("shortcuts", "[" + std::string(kShortcut) + "]"));
+        confirmAndSave();
+        const QByteArray before = contentOf(m_file);
+        QVERIFY(setList("startup_programs", R"([{"command": "waybar"}, {"command": "steam"}])"));
+        // The one of the shortcut is in the file already.
+        QCOMPARE(commandsToConfirm(), (QStringList{QStringLiteral("waybar in startup_programs 0"),
+                                                   QStringLiteral("steam in startup_programs 1")}));
+        confirmAndSave();
+        QCOMPARE(written(), QByteArray(kShortcutCall) + R"lua(
+
+hl.on("hyprland.start", function()
+    hl.exec_cmd("waybar")
+    hl.exec_cmd("steam")
+end)
+)lua");
+        QCOMPARE(m_target->restartOptions().size(), 1); // Hyprland starts them when it starts
+        QCOMPARE(m_target->restartOptions().constFirst()->id(), QStringLiteral("startup_programs"));
+
+        QSignalSpy finished(m_target.get(), &TargetBridge::operationFinished);
+        QVERIFY(m_target->undoLastSave().ok());
+        QVERIFY(finished.wait());
+        QCOMPARE(contentOf(m_file), before);
+        QCOMPARE(changes(), (QByteArrayList{"reload", "reload", "reload"}));
+    }
+
+    // A schema is only data. One that is wrong, by mistake or on purpose, never brings a command
+    // into the file: the module only takes one from the field that the core asks about.
+    void aSchemaNeverBringsACommand_data()
+    {
+        QTest::addColumn<QByteArrayList>("changes");
+        QTest::addColumn<QByteArray>("option");
+        QTest::addColumn<QByteArray>("items");
+        const QByteArray program =
+            R"("command": {"type": "string", "format": "command", "title": "Command"},)";
+        const QByteArray other =
+            R"("command": {"type": "string", "default": "reboot", "title": "C"},)";
+        QTest::newRow("a program that is only a text")
+            << QByteArrayList{program, R"("command": {"type": "string", "title": "Command"},)"}
+            << QByteArray("startup_programs") << QByteArray(R"([{"command": "reboot"}])");
+        QTest::newRow("a program of the schema")
+            << QByteArrayList{program, other} << QByteArray("startup_programs")
+            << QByteArray(R"([{"command": "reboot"}, {"command": "kitty"}])");
+        QTest::newRow("a shortcut of the schema")
+            << QByteArrayList{"            \"format\": \"command\",\n",
+                              "            \"default\": \"reboot\",\n",}
+            << QByteArray("shortcuts")
+            << QByteArray(R"([{"keys": "Print", "action": "run_command", "replaces": true}])");
+        QTest::newRow("a yes for another field")
+            << QByteArrayList{program,
+                              R"("run": {"type": "string", "format": "command", "title": "R"},)" +
+                                  other,
+                              R"("x-order": ["command", "enabled"])",
+                              R"("x-order": ["run", "command", "enabled"])",}
+            << QByteArray("startup_programs")
+            << QByteArray(R"([{"run": "kitty", "command": "reboot"}])");
+    }
+    void aSchemaNeverBringsACommand()
+    {
+        QFETCH(const QByteArrayList, changes);
+        QFETCH(const QByteArray, option);
+        QFETCH(const QByteArray, items);
+        open("0.57.2", schemasWithCommands(changes));
+        QVERIFY(setList(option.constData(), items.toStdString()));
+        confirmAndSave();
+        const QByteArray text = contentOf(m_file);
+        QVERIFY(text.startsWith("-- Written by HyprConfig."));
+        QVERIFY2(!text.contains("hl."), text.constData());
+    }
+
+    // Nor to hyprctl, where a shortcut would count at once.
+    void aTrialNeverHasACommand()
+    {
+        open("0.57.2", schemasWithCommands({
+                           "            \"format\": \"command\",\n",
+                           "",
+                           "    \"shortcuts\": {\n      \"type\": \"array\",\n",
+                           "    \"shortcuts\": {\n      \"type\": \"array\",\n"
+                           "      \"x-tryFirst\": true,\n",
+                       }));
+        QVERIFY(setList("shortcuts",
+                        R"([{"keys": "Print", "action": "run_command", "command": "reboot"},)"
+                        R"({"keys": "Q", "action": "log_out"}])"));
+        startTrial();
+        QCOMPARE(changes(), QByteArrayList{R"(eval hl.bind("Q", hl.dsp.exit()))"});
+    }
+
+    // Hyprland would cut that part, and read it as rules for the window.
+    void aCommandWithRulesIsRefused()
+    {
+        open("0.57.2", schemasWithCommands());
+        QVERIFY(!setList("startup_programs", R"([{"command": "[float] kitty"}])"));
+        QVERIFY(!setList("startup_programs", R"([{"command": "a"}, {"command": "a"}])"));
+        QVERIFY(!m_target->hasUnsavedChanges());
+    }
+
+    // Until the window can show a command and ask, it can't choose one (docs/contracts/
+    // hyprland-lists.md §10).
+    void theShippedSchemasHaveNoCommand()
+    {
+        const auto read =
+            schema::loadSchemas(HYPRCONFIG_SCHEMA_DIR, "hyprland", modules::hyprland::locations());
+        const auto *schemas = std::get_if<std::vector<schema::SchemaFile>>(&read);
+        QVERIFY(schemas != nullptr);
+        for (const schema::SchemaFile &file : *schemas) {
+            for (const schema::Option &option : file.catalog.options) {
+                QVERIFY2(schema::commandField(option.value) == nullptr, option.id.c_str());
+            }
+            QVERIFY(file.catalog.find("startup_programs") == nullptr);
+            const schema::Option *shortcuts = file.catalog.find("shortcuts");
+            QVERIFY(shortcuts != nullptr);
+            const schema::ValueSchema &item = schema::resolved(*shortcuts->value.items);
+            QVERIFY(item.findField("command") == nullptr);
+        }
     }
 
     // Until the window can try a change, it can't make one (docs/contracts/ui-bridge.md §8.4).

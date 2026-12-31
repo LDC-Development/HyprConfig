@@ -60,12 +60,14 @@ class HyprlandModule : public core::Module
     render(const std::filesystem::path &path,
            std::span<const core::StoredValue> values) const override;
 
-    // By configLines() and isListedByHyprland().
+    // By configLines(), isListedByHyprland() and runsOnLockScreen().
     [[nodiscard]] std::vector<std::optional<core::RenderedItem>>
     itemsAt(const std::filesystem::path &path, std::span<const core::StoredValue> values,
             std::span<const std::size_t> lines) const override;
     [[nodiscard]] bool isListed(std::span<const std::string> path,
                                 const core::json::Value &item) const override;
+    [[nodiscard]] bool worksOnLockScreen(std::span<const std::string> path,
+                                         const core::json::Value &item) const override;
 
     // Asks Hyprland to reload when a file was written, whatever changed in it: Hyprland does not
     // always notice by itself (docs/hyprland-module.md §3).

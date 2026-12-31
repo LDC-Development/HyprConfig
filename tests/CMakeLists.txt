@@ -357,6 +357,22 @@ if(HYPRCONFIG_LUA_EXECUTABLE)
     )
 endif()
 
+qt_add_executable(tst_commandcalls
+    tst_commandcalls.cpp commandschema.h listcallstext.h luarunner.h
+)
+target_link_libraries(tst_commandcalls PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
+target_compile_definitions(tst_commandcalls PRIVATE
+    HYPRCONFIG_SCHEMA_DIR="${PROJECT_SOURCE_DIR}/schemas"
+)
+hyprconfig_set_compile_options(tst_commandcalls)
+
+add_test(NAME commandcalls COMMAND tst_commandcalls)
+if(HYPRCONFIG_LUA_EXECUTABLE)
+    set_tests_properties(commandcalls PROPERTIES
+        ENVIRONMENT "HYPRCONFIG_TEST_LUA=${HYPRCONFIG_LUA_EXECUTABLE}"
+    )
+endif()
+
 qt_add_executable(tst_rulecalls tst_rulecalls.cpp listcallstext.h luarunner.h)
 target_link_libraries(tst_rulecalls PRIVATE hyprconfig_core hyprconfig_hyprland Qt6::Test)
 target_compile_definitions(tst_rulecalls PRIVATE
@@ -470,7 +486,7 @@ hyprconfig_set_compile_options(tst_listanswer)
 
 add_test(NAME listanswer COMMAND tst_listanswer)
 
-qt_add_executable(tst_hyprlandlists tst_hyprlandlists.cpp)
+qt_add_executable(tst_hyprlandlists tst_hyprlandlists.cpp commandschema.h)
 target_link_libraries(tst_hyprlandlists PRIVATE hyprconfig_bridge hyprconfig_hyprland Qt6::Test)
 add_dependencies(tst_hyprlandlists fake_hyprctl_query)
 target_compile_definitions(tst_hyprlandlists PRIVATE

@@ -26,6 +26,9 @@ std::optional<std::string> trialRequest(std::span<const core::StoredValue> value
     }
     std::string request;
     for (const ListCalls &list : *lists) {
+        if (!list.opening.empty()) {
+            return std::nullopt; // only for the file: without the function, the calls run at once
+        }
         for (const ListCall &call : list.calls) {
             request += request.empty() ? "" : "; ";
             request += call.text;

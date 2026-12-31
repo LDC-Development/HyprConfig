@@ -4,6 +4,8 @@ qt_add_library(hyprconfig_hyprland STATIC
     animationcalls.h
     callfields.cpp
     callfields.h
+    commandcalls.cpp
+    commandcalls.h
     configtext.cpp
     configtext.h
     devicecalls.cpp
