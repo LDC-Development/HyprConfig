@@ -24,8 +24,9 @@ namespace hyprconfig::core::schema {
                                const json::Value &group);
 
 // `value` as the one who writes it needs it (§12, rule 9): every group in it has the default of
-// each field that counts and is not there, and none of the fields that do not count. `value` is
-// valid and has only fields that the schema lists.
+// each field that counts and is not there, and none of the fields that do not count. A default that
+// holds a command stays out (§13, rule 4). `value` is valid, holds no command and has only fields
+// that the schema lists.
 [[nodiscard]] json::Value withCountingFields(const ValueSchema &schema, const json::Value &value);
 
 // What an item of `list` has in the fields of its `x-uniqueBy`, as one text: two items are the same

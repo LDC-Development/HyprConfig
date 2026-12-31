@@ -1,5 +1,6 @@
 #include "core/ownstate.h"
 
+#include "core/chosencommand.h"
 #include "core/groupfields.h"
 #include "core/jsonwriter.h"
 #include "core/optionrules.h"
@@ -110,6 +111,9 @@ RenderedValues valuesToRender(const schema::SchemaFile &schema, const schema::Lo
         };
         if (stored.monitorAt.has_value()) {
             stored.path[*stored.monitorAt] = saved.monitor;
+        }
+        if (const schema::Field *command = schema::commandField(option.value)) {
+            stored.commandField = command->name;
         }
         result.values.push_back(std::move(stored));
         result.options.push_back(saved.option);

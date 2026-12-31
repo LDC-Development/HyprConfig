@@ -84,6 +84,7 @@ enum Code : std::uint8_t
     TryFailed,
     SetElsewhere,
     RefusedByTarget,
+    CommandNotConfirmed,
 };
 Q_ENUM_NS(Code)
 } // namespace IssueCodes

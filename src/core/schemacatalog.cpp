@@ -1,7 +1,9 @@
 #include "core/schemacatalog.h"
 
+#include "core/chosencommand.h"
 #include "core/duplicates.h"
 #include "core/schemakeywords.h"
+#include "core/schemastorage.h"
 #include "core/schematext.h"
 
 #include <algorithm>
@@ -122,8 +124,10 @@ Failure readAvailability(const json::Value &node, const VersionRange &versions, 
     return std::nullopt;
 }
 
-// The keywords that need nothing from the other options.
-Failure readRootKeywords(const json::Value &node, const VersionRange &versions, Option &option)
+// The keywords that need nothing from the other options. `contents` is the same for all of them, so
+// it reads each definition once.
+Failure readRootKeywords(const json::Value &node, const VersionRange &versions,
+                         detail::ContentsReader &contents, Option &option)
 {
     if (auto failure = readScopes(node, option)) {
         return failure;
@@ -149,6 +153,12 @@ Failure readRootKeywords(const json::Value &node, const VersionRange &versions, 
     }
     if (option.tryFirst && option.monitor) {
         return error(SchemaErrorCode::ConflictingKeywords, memberIndex(node, "x-tryFirst"));
+    }
+    // The user has to see a command and confirm it before the target gets it in any way.
+    const std::size_t commands = contents.read(option.value).chosenCommands;
+    if (commands > 0 && (commands > 1 || !commandIsInPlace(option.value) || option.monitor ||
+                         option.tryFirst || option.sensitive)) {
+        return error(SchemaErrorCode::MisplacedCommand);
     }
     return readAvailability(node, versions, option);
 }
@@ -388,6 +398,7 @@ bool isOptionId(std::string_view text)
 Failure readOptions(const json::Value &options, Catalog &catalog)
 {
     const auto all = options.members();
+    detail::ContentsReader contents;
     catalog.options.reserve(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
         if (!isOptionId(all[i].key)) {
@@ -401,7 +412,7 @@ Failure readOptions(const json::Value &options, Catalog &catalog)
         Option option;
         option.id = all[i].key;
         option.value = std::move(std::get<ValueSchema>(parsed));
-        if (auto failure = readRootKeywords(all[i].value, catalog.versions, option)) {
+        if (auto failure = readRootKeywords(all[i].value, catalog.versions, contents, option)) {
             return inChild(std::move(*failure), i);
         }
         catalog.options.push_back(std::move(option));

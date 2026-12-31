@@ -1,6 +1,7 @@
 #include "core/scalarcheck.h"
 
 #include "core/characters.h"
+#include "core/commandtext.h"
 
 #include <algorithm>
 #include <array>
@@ -48,13 +49,15 @@ constexpr auto kFormats = std::to_array<FormatEntry>({
     {"xkb-layouts", Format::XkbLayouts},
     {"xkb-variants", Format::XkbVariants},
     {"xkb-options", Format::XkbOptions},
+    {"command", Format::Command},
 });
 
 // The modifiers of a key combination, in the one order they can have.
 constexpr auto kModifiers = std::to_array<std::string_view>({"SUPER", "CTRL", "ALT", "SHIFT"});
 
-// Words that Hyprland takes for a modifier, so none of them is a key.
-constexpr auto kModifierWords = std::to_array<std::string_view>({
+// Words that Hyprland takes for something else, so none of them is a key: its modifiers, every
+// shortcut there is, and any key.
+constexpr auto kNoKeys = std::to_array<std::string_view>({
     "SUPER",
     "CTRL",
     "ALT",
@@ -69,6 +72,8 @@ constexpr auto kModifierWords = std::to_array<std::string_view>({
     "MOD3",
     "MOD4",
     "MOD5",
+    "ALL",
+    "CATCHALL",
 });
 
 // Whether `text` is 1 to `most` digits, without a zero in front.
@@ -92,6 +97,20 @@ bool isCountIn(std::string_view text, int low, int high)
     return number >= low && number <= high;
 }
 
+// Only a number at the start has a rule of its own: Hyprland 0.56 crashes with one that does not
+// fit in 32 bits, and cuts spaces and the word `silent` around it before it reads the number.
+bool isWorkspace(std::string_view text)
+{
+    constexpr std::string_view kMost = "2147483647";
+    constexpr std::string_view kSpaces = " \t\n";
+    text.remove_prefix(std::min(text.find_first_not_of(kSpaces), text.size()));
+    const std::string_view number = text.substr(0, text.find_first_of(kSpaces));
+    if (number.empty() || !std::ranges::all_of(number, isDigit)) {
+        return true;
+    }
+    return isCount(number, kMost.size()) && (number.size() < kMost.size() || number <= kMost);
+}
+
 // The key at the end of a combination.
 bool isKey(std::string_view text)
 {
@@ -108,7 +127,7 @@ bool isKey(std::string_view text)
     return !text.empty() && text.size() <= kMaxKeyNameLength &&
            std::ranges::all_of(text,
                                [](char c) { return isLetter(c) || isDigit(c) || c == '_'; }) &&
-           std::ranges::none_of(kModifierWords, [text](std::string_view word) {
+           std::ranges::none_of(kNoKeys, [text](std::string_view word) {
                return equalIgnoringAsciiCase(word, text);
            });
 }
@@ -372,6 +391,8 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
         return isHyprlandOption(text);
     case Format::KeyCombination:
         return isKeyCombination(text);
+    case Format::Workspace:
+        return isWorkspace(text);
     case Format::MonitorMode:
         return isMonitorMode(text);
     case Format::MonitorPosition:
@@ -388,10 +409,11 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
         return isXkbVariants(text);
     case Format::XkbOptions:
         return isXkbOptions(text);
+    case Format::Command:
+        return isCommandForm(text);
     case Format::Path:
     case Format::FontFamily:
     case Format::IconName:
-    case Format::Workspace:
     case Format::Regex:
         return true;
     }
@@ -401,14 +423,14 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
 std::optional<IssueCode> checkString(std::string_view text, const StringRules &rules)
 {
     std::size_t length = 0;
-    bool control = false;
+    bool allowed = true;
+    const bool isCommand = rules.format == Format::Command;
     const bool utf8 = forEachCodePoint(text, [&](char32_t c) {
         ++length;
-        if (isControl(c) && c != U'\t' && c != U'\n') {
-            control = true;
-        }
+        const bool ok = isCommand ? showsOnScreen(c) : !isControl(c) || c == U'\t' || c == U'\n';
+        allowed = allowed && ok;
     });
-    if (!utf8 || control) {
+    if (!utf8 || !allowed) {
         return IssueCode::BadCharacter;
     }
     if (length < rules.minLength) {

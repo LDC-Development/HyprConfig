@@ -64,6 +64,7 @@ class ValueSchemaBridge : public QObject
         XkbLayouts,
         XkbVariants,
         XkbOptions,
+        Command,
     };
     Q_ENUM(Format)
 

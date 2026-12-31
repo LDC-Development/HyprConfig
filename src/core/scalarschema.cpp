@@ -1,5 +1,6 @@
 #include "core/scalarschema.h"
 
+#include "core/commandtext.h"
 #include "core/schemakeywords.h"
 
 #include <algorithm>
@@ -333,9 +334,6 @@ std::optional<SchemaError> readStrings(const Members &members, ScalarSchema &sch
     }
     schema.string.minLength = minLength.value_or(0);
     schema.string.maxLength = maxLength.value_or(kMaxStringLength);
-    if (schema.string.minLength > schema.string.maxLength) {
-        return error(SchemaErrorCode::NoValidValue);
-    }
 
     if (const json::Value *format = members.value(Keyword::Format)) {
         if (format->kind() != json::Kind::String) {
@@ -345,6 +343,14 @@ std::optional<SchemaError> readStrings(const Members &members, ScalarSchema &sch
         if (!schema.string.format) {
             return error(SchemaErrorCode::BadKeywordValue, members.index(Keyword::Format));
         }
+    }
+    if (schema.string.format == Format::Command) {
+        // Nothing at all is no command, and the user has to be able to read it whole.
+        schema.string.minLength = std::max<std::size_t>(schema.string.minLength, 1);
+        schema.string.maxLength = std::min(schema.string.maxLength, kMaxCommandLength);
+    }
+    if (schema.string.minLength > schema.string.maxLength) {
+        return error(SchemaErrorCode::NoValidValue);
     }
     if (members.has(Keyword::Alpha) && schema.string.format != Format::Color) {
         return error(SchemaErrorCode::NotForThisType, members.index(Keyword::Alpha));

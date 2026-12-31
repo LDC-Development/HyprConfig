@@ -67,6 +67,8 @@ ValueSchemaBridge::Format toFormat(std::optional<schema::Format> format)
         return ValueSchemaBridge::XkbVariants;
     case schema::Format::XkbOptions:
         return ValueSchemaBridge::XkbOptions;
+    case schema::Format::Command:
+        return ValueSchemaBridge::Command;
     }
     return ValueSchemaBridge::NoFormat;
 }

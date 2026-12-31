@@ -39,6 +39,7 @@ import json
 import math
 import re
 import sys
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,6 +57,7 @@ MAX_JSON_DEPTH = 32
 MAX_NESTING = 3
 MAX_CONDITION_DEPTH = 3
 MAX_STRING_LENGTH = 4096
+MAX_COMMAND_LENGTH = 1000
 MAX_SAFE_INTEGER = 2**53 - 1
 MAX_VERSION_PART = 2**32 - 1
 
@@ -506,11 +508,12 @@ XKB_RES = {
     "xkb-options": re.compile(r"([A-Za-z0-9_:+.-]{1,64}(,[A-Za-z0-9_:+.-]{1,64})*)?"),
 }
 
-# The modifiers of a key combination, in the one order they can have, and every word that Hyprland
-# takes for a modifier.
+# The modifiers of a key combination, in the one order they can have.
 MODIFIERS = ("SUPER", "CTRL", "ALT", "SHIFT")
-MODIFIER_WORDS = frozenset(
+# No key: what Hyprland takes for a modifier, for every shortcut there is, or for any key.
+NO_KEYS = frozenset(
     (*MODIFIERS, "CONTROL", "CAPS", "WIN", "LOGO", "META", *(f"MOD{i}" for i in range(1, 6)))
+    + ("ALL", "CATCHALL")
 )
 
 
@@ -537,7 +540,36 @@ def is_key_combination(text: str) -> bool:
         return False
     if number := KEY_NUMBER_RE.fullmatch(key):
         return (272 if number[1] == "mouse" else 1) <= int(number[2]) <= 65535
-    return bool(KEY_RE.fullmatch(key)) and key.upper() not in MODIFIER_WORDS
+    return bool(KEY_RE.fullmatch(key)) and key.upper() not in NO_KEYS
+
+
+# Only a number at the start has a rule of its own: Hyprland 0.56 crashes with one that does not fit
+# in 32 bits, and cuts spaces and the word `silent` around it before it reads the number.
+def is_workspace(text: str) -> bool:
+    number = re.match(r"[ \t\n]*([0-9]+)(?![^ \t\n])", text)
+    if not number:
+        return True
+    return number[1][0] != "0" and len(number[1]) <= 10 and int(number[1]) <= 2147483647
+
+
+# Letters, marks and symbols for Unicode, but nothing on the screen.
+BLANK_RANGES = (
+    (0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2800, 0x2800),
+    (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xFFFC, 0xFFFC), (0x13441, 0x13442),
+    (0x16FE4, 0x16FE4), (0x1D159, 0x1D159), (0xE0100, 0xE01EF),
+)
+
+
+def shows_on_screen(ch: str) -> bool:
+    if ch == " ":
+        return True
+    return unicodedata.category(ch)[0] not in "ZC" \
+        and not any(first <= ord(ch) <= last for first, last in BLANK_RANGES)
+
+
+# Hyprland reads what is between a `[` at the start and the next `]` as rules for the window.
+def is_command_form(text: str) -> bool:
+    return text[:1] not in ("", " ", "[") and text[-1] != " "
 
 
 def is_line(text: str, limit: int) -> bool:
@@ -573,9 +605,11 @@ def matches_format(text: str, name: str | None, alpha: bool = True) -> bool:
     checks = {
         "hyprland-option": is_hyprland_option,
         "key-combination": is_key_combination,
+        "workspace": is_workspace,
         "input-device": is_input_device,
         "global-shortcut": is_global_shortcut,
         "environment-value": is_environment_value,
+        "command": is_command_form,
     }
     if name in checks:
         return checks[name](text)
@@ -603,11 +637,14 @@ Issue = tuple[Path_, str]  # where inside the value, and the issue code of ui-br
 
 
 def string_issue(text: str, rules: dict[str, Any], format_name: str | None) -> str | None:
-    if any(is_control(ch) and ch not in "\t\n" for ch in text):
+    is_command = format_name == "command"
+    if not all(shows_on_screen(ch) for ch in text) if is_command \
+            else any(is_control(ch) and ch not in "\t\n" for ch in text):
         return "BadCharacter"
-    if len(text) < rules.get("minLength", 0):
+    if len(text) < max(rules.get("minLength", 0), 1 if is_command else 0):
         return "TooShort"
-    if len(text) > rules.get("maxLength", MAX_STRING_LENGTH):
+    if len(text) > min(rules.get("maxLength", MAX_STRING_LENGTH),
+                       MAX_COMMAND_LENGTH if is_command else MAX_STRING_LENGTH):
         return "TooLong"
     if not matches_format(text, format_name, rules.get("x-alpha", True)):
         return "BadFormat"
@@ -964,6 +1001,10 @@ class Nodes:
                 yield Problem(where, "the bounds leave no valid value")
         for rules, place in ((node, where),
                              (node.get("propertyNames", {}), step(where, "propertyNames"))):
+            longest = MAX_COMMAND_LENGTH if rules.get("format") == "command" else MAX_STRING_LENGTH
+            if rules.get("minLength", 0) > longest:
+                yield Problem(step(place, "minLength"), f"greater than {longest}")
+                continue
             for low, high, limit in (("minLength", "maxLength", MAX_STRING_LENGTH),
                                      ("minItems", "maxItems", None),
                                      ("minProperties", "maxProperties", None)):
@@ -1267,6 +1308,36 @@ class DocumentChecker:
             if key in item:
                 yield from check_text(item[key], step(where, key), long=long)
 
+    # A command that the user chooses (section 5.3): only in the items of the option's own list, and
+    # never one in the schema itself.
+
+    def _commands(self, option: dict[str, Any]) -> int:
+        return sum(node.get("format") == "command" for node in self.nodes.below(option))
+
+    def _command(self, option: dict[str, Any], where: str) -> Iterator[Problem]:
+        count = self._commands(option)
+        if count == 0:
+            return
+        values = self.nodes.values
+        items = values.resolve(option).get("items", {})
+        item = values.resolve(items) if values.can_resolve(items) else {}
+        fields = {name: child for name, child in item.get("properties", {}).items()
+                  if values.format_of(child) == "command"}
+        if len(fields) != 1 or count != 1:
+            yield Problem(where, "a command can only be one field of the items of an option's list")
+            return
+        name, child = next(iter(fields.items()))
+        both = (child, values.resolve(child))
+        defaults = [*option.get("default", values.resolve(option).get("default", [])),
+                    items.get("default", item.get("default", {}))]
+        if any("default" in node or "enum" in node or node.get("x-executes") for node in both) \
+                or any(name in value for value in defaults if isinstance(value, dict)):
+            yield Problem(where, "a schema never has a command itself")
+        elif option.get("x-sensitive") or option.get("x-tryFirst") \
+                or "monitor" in option.get("x-scopes", []):
+            yield Problem(where, "the user has to see a command and confirm it, so it can't be "
+                                 "sensitive, tried first or set for one monitor")
+
     # The keywords of an option's root (sections 4, 8 and 11.2)
 
     def _option(self, option: dict[str, Any], where: str) -> Iterator[Problem]:
@@ -1274,6 +1345,7 @@ class DocumentChecker:
         yield from self._since_until(option, where)
         if option.get("x-tryFirst") and "monitor" in option.get("x-scopes", []):
             yield Problem(step(where, "x-tryFirst"), "only allowed with just the global scope")
+        yield from self._command(option, where)
         if "x-deprecation" in option:
             place = step(where, "x-deprecation")
             if option.get("deprecated") is not True:
@@ -1392,8 +1464,9 @@ class DocumentChecker:
             yield Problem(step(where, "location"),
                           f"is a location for the {location['scope']} scope")
             return
-        if option.get("x-tryFirst") and not location.get("joins"):
-            yield Problem(step(where, "location"), "does not join, so x-tryFirst is not allowed")
+        if (option.get("x-tryFirst") or self._commands(option)) and not location.get("joins"):
+            yield Problem(step(where, "location"),
+                          "does not join, so x-tryFirst and commands are not allowed")
             return
         in_keys = location.get("monitorsIn") == "keys"
         if path.count(MONITOR_PLACEHOLDER) != (1 if in_keys else 0):
@@ -1459,7 +1532,8 @@ class DocumentChecker:
         """Where each option is stored, in the order of the options."""
         return [
             BoundPlace(name, scope, location["pathRoot"], place["path"],
-                       any(node.get("x-executes") for node in self.nodes.below(option)))
+                       any(node.get("x-executes") or node.get("format") == "command"
+                           for node in self.nodes.below(option)))
             for name, option in self.options.items()
             for scope, place in self.bindings.get(name, {}).items()
             if scope != "colorEncoding"

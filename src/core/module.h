@@ -271,6 +271,12 @@ class Module : public QObject
     [[nodiscard]] virtual bool isListed(std::span<const std::string> path,
                                         const json::Value &item) const;
 
+    // Whether a command that the user chose, in this item of an option, also runs while the screen
+    // is locked. Then the user has to know that before it is saved (bridge contract §8.5). By
+    // default it does not.
+    [[nodiscard]] virtual bool worksOnLockScreen(std::span<const std::string> path,
+                                                 const json::Value &item) const;
+
     // Tells the target what was written, when it needs that. The answer is one applied(), later
     // and never from in here. Only ModuleCall (core/modulecall.h) calls this.
     virtual void apply(const SaveReport &report) = 0;

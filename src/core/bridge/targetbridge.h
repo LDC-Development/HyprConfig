@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/backupstore.h"
+#include "core/bridge/chosencommandbridge.h"
 #include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/offersbridge.h"
@@ -264,8 +265,14 @@ class TargetBridge : public QObject
     Q_INVOKABLE hyprconfig::bridge::EditResultValue restoreBackup(const QString &id);
     // `choices` has an object for each migration to run, with its `id` and a Migration.Choice.
     Q_INVOKABLE hyprconfig::bridge::EditResultValue applyMigrations(const QVariantList &choices);
-    // This one is no operation: it is done at once.
+    // These two are no operations: they are done at once.
     Q_INVOKABLE hyprconfig::bridge::EditResultValue acceptChangedOwnFile();
+    // The user saw each of these commands whole, and wants them saved (§8.5). Each entry has to be
+    // one that commandsToConfirm() has now, or none of them counts.
+    Q_INVOKABLE hyprconfig::bridge::EditResultValue confirmCommands(const QVariantList &commands);
+    // The commands that keep a save or a migration from starting, each of them once.
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::ChosenCommandValue>
+    commandsToConfirm() const;
 
     // Trying the unsaved changes of the options with Option.tryFirst before they are saved (§8.4),
     // in targettrial.cpp. The target is busy until tryEnded().

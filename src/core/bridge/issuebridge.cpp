@@ -157,6 +157,7 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
     const auto text = [&detail](const QString &without, const QString &with) {
         return detail.isEmpty() ? without : with.arg(detail);
     };
+    const bool isCommand = node != nullptr && node->format() == ValueSchemaBridge::Command;
     switch (code) {
     case IssueCode::WrongType:
         return tr("This value has the wrong type.");
@@ -178,9 +179,14 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
     case IssueCode::NotAllowed:
         return tr("This value is not one of the choices.");
     case IssueCode::BadFormat:
-        return tr("This text does not have the expected form.");
+        return isCommand
+                   ? tr("A command can't start with \"[\", and there can be no space before or "
+                        "after it.")
+                   : tr("This text does not have the expected form.");
     case IssueCode::BadCharacter:
-        return tr("This text has a character that is not allowed.");
+        return isCommand ? tr("This command has a character that does not show on the screen, such "
+                              "as a line break or a special space.")
+                         : tr("This text has a character that is not allowed.");
     case IssueCode::NotFinite:
         return tr("This is not a finite number.");
     case IssueCode::TooFewItems:
@@ -255,6 +261,9 @@ QString IssueValue::messageOf(IssueCode code, const ValueSchemaBridge *node)
                   "away.");
     case IssueCode::RefusedByTarget:
         return tr("The program does not accept a part of what is saved here.");
+    case IssueCode::CommandNotConfirmed:
+        return tr("There is a command that you have not confirmed, so nothing was changed. Check "
+                  "it first.");
     case IssueCode::BackupFailed:
         return tr("The backup could not be made, so nothing was changed.");
     case IssueCode::ReadFailed: // that of a file has its name

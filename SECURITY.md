@@ -17,5 +17,10 @@ Especially interesting:
 
 - Anything that makes HyprConfig write executable Lua from schema, data or user text.
 - Escaping bugs in the Lua writer.
+- A command in a file that HyprConfig wrote and that the user never saw and confirmed, or that they saw
+  in another way than it is.
 - Ways to make the privileged helper do something outside its fixed operations.
 - Commands launched through a shell instead of an argument list.
+
+A command that the user chose for a shortcut or for the start of Hyprland, and confirmed, is not a
+security problem, whatever it does. Hyprland runs it as it runs a line that they wrote themselves.

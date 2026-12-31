@@ -2,6 +2,7 @@
 
 #include "core/backupstore.h"
 #include "core/issue.h"
+#include "core/itemcommands.h"
 #include "core/json.h"
 #include "core/migrate.h"
 #include "core/module.h"
@@ -212,6 +213,20 @@ class TargetStore
     [[nodiscard]] std::vector<PendingMigration>
     migrations(std::span<const schema::SchemaFile> schemas) const;
 
+    // The commands that a save of these changes would put into a file of HyprConfig, and that the
+    // user has not confirmed (ui-bridge §8.5). Each of them once. Without changes, those of the
+    // files as they are, which a migration writes again.
+    //
+    // What the file already runs needs no new yes, as long as the file is still the one that the
+    // app wrote. The app's own state does not count: it is a file like any other, and a command
+    // that is only there is one that the user never saw.
+    [[nodiscard]] std::vector<ChosenCommand>
+    commandsToConfirm(std::span<const ValueChange> changes) const;
+    // The user has seen the whole command and wants it. It holds until something was written, or
+    // until forgetConfirmed().
+    void confirm(ChosenCommand command) { m_confirmed.push_back(std::move(command)); }
+    void forgetConfirmed() { m_confirmed.clear(); }
+
     // Runs the chosen migrations, and leaves the others alone (applyMigrations()). A file that this
     // creates can be read by nobody who could not read all the files that the migrations change,
     // because a value may come from any of them. The files are
@@ -320,6 +335,13 @@ class TargetStore
 
     // Checks the changes, and puts them in the values of their files.
     [[nodiscard]] Changed change(std::span<const ValueChange> changes) const;
+    // The commands that the file has with these values, and those that it runs now.
+    [[nodiscard]] std::vector<WrittenCommand> commandsWith(const FileId &id,
+                                                           const json::Value &values) const;
+    [[nodiscard]] std::vector<ChosenCommand> commandsNow(const FileId &id) const;
+    // commandsToConfirm() for one file that will hold these values.
+    [[nodiscard]] std::vector<ChosenCommand> unconfirmedIn(const FileId &id,
+                                                           const json::Value &values) const;
     // The steps of a save. Each says why it stops, and then nothing was written, or it was put
     // back.
     [[nodiscard]] StoreResult write(std::vector<NewFile> files, BackupReason reason);
@@ -347,6 +369,7 @@ class TargetStore
     // For each file of HyprConfig that something else changed, which version of it (versionOf()).
     std::map<FileId, std::string> m_asked;           // the user was asked about, by the last save
     std::map<FileId, std::string> m_accepted;        // the user agreed to replace
+    std::vector<ChosenCommand> m_confirmed;          // by the user, and not written yet
     std::vector<std::filesystem::path> m_newFolders; // since the app started
 };
 

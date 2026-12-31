@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, bridge version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30). |
-| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). 6. Lists such as monitors and shortcuts, the modes of each monitor, the files that HyprConfig writes, and the names of keyboard layouts (§4.1, §5.1, §5.4 to §5.7, §6.2, §6.9, §7, §8.1, §8.4, §9.4, §13, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188), [#189](https://github.com/LDC-Development/HyprConfig/issues/189), [#203](https://github.com/LDC-Development/HyprConfig/issues/203) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). It only adds members, so the bridge version stays 1 (§19). |
+| **Amendments** | 1. Values set outside HyprConfig (§5.1, §6.3, §6.8, §13, §17; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). It only adds properties and enum values, so the bridge version stays 1 (§19). 2. Search also matches option ids, and what several words do is written down (§5.3). Existing QML keeps working, so the bridge version stays 1. 3. Wording after the first code (§5.1, §5.2, §6.8, §8.1, §9.4, §10.3, §11): when a file of HyprConfig counts as changed, what a save checks, and when a migration does not run. No member changes, so the bridge version stays 1. 4. Additions the UI and the Caelestia module need (§5.1, §5.5, §6.4, §6.5, §6.7, §8.2, §9.4, §11; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)): `revertIn()`, `disabledHint`, `readOnlyFiles`, `FileReadOnly`, `NewFileAtRisk` and `deletesCommand`, and what `restartOptions` holds. Existing QML keeps working, so the bridge version stays 1. 5. Who adds `OwnFileNotLoaded`, and what its message says (§5.1), when the core asks again (§6.8), the reason and code `OldConfigFormat` for a Hyprland that still uses `hyprland.conf` (§5.1, §5.2, §9.4), how `Core.language` is chosen (§12), and what Hyprland's source says about the first three (§17). It only adds enum values, so the bridge version stays 1 (§19). 6. Lists such as monitors and shortcuts, the modes of each monitor, the files that HyprConfig writes, and the names of keyboard layouts (§4.1, §5.1, §5.4 to §5.7, §6.2, §6.9, §7, §8.1, §8.4, §9.4, §13, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188), [#189](https://github.com/LDC-Development/HyprConfig/issues/189), [#203](https://github.com/LDC-Development/HyprConfig/issues/203) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). It only adds members, so the bridge version stays 1 (§19). 7. Migrations are refused for an untested version that the user has not confirmed, as a save is (§5.2, §11). 8. Commands that the user chose: they are confirmed before a save (§7, §8.1, §8.4, §8.5, §9.4, §11, §13; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). It only adds members, so the bridge version stays 1 (§19). |
 | **Bridge version** | 1 |
 | **Connects** | Core (C++, `src/core/`, owner Nullzeiger) ↔ UI (QML, `qml/`, owner Cmos) |
 | **Depends on** | [`schema-format.md`](schema-format.md), format version 1 (unchanged by this contract) |
@@ -110,7 +110,7 @@ Core                                   singleton (§4)
 | `Target` | object | The whole app run. |
 | `OptionPage`, `OptionSection`, `Option`, `ValueSchema` | objects | From the moment the target's status first becomes `Ready` until the app quits. In bridge version 1 a target loads its schema once per app run. |
 | `Monitor`, `Conflict`, `Migration`, `Backup` | objects | Until the list that holds them changes. QML MUST NOT keep a reference to one after that list's change signal. The core deletes each object that left the list with `deleteLater()`, after it emitted that signal, so a delegate that is being torn down never touches a deleted object. |
-| `editResult`, `issue`, `operationResult` | value types | Copies, like any QML value type. |
+| `editResult`, `issue`, `operationResult`, `chosenCommand` and the other names in lowercase | value types | Copies, like any QML value type. |
 
 **Lists.** Every list is a QML `list<T>` property with a change signal. When a list changes,
 the core replaces the whole list, and a `Repeater` or `ListView` built on it is rebuilt. That
@@ -283,7 +283,7 @@ What the UI does in each state:
 | `versionState` | UI |
 |---|---|
 | `VersionExact` | Nothing special. |
-| `VersionUntested` | Shows a warning with the detected version and the schema range. Saving is refused with `UntestedVersion` until the user confirms (§8.1). |
+| `VersionUntested` | Shows a warning with the detected version and the schema range. Saving is refused with `UntestedVersion` until the user confirms (§8.1), and so are migrations (§11). |
 | `VersionUnsupported` | The status is `Unsupported`. The UI explains why, from `unsupportedReason` and `problems`, and offers nothing to change. |
 
 **`OldConfigFormat`.** Hyprland 0.56 still takes the old `hyprland.conf` when there is no
@@ -777,7 +777,7 @@ nodes. Properties that do not apply to a node's kind are `undefined`, empty or `
 | `enumValues` | `list<var>` | The allowed values, or empty when the node has no `enum`. |
 | `enumLabels`, `enumDescriptions` | `list<string>` | Translated, same order as `enumValues`. `enumDescriptions` MAY be empty. |
 | `enumCaseInsensitive` | `bool` | `x-enumCaseInsensitive`. |
-| `format` | `ValueSchema.Format` | `NoFormat`, `Color`, `Path`, `FontFamily`, `IconName`, `MonitorName`, `Workspace`, `Identifier`, `HyprlandOption`, `Regex`, `KeyCombination`, `MonitorMode`, `MonitorPosition`, `InputDevice`, `GlobalShortcut`, `EnvironmentValue`, `XkbLayouts`, `XkbVariants` or `XkbOptions` (schema contract §5.3). |
+| `format` | `ValueSchema.Format` | `NoFormat`, `Color`, `Path`, `FontFamily`, `IconName`, `MonitorName`, `Workspace`, `Identifier`, `HyprlandOption`, `Regex`, `KeyCombination`, `MonitorMode`, `MonitorPosition`, `InputDevice`, `GlobalShortcut`, `EnvironmentValue`, `XkbLayouts`, `XkbVariants`, `XkbOptions` or `Command` (schema contract §5.3). |
 | `alpha` | `bool` | For colors: the value has an alpha channel (`x-alpha`). |
 | `minimum`, `maximum` | `var` | The lower and upper bound, or `undefined`. The core folds `exclusiveMinimum` and `exclusiveMaximum` into these. |
 | `minimumExclusive`, `maximumExclusive` | `bool` | The bound itself is not allowed. |
@@ -834,7 +834,8 @@ Pure helpers (they read only their arguments, so they are safe in bindings):
 
 - `ok` is `true`: the save started. `busy` becomes `true`, and `operationFinished` follows.
 - `ok` is `false`: nothing started. The issues say why: `TargetNotReady`, `Busy`,
-  `NothingToSave`, `UnresolvedConflicts` (§10.2), `UntestedVersion` (§5.2) or `NotTried` (§8.4).
+  `NothingToSave`, `UnresolvedConflicts` (§10.2), `UntestedVersion` (§5.2), `NotTried` (§8.4) or
+  `CommandNotConfirmed` (§8.5).
 
 Then the core, for every file the save would write:
 
@@ -929,8 +930,8 @@ also goes away when the window can't be seen or used.
 | `tryEnded(kept: bool, issues: list<issue>)` | signal | It is over: kept, or taken back. |
 
 1. `tryChanges()` is refused with `TargetNotReady`, `Busy`, `NothingToTry` (no such edits),
-   `UnresolvedConflicts` or `UntestedVersion`. Otherwise `trying` and `busy` become `true`, and the
-   module gives the values to the target. **No file is written.**
+   `UnresolvedConflicts`, `UntestedVersion` or `CommandNotConfirmed` (§8.5). Otherwise `trying` and
+   `busy` become `true`, and the module gives the values to the target. **No file is written.**
 2. When the target takes them, the core counts down from 15 seconds. When it does not, the core takes
    back what it can and emits `tryEnded(false, …)` with `TryFailed`.
 3. `keepTried()` ends the countdown, emits `tryEnded(true, [])` and starts a save of all unsaved edits
@@ -949,6 +950,47 @@ also goes away when the window can't be seen or used.
   latest when it restarts.
 - A general control MUST NOT edit an option with `tryFirst`. Only a page that offers the trial does. Until
   there is one, the schema marks the option `readOnly`.
+
+### 8.5 Commands that the user chose
+
+A command in a field with the format `Command` runs on the user's computer. So nothing is written before
+they have seen all of it and said yes. This holds for each way to choose one: typed, picked from the
+installed programs, or picked from the ready-made ones.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `commandsToConfirm()` | method, returns `list<chosenCommand>` | The commands that keep a save from starting: those that it would put into the file, and that the user has not confirmed. Each of them once. |
+| `confirmCommands(commands: list<chosenCommand>)` | method, returns `editResult` | The user saw these commands whole, and wants them. Refused with `TargetNotReady`, with `Busy`, and with `CommandNotConfirmed` when one of them is not in `commandsToConfirm()` now. Then none of them counts. |
+
+`chosenCommand` is a value type:
+
+| Property | Type | Meaning |
+|---|---|---|
+| `command` | `string` | All of it. |
+| `option` | `Option` | The option it is in. |
+| `item` | `int` | The index of its item in the option's list. |
+| `onLockScreen` | `bool` | It also works while the screen is locked. The UI MUST say so. |
+
+1. `save()`, `tryChanges()` and `applyMigrations()` are refused with `CommandNotConfirmed` while
+   `commandsToConfirm()` has something.
+2. The UI shows each of these commands, asks, and gives the same list to `confirmCommands()`. Then it
+   does the same again.
+
+- **What a yes is for:** one text in one option. It holds for the same text in another place of the
+  list, on other keys or with another note. It does not hold for any other text, and not once the
+  command also works on the lock screen, unless it did when the user said yes.
+- **What the target's file already runs needs no new yes.** The core makes the lines of the saved items
+  again and looks for them in the file. This only counts while the file is as HyprConfig wrote it
+  (§10.3). When something else changed it, or it is gone, the core asks about all of its commands.
+- **The app's own state is no yes.** It is a file like any other. A command that is only there is one
+  that the user never saw, so the next save asks about it, also when it is for another option.
+- A yes holds until the next save, migration or undo has written, or until `discardChanges()`.
+- An item that is not written, such as one that is turned off, needs no yes until it is.
+- Right before it writes, the core checks every command again, for a save and for a migration. With one
+  that is not confirmed, such as when something else changed the file in the meantime, nothing is
+  written, and the outcome is `Failed` with `CommandNotConfirmed`.
+- An undo does not ask: it brings back a backup as it was.
+- The core never runs a command.
 
 ---
 
@@ -1008,10 +1050,10 @@ The list can grow (§19). Codes are grouped here only for reading.
 
 | Group | Codes |
 |---|---|
-| Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
+| Value checks (schema contract §5) | `WrongType`, `BelowMinimum`, `AboveMaximum`, `TooShort`, `TooLong`, `NotAllowed` (not in `enum`), `BadFormat`, `BadCharacter` (control characters, schema contract §5.2, and in a command everything that does not show on the screen, §5.3), `NotFinite`, `TooFewItems`, `TooManyItems`, `DuplicateItem`, `MissingField`, `BadKey`, `DuplicateKey`, `TooFewEntries`, `TooManyEntries` |
 | Edits | `ReadOnly`, `Command`, `CommandInside`, `NotInScope`, `NotAvailable`, `NotOrdered`, `BadPath` (also from a save, §8.1), `NoSuchOption`, `NoMonitorScope`, `UnsupportedMonitor` |
 | Target state | `TargetNotReady`, `Busy`, `NotUntested`, `NotInstalled`, `NotDetected`, `TooOld`, `NoSchema`, `OldConfigFormat`, `SchemaInvalid`, `ReadFailed`, `ParseFailed`, `FileTooLarge`, `OwnFileNotLoaded`, `NewFileAtRisk`, `SetElsewhere` and `RefusedByTarget` (notices, §5.1), `FileReadOnly` (§6.4) |
-| Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice`, `NotTried`, `NothingToTry` and `TryFailed` (§8.4) |
+| Operations | `NothingToSave`, `UnsavedChanges`, `UnresolvedConflicts`, `UntestedVersion`, `OwnFileChanged`, `ChangedOnDisk`, `BackupFailed`, `WriteFailed`, `ReloadFailed`, `NoSuchBackup`, `NoSuchMigration`, `NoSuchConflict`, `BadChoice`, `NotTried`, `NothingToTry` and `TryFailed` (§8.4), `CommandNotConfirmed` (§8.5) |
 
 ---
 
@@ -1103,7 +1145,8 @@ The core knows that a key holds a command when its path overlaps that of an opti
 Rules:
 
 - `applyMigrations` is refused with `UnsavedChanges` while the target has unsaved edits, with
-  `Busy`, and with `NoSuchMigration` or `BadChoice` for a wrong entry. Then nothing runs.
+  `UntestedVersion` and `CommandNotConfirmed` as a save is (§5.2, §8.5), with `Busy`, and with
+  `NoSuchMigration` or `BadChoice` for a wrong entry. Then nothing runs.
 - It is an operation of its own (§9.3, `Migrate`): one backup (reason `Migrate`), then the
   chosen migrations in order, then the result is applied as in §8.2. Migrations that are not
   in `choices` are left alone and stay in the list.
@@ -1148,6 +1191,11 @@ Rules:
   where §6.6 forbids it, and explain why on screen.
 - Of a group, show only the fields in `fieldsFor()` (§7).
 - Edit an option with `tryFirst` only on a page that offers the trial (§8.4).
+- Before the user confirms a command that they chose, show all of it as plain text, never cut, and say
+  when it also works on the lock screen (§8.5). Never confirm one on your own.
+- Show a command from left to right, whatever letters it has: put U+202D in front of it, only on the
+  screen. Otherwise a Hebrew or Arabic letter turns the words around it, and the user reads another order
+  than the one that runs.
 - Treat every value from a property as a copy. Change values only through the edit methods.
 - Convert colors with `Core.toColor` and `Core.fromColor`.
 - Show `message` for any issue, including codes the UI does not know, and treat an enum value

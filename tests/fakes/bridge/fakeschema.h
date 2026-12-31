@@ -145,6 +145,7 @@ class FakeValueSchema : public QObject
         XkbLayouts,
         XkbVariants,
         XkbOptions,
+        Command,
     };
     Q_ENUM(Format)
     enum Unit : std::uint8_t

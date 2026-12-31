@@ -629,6 +629,76 @@ TargetStore::itemsAt(std::span<const std::size_t> lines) const
     return places;
 }
 
+// ---- commands ----------------------------------------------------------------------------------
+
+std::vector<WrittenCommand> TargetStore::commandsWith(const FileId &id,
+                                                      const json::Value &values) const
+{
+    const Group &group = m_groups[id.group];
+    if (!group.state.has_value()) {
+        return {}; // a command is only ever in a file of HyprConfig (schema-format.md §5.3)
+    }
+    return writtenCommands(m_module, pathForModule(id),
+                           valuesToRender(m_schema, m_module.info().locations, m_version,
+                                          group.pathRoot, values, id.monitor));
+}
+
+std::vector<ChosenCommand> TargetStore::commandsNow(const FileId &id) const
+{
+    const auto known = m_files.find(id);
+    if (known == m_files.end()) {
+        return {};
+    }
+    std::vector<WrittenCommand> commands = commandsWith(id, known->second.values);
+    if (commands.empty()) {
+        return {};
+    }
+    const auto now = json::readFile(pathOfFile(id), configFileLimits.maxBytes);
+    const auto *text = std::get_if<std::string>(&now);
+    const bool isOurs =
+        known->second.hasState && text != nullptr && textHashOf(*text) == known->second.textHash;
+    return isOurs ? commandsAlsoIn(*text, std::move(commands)) : std::vector<ChosenCommand>();
+}
+
+std::vector<ChosenCommand> TargetStore::unconfirmedIn(const FileId &id,
+                                                      const json::Value &values) const
+{
+    std::vector<ChosenCommand> unconfirmed;
+    std::vector<WrittenCommand> commands = commandsWith(id, values);
+    if (commands.empty()) {
+        return unconfirmed;
+    }
+    std::vector<ChosenCommand> seen = commandsNow(id);
+    seen.insert(seen.end(), m_confirmed.begin(), m_confirmed.end());
+    for (WrittenCommand &one : commands) {
+        if (std::ranges::none_of(
+                seen, [&one](const ChosenCommand &other) { return other.covers(one.command); })) {
+            seen.push_back(one.command);
+            unconfirmed.push_back(std::move(one.command));
+        }
+    }
+    return unconfirmed;
+}
+
+std::vector<ChosenCommand>
+TargetStore::commandsToConfirm(std::span<const ValueChange> changes) const
+{
+    std::vector<ChosenCommand> all;
+    const auto add = [this, &all](const FileId &id, const json::Value &values) {
+        std::ranges::move(unconfirmedIn(id, values), std::back_inserter(all));
+    };
+    if (changes.empty()) {
+        for (const auto &[id, known] : m_files) {
+            add(id, known.values);
+        }
+        return all;
+    }
+    for (const NewFile &file : change(changes).files) {
+        add(file.id, file.values);
+    }
+    return all;
+}
+
 std::optional<std::string> TargetStore::textOf(const FileId &id, const json::Value &values) const
 {
     const Group &group = m_groups[id.group];
@@ -805,6 +875,19 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
 {
     StoreResult result;
     result.outcome = StoreOutcome::Done;
+    for (const NewFile &file : files) {
+        for (const ChosenCommand &one : unconfirmedIn(file.id, file.values)) {
+            result.outcome = StoreOutcome::Failed;
+            result.issues.push_back({
+                .code = IssueCode::CommandNotConfirmed,
+                .path = {one.item},
+                .optionId = m_schema.catalog.options[one.option].id,
+            });
+        }
+    }
+    if (result.outcome == StoreOutcome::Failed) {
+        return result;
+    }
     if (!files.empty()) {
         Plan plan;
         if (auto refused = this->plan(std::move(files), plan)) {
@@ -830,6 +913,7 @@ StoreResult TargetStore::write(std::vector<NewFile> files, BackupReason reason)
         findReadOnly();
         m_asked.clear();
         m_accepted.clear();
+        m_confirmed.clear(); // the file has them now
         result.backupId = std::move(backup.id);
         result.report.files = std::move(plan.files);
     }
@@ -1066,6 +1150,7 @@ StoreResult TargetStore::restore(std::string_view id)
     }
     m_asked.clear();
     m_accepted.clear();
+    m_confirmed.clear();
     load();
     addApply(result, m_schema.catalog, differences(before.values, values().values));
     for (const Restored &file : files) {

@@ -522,6 +522,14 @@ hyprconfig_set_compile_options(tst_targetoperations)
 
 add_test(NAME targetoperations COMMAND tst_targetoperations)
 
+qt_add_executable(tst_chosencommands tst_chosencommands.cpp fakemodule.h)
+target_link_libraries(tst_chosencommands PRIVATE
+    hyprconfig_bridge hyprconfig_bridgeplugin Qt6::Test
+)
+hyprconfig_set_compile_options(tst_chosencommands)
+
+add_test(NAME chosencommands COMMAND tst_chosencommands)
+
 qt_add_executable(tst_targettrial tst_targettrial.cpp fakemodule.h)
 target_link_libraries(tst_targettrial PRIVATE hyprconfig_bridge Qt6::Test)
 hyprconfig_set_compile_options(tst_targettrial)

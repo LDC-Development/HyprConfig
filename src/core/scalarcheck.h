@@ -63,6 +63,7 @@ enum class Format : std::uint8_t
     XkbLayouts,
     XkbVariants,
     XkbOptions,
+    Command,
 };
 
 // The format named `name` exactly as the contract writes it (`color`, `font-family`, …), or
@@ -119,8 +120,7 @@ enum class Format : std::uint8_t
 
 // §5.3 `xkb-layouts`, `xkb-variants` and `xkb-options`: codes of keyboard layouts such as `br`, of
 // a variant for each of them, or empty for none, and of options such as `grp:alt_shift_toggle`,
-// with a
-// `,` between them. An empty text is none. Syntax only: the system may not know a code.
+// with a `,` between them. An empty text is none. Syntax only: the system may not know a code.
 [[nodiscard]] bool isXkbLayouts(std::string_view text);
 [[nodiscard]] bool isXkbVariants(std::string_view text);
 [[nodiscard]] bool isXkbOptions(std::string_view text);
@@ -128,9 +128,9 @@ enum class Format : std::uint8_t
 // Whether `text` is strict UTF-8 of 1 to `most` code points, none of them a control character.
 [[nodiscard]] bool isLine(std::string_view text, std::size_t most);
 
-// Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name`, `workspace` and
-// `regex` have no syntax of their own (only the string rules apply), so they always match.
-// `alpha` only matters for Format::Color.
+// Whether `text` has the syntax of `format`. `path`, `font-family`, `icon-name` and `regex` have no
+// syntax of their own (only the string rules apply), so they always match. `alpha` only matters for
+// Format::Color. For `command`, see also core/commandtext.h: checkString() looks at its characters.
 [[nodiscard]] bool matchesFormat(std::string_view text, Format format, bool alpha);
 
 // The keywords of a string node that a value is checked against.

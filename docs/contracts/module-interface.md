@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Status** | Approved, interface version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127). |
-| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. 5. `itemsAt()` takes all the lines at once, in the place of `itemAt()` (§4, §5.3). |
+| **Amendments** | 1. Wording after the first code (§2, §3.3, §6, §8). Nothing changes for a module. 2. How the UI shows `needRestart`, and when a module adds `NewFileAtRisk` (§5.2). 3. Values set outside HyprConfig (§2, §5.3, §6, §7, §8; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). A module without them changes nothing, so the interface version stays 1. 4. Lists such as monitors and shortcuts: locations that join, what the program has of them, errors that it reports for HyprConfig's file, and trying a change (§2, §4, §5.3, §5.4, §6, §7; issue [#188](https://github.com/LDC-Development/HyprConfig/issues/188)). A module without them changes nothing, so the interface version stays 1. 5. `itemsAt()` takes all the lines at once, in the place of `itemAt()` (§4, §5.3). 6. Commands that the user chose (§4, §7; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). A module without them changes nothing, so the interface version stays 1. |
 | **Interface version** | 1 |
 | **Connects** | Core (`src/core/`, owner Nullzeiger) ↔ modules (`src/modules/hyprland/`, owner Nullzeiger; `src/modules/caelestia/`, owner Cmos) |
-| **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 10; [`ui-bridge.md`](ui-bridge.md), bridge version 1, with amendment 6 |
+| **Depends on** | [`schema-format.md`](schema-format.md), format version 1, with amendment 12; [`ui-bridge.md`](ui-bridge.md), bridge version 1, with amendment 8 |
 
 A **module** is the part of HyprConfig that knows one target: Hyprland, or a shell such as
 Caelestia. This contract says what a module tells the core, what the core does for it, and what
@@ -154,6 +154,16 @@ What `render` gets and gives:
   each item into a call of its own. The function and the names of its fields are fixed text in the
   module, picked by the names in the item. No name from a value is ever written. An item that can't
   be written, such as an action without the value it needs, is left out.
+
+- **A command that the user chose** (`format: command`, schema contract §5.3) goes only into a call that
+  runs it, as one escaped string, in one of the fixed forms of `CLAUDE.md`, "Commands chosen by the
+  user". The module never changes it, never joins it with anything and never runs it.
+  - `StoredValue::commandField` names the field that has it. The core asks the user about that field and
+    about nothing else (bridge contract §8.5), so the module MUST NOT take a command from any other
+    place, whatever the schema calls it.
+  - A module whose schemas have one MUST implement `itemsAt`, and `worksOnLockScreen(path, item)`:
+    whether the command in this item also runs while the screen is locked. The core says that to the
+    user before it is written.
 
 `itemsAt(path, values, lines)` says, for each of these lines of the text, which of the values it comes
 from, and which item of it, or nothing. Like `render`, it MUST depend only on its arguments. The
@@ -355,6 +365,7 @@ struct StoredValue
     std::vector<std::string> path;
     std::optional<std::size_t> monitorAt; // which key of `path` is the name of a monitor
     json::Value value;
+    std::optional<std::string> commandField; // of its items, with `format: command`
 };
 
 struct ModuleInfo
@@ -414,6 +425,8 @@ class Module : public QObject
             std::span<const std::size_t> lines) const; // which value, and which item of it
     [[nodiscard]] virtual bool isListed(std::span<const std::string> path,
                                         const json::Value &item) const; // true by default
+    [[nodiscard]] virtual bool worksOnLockScreen(std::span<const std::string> path,
+                                                 const json::Value &item) const; // false by default
     virtual void apply(const SaveReport &report) = 0;
     virtual void askOutside(const OutsideQuestion &question); // does nothing by default
     virtual void tryValues(const Trial &trial);               // answers that it can't

@@ -52,7 +52,7 @@ class BindingReader
                 return failure;
             }
             const bool joins = binding.global.has_value() && binding.global->joins;
-            if (option.tryFirst && !joins) {
+            if ((option.tryFirst || contents.chosenCommands > 0) && !joins) {
                 const std::size_t at = memberIndex(node, "global");
                 return inChild(error(SchemaErrorCode::WrongLocationScope,
                                      memberIndex(node.members()[at].value, "location")),

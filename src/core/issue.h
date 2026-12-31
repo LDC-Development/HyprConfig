@@ -91,10 +91,13 @@ enum class IssueCode : std::uint8_t
     // Added later: what the target says about HyprConfig's file
     SetElsewhere,
     RefusedByTarget,
+
+    // Added later: commands that the user chose
+    CommandNotConfirmed,
 };
 
 // The last code of the enum. Update it whenever a code is added at the end.
-inline constexpr IssueCode kLastIssueCode = IssueCode::RefusedByTarget;
+inline constexpr IssueCode kLastIssueCode = IssueCode::CommandNotConfirmed;
 
 // The number of codes. Codes are numbered from 0 in declaration order, so tests and the bridge
 // can walk the whole list.

@@ -106,7 +106,8 @@ written. The others are as they were, or another program has changed them since.
 undoes. A save has these steps, and any of them can stop it:
 
 1. Each change goes to its file and is checked against the schema. One refused change stops the
-   whole save.
+   whole save. So does a command that the user has not confirmed (`CommandNotConfirmed`,
+   `docs/contracts/ui-bridge.md` §8.5).
 2. The new bytes of every file are made.
 3. Every file to write is compared with what the app knows. A file of the target that changed gives
    `ChangedOnDisk`, and one that HyprConfig owns gives `OwnFileChanged`, a question to the user. A yes
@@ -160,8 +161,12 @@ $XDG_STATE_HOME/hyprconfig/values/<target>/
 - It is never a link. When it is one, nothing is written: the app would write through it to a file
   that the user was not asked about.
 - It is not trusted. A value goes to the file only when it passes the schema, exists in the installed
-  version, has no field that the schema does not list, and has no command. Any other value stays in
-  the state and is not written.
+  version, has no field that the schema does not list, and has no command field (`x-executes`). Any
+  other value stays in the state and is not written.
+- A command that the user chose, such as that of a shortcut, is in it as text, and so in the backups. It
+  goes to the file only when the user has confirmed it, or when the file runs it already
+  (`docs/contracts/ui-bridge.md` §8.5). So a command that something else puts into the state is not
+  written before the user has seen it. An undo brings a backup back as it was, and does not ask.
 - It is part of the backup, but not of the list of files that the user sees.
 
 ## Writing files

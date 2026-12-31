@@ -50,8 +50,9 @@ struct Contents
 {
     bool onlyLuaNames = true; // every field's name can be a bare Lua key
     bool hasColor = false;
-    bool hasAlpha = false;   // a color that may have alpha
-    bool hasCommand = false; // `x-executes`
+    bool hasAlpha = false;          // a color that may have alpha
+    bool hasCommand = false;        // `x-executes`
+    std::size_t chosenCommands = 0; // how many nodes have `format: command`
 
     void add(const Contents &other);
 };
@@ -67,7 +68,8 @@ class ContentsReader
     std::map<const ValueSchema *, Contents> m_definitions;
 };
 
-// Where the options that hold a command are stored, in one schema file or in all those of a target.
+// Where the options that hold a command are stored, in one schema file or in all those of a target:
+// a command field, or one that the user chooses (core/chosencommand.h).
 class CommandPlaces
 {
   public:
