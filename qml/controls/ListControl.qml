@@ -16,7 +16,7 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var current: ControlUtil.partAt(option, path)
     readonly property var items: ControlUtil.isList(current) ? Array.from(current) : []
     readonly property var names: ControlUtil.itemNames(option, node, items)
     readonly property bool boxed: ControlUtil.isComposite(node.items)
@@ -34,13 +34,21 @@ ColumnLayout {
     function rowAt(index: int): ListRow {
         return rows.itemAt(index) as ListRow
     }
+    // A field with a default shows that list until the user changes it. The core only moves and removes
+    // items of a list that is there.
+    function makeSure() {
+        if (Core.valueAt(option.effectiveValue, path) === undefined)
+            ControlUtil.store(option, path, items)
+    }
     function move(from: int, to: int) {
+        makeSure()
         const buttons = rowAt(from).buttons
         const reason = buttons.focusedReason
         if (finish(option.move(path, from, to)) && reason >= 0)
             rowAt(to).buttons.focusMove(to < from, reason)
     }
     function removeItem(index: int) {
+        makeSure()
         const reason = rowAt(index).buttons.focusedReason
         if (!finish(option.removeAt(path.concat([index]))) || reason < 0)
             return
@@ -49,12 +57,10 @@ ColumnLayout {
         else
             addButton.forceActiveFocus(reason)
     }
-    // A list that is not there yet starts with its first item.
+    // A list that is not there yet starts with this item, after those of its default.
     function insert(item: var): var {
-        const parent = Core.valueAt(option.effectiveValue, path)
-        if (parent !== undefined)
-            return option.insertAt(path, items.length, item)
-        return path.length > 0 ? option.setAt(path, [item]) : option.set([item])
+        return Core.valueAt(option.effectiveValue, path) !== undefined ? option.insertAt(path, items.length, item)
+                                                                       : ControlUtil.store(option, path, items.concat([item]))
     }
     function add() {
         const start = ControlUtil.startValue(node.items)

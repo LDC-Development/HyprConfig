@@ -149,6 +149,26 @@ Item {
             shrink(view, 80)
             verify(top("Angle") > top("Colors") + shown(view, "listRow")[0].height, "one under the other")
         }
+        // The text under a small control is as wide as the column, not as the control.
+        function test_textsInTwoColumns() {
+            const on = title => ({ type: "boolean", title: title, default: true, description: "A long text about it. ".repeat(8) })
+            const wide = { type: "string", title: "Kind", enum: ["a", "b", "c", "d"], default: "a",
+                           "x-enumLabels": ["One of the kinds", "Another one", "The third", "The last"] }
+            const view = show({ type: "object", title: "Device", default: { left: true }, required: ["left"],
+                                properties: { left: on("Left"), right: on("Right"), kind: wide, more: on("More"),
+                                              speed: { type: "integer", title: "Speed", default: 1 } },
+                                "x-order": ["left", "right", "kind", "more", "speed"] })
+            const edges = title => {
+                const item = title === "Kind" ? shown(field(view, title), "combo")[0] : shown(field(view, title), "fieldDescription")[0]
+                return [item.mapToItem(root, 0, 0).x, item.mapToItem(root, item.width, 0).x].map(Math.round)
+            }
+            compare(field(view, "Left").mapToItem(root, 0, 0).y, field(view, "Right").mapToItem(root, 0, 0).y)
+            compare(edges("Left"), edges("Kind"), "the first column")
+            verify(edges("Right")[0] > edges("Left")[1], "the second one starts after it")
+            compare(edges("Right"), edges("More"))
+            // Without a text, and narrower than the column.
+            fuzzyCompare(shown(field(view, "Speed"), "spin")[0].mapToItem(root, 0, 0).x, edges("Kind")[0], 1)
+        }
         function shrink(view, characters) {
             view.anchors.fill = undefined
             view.width = metrics.averageCharacterWidth * characters
@@ -166,6 +186,7 @@ Item {
                 { tag: "new item", node: rules, open: true, add: "addItem" },
                 { tag: "map", node: axes, add: "addEntry" },
                 { tag: "map of several types", node: gameMode, add: "addEntry" },
+                { tag: "fields without a value", node: optional, value: { size: [1, 2], text: "a", color: "#112233FF" } },
             ]
         }
         function test_fitsTheSmallestWindow(data) {
@@ -176,7 +197,7 @@ Item {
             if (data.add)
                 press(view, data.add)
             let count = 0
-            for (const name of ["field", "spin", "remove", "answer", "answerChoice", "typeBox", "entryName", "sameSides"]) {
+            for (const name of ["field", "spin", "remove", "answer", "answerChoice", "typeBox", "entryName", "sameSides", "clearField", "combo"]) {
                 for (const item of shown(view, name)) {
                     ++count
                     const right = item.mapToItem(view, item.width, 0).x
@@ -185,6 +206,344 @@ Item {
             }
             verify(count > 0)
         }
+
+        // ---- Fields that only count sometimes ------------------------------------------------
+
+        readonly property var shortcuts: ({
+            type: "array", title: "Shortcuts", maxItems: 5, "x-itemKey": "keys", default: [],
+            items: {
+                type: "object",
+                properties: {
+                    keys: { type: "string", title: "Keys", minLength: 1 },
+                    action: { type: "string", title: "Action", enum: ["close", "move", "float", "quit"],
+                              "x-enumLabels": ["Close", "Move", "Float", "Quit"], default: "close" },
+                    direction: { type: "string", title: "Direction", enum: ["left", "right"], "x-enumLabels": ["Left", "Right"],
+                                 default: "left", "x-when": { field: "action", equals: "move" } },
+                    far: { type: "boolean", title: "Far", "x-when": { field: "direction", equals: "right" } },
+                    on: { type: "boolean", title: "On top", default: false, "x-when": { field: "action", in: ["float", "move"] } },
+                },
+                "x-order": ["keys", "action", "direction", "far", "on"], required: ["keys"],
+            },
+        })
+        function pickAction(view, index) {
+            shown(field(view, "Action"), "combo")[0].activated(index)
+            settle()
+        }
+
+        function test_onlyTheFieldsThatCount() {
+            const view = show(shortcuts, [{ keys: "Q", action: "close", direction: "right" }, { keys: "W", action: "move" }])
+            const option = optionOf(view)
+            openList(view)
+            compare(texts(view, "fieldName"), ["Keys", "Action", "Keys", "Action", "Direction", "On top"])
+            pickAction(view, 1)
+            // What the file had for a field that did not count is still there, and counts again. The one
+            // that depends on it too.
+            compare(texts(shown(view, "listRow")[0], "fieldName"), ["Keys", "Action", "Direction", "Far", "On top"])
+            verify(shown(field(view, "Direction"), "choice1")[0].checked, "right, as in the file")
+            pickAction(view, 3)
+            compare(texts(shown(view, "listRow")[0], "fieldName"), ["Keys", "Action"])
+            compare(save(view).value, [{ keys: "Q", action: "quit", direction: "right" }, { keys: "W", action: "move" }])
+        }
+
+        function test_hiddenFieldsTakeNoRoom() {
+            const view = show({ type: "object", title: "Rule", default: { kind: "a" }, "x-order": ["kind", "size"], required: ["kind"],
+                                properties: { kind: { type: "string", title: "Kind", enum: ["a", "b"], "x-enumLabels": ["First", "Second"] },
+                                              size: { type: "integer", title: "A name that is longer than the other one",
+                                                      "x-when": { field: "kind", equals: "b" } } } })
+            const start = () => shown(view, "choice0")[0].mapToItem(root, 0, 0).x
+            const before = start()
+            compare(count(view, "spin"), 0, "its control is not made")
+            mouseClick(shown(view, "choice1")[0])
+            settle()
+            compare(count(view, "spin"), 1)
+            verify(start() > before + metrics.averageCharacterWidth * 10)
+        }
+        // Also the ones that the user cannot see.
+        function count(item, name) {
+            return Array.from(item.children).reduce((sum, child) => sum + count(child, name), item.objectName === name ? 1 : 0)
+        }
+
+        // Another action must not make the rows again, or the user would lose their place.
+        function test_theRowsStayWhenOthersCount() {
+            const view = show(shortcuts, [{ keys: "Q", action: "close" }])
+            openList(view)
+            const row = field(view, "Action")
+            const combo = shown(row, "combo")[0]
+            combo.forceActiveFocus(Qt.TabFocusReason)
+            pickAction(view, 1)
+            compare(field(view, "Action"), row)
+            compare(shown(row, "combo")[0], combo)
+            verify(combo.visualFocus)
+            // A field that comes back works like before.
+            pickAction(view, 0)
+            pickAction(view, 1)
+            mouseClick(shown(field(view, "Direction"), "choice1")[0])
+            settle()
+            compare(optionOf(view).value, [{ keys: "Q", action: "move", direction: "right" }])
+        }
+
+        function test_reviewOfFieldsThatCount() {
+            const view = show(shortcuts, [{ keys: "Q", action: "move", direction: "left" }])
+            const option = optionOf(view)
+            verify(option.setAt([0, "direction"], "right").ok)
+            verify(option.setAt([0, "far"], true).ok)
+            compare(changes(view), ["Q, Direction:  Left  →  Right", "Q, Far:  not set  →  On"])
+            verify(option.setAt([0, "action"], "float").ok)
+            compare(changes(view), ["Q, Action:  Move  →  Float"], "the direction means nothing now")
+            compare(ControlUtil.formatValue(option, option.value[0], option.schema.items), "Keys: “Q”; Action: Float")
+        }
+
+        // ---- Fields without a value ----------------------------------------------------------
+
+        // No field has a default, and none is needed. So only the program knows what happens without it.
+        readonly property var optional: ({
+            type: "object", title: "Rule", default: {},
+            properties: {
+                float: { type: "boolean", title: "Float" },
+                kind: { type: "string", title: "Kind", enum: ["a", "b"], "x-enumLabels": ["First", "Second"] },
+                opacity: { type: "number", title: "Opacity", minimum: 0, maximum: 1, "x-step": 0.05 },
+                scale: { type: "number", title: "Scale", minimum: 0.5, maximum: 3, "x-step": 0.25 },
+                speed: { type: "number", title: "Speed", minimum: -1, maximum: 1, "x-step": 0.05 },
+                size: { type: "array", title: "Size", items: { type: "integer", minimum: 1, maximum: 9999 }, minItems: 2, maxItems: 2 },
+                text: { type: "string", title: "Text" },
+                match: { type: "string", title: "Match", minLength: 1 },
+                color: { type: "string", title: "Color", format: "color" },
+                folder: { type: "string", title: "Folder", format: "path", minLength: 1 },
+                always: { type: "integer", title: "Always", default: 3 },
+            },
+            "x-order": ["float", "kind", "opacity", "scale", "speed", "size", "text", "match", "color", "folder", "always"],
+        })
+        // Empties a text field, and leaves it with Enter.
+        function erase(field) {
+            field.forceActiveFocus()
+            field.selectAll()
+            keyClick(Qt.Key_Delete)
+            keyClick(Qt.Key_Return)
+            settle()
+        }
+        function numbersIn(row) { return shown(row, "spin").map(s => s.contentItem.text) }
+        // What the number fields say while they are empty.
+        function hintsIn(row) { return shown(row, "spin").map(s => s.contentItem.placeholderText) }
+
+        function test_nothingLooksSetWhenItIsNot() {
+            const view = show(optional)
+            const option = optionOf(view)
+            compare(shown(field(view, "Float"), "combo")[0].currentText, "Not set")
+            compare(shown(field(view, "Kind"), "combo")[0].currentText, "Not set")
+            for (const title of ["Opacity", "Scale", "Speed", "Size"]) {
+                const row = field(view, title)
+                compare(numbersIn(row).join(""), "", title)
+                compare(hintsIn(row), title === "Size" ? ["Not set", "Not set"] : ["Not set"])
+                compare(shown(row, "spin")[0].Accessible.description, "Not set")
+            }
+            for (const title of ["Text", "Match", "Color", "Folder"])
+                compare(shown(field(view, title), "field")[0].placeholderText, "Not set", title)
+            // The one with a default shows it.
+            compare(numbersIn(field(view, "Always")), ["3"])
+            compare(hintsIn(field(view, "Always")), [""])
+            verify(!option.isModified, "looking changes nothing")
+        }
+
+        // On or off, and other choices, have an entry for it.
+        function test_choicesWithoutAValue_data() {
+            return [{ tag: "Float", name: "float", first: true, second: false }, { tag: "Kind", name: "kind", first: "a", second: "b" }]
+        }
+        function test_choicesWithoutAValue(data) {
+            const view = show(optional)
+            const option = optionOf(view)
+            const combo = shown(field(view, data.tag), "combo")[0]
+            compare(shown(field(view, data.tag), "clearField"), [])
+            const pick = index => { combo.activated(index); settle() }
+            pick(0)
+            verify(!option.isModified, "it was not set before either")
+            pick(1)
+            compare(option.value, { [data.name]: data.first })
+            pick(2)
+            compare(option.value, { [data.name]: data.second })
+            compare(combo.currentIndex, 2)
+            pick(0)
+            compare(option.value, {})
+            compare(combo.currentText, "Not set")
+        }
+
+        function test_numbersWithoutAValue_data() {
+            return [
+                // The first step goes to 0, or to the closest number that is allowed.
+                { tag: "Opacity", name: "opacity", first: 0, second: 0.05, typed: "0.9", number: 0.9, highest: 1 },
+                { tag: "Scale", name: "scale", first: 0.5, second: 0.75, typed: "2", number: 2, highest: 3 },
+                { tag: "Speed", name: "speed", first: 0, second: 0.05, typed: "-1", number: -1, highest: 1 },
+            ]
+        }
+        function test_numbersWithoutAValue(data) {
+            const view = show(optional)
+            const option = optionOf(view)
+            const row = field(view, data.tag)
+            const spin = shown(row, "spin")[0]
+            const clear = shown(row, "clearField")[0]
+            verify(!clear.enabled && clear.opacity === 0 && clear.Accessible.ignored, "nothing to clear")
+            step(spin, 1)
+            compare(option.value, { [data.name]: data.first })
+            compare(hintsIn(row), [""])
+            step(spin, 1)
+            compare(option.value[data.name], data.second)
+            verify(clear.enabled && clear.opacity === 1 && !clear.Accessible.ignored)
+            compare(clear.Accessible.name, "Clear Rule, " + data.tag)
+            mouseClick(clear)
+            settle()
+            compare(option.value, {})
+            verify(!spin.contentItem.activeFocus, "a field with the focus does not say that it is not set")
+            compare(numbersIn(row), [""])
+            compare(hintsIn(row), ["Not set"])
+            type(spin.contentItem, data.typed)
+            compare(option.value, { [data.name]: data.number })
+            // The second time, the highest one is already there. The next first step is as before.
+            type(spin.contentItem, "99")
+            type(spin.contentItem, "99")
+            compare(option.value, { [data.name]: data.highest })
+            mouseClick(clear)
+            settle()
+            step(spin, 1)
+            compare(option.value, { [data.name]: data.first })
+            // Leaving an empty field changes nothing.
+            mouseClick(clear)
+            spin.contentItem.forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Tab)
+            settle()
+            compare(option.value, {})
+        }
+
+        // The list has all of its numbers or is not there.
+        function test_rowOfNumbersWithoutAValue() {
+            const view = show(optional)
+            const option = optionOf(view)
+            const row = field(view, "Size")
+            type(shown(row, "spin")[0].contentItem, "800")
+            compare(option.value, { size: [800, 800] })
+            type(shown(row, "spin")[1].contentItem, "600")
+            compare(option.value, { size: [800, 600] })
+            compare(shown(row, "clearField").length, 1, "one for both")
+            press(row, "clearField")
+            compare(option.value, {})
+            compare(numbersIn(row), ["", ""])
+        }
+
+        function test_textsWithoutAValue() {
+            const view = show(optional)
+            const option = optionOf(view)
+            const input = title => shown(field(view, title), "field")[0]
+            for (const [title, name, text, value] of [["Match", "match", "a", "a"], ["Folder", "folder", "b", "b"], ["Color", "color", "#112233", "#112233FF"]]) {
+                type(input(title), text)
+                compare(option.value, { [name]: value })
+                erase(input(title))
+                compare(option.value, {}, title + ": the schema takes no empty text there, so it means none")
+                compare(texts(field(view, title), "fieldError"), [])
+                compare(input(title).placeholderText, "Not set")
+            }
+            // Here an empty text is a value of its own.
+            type(input("Text"), "a")
+            erase(input("Text"))
+            compare(option.value, { text: "" })
+            compare(input("Text").placeholderText, "Empty")
+            press(field(view, "Text"), "clearField")
+            compare(option.value, {})
+            compare(input("Text").placeholderText, "Not set")
+        }
+
+        function test_clearingFromTheKeyboard() {
+            const view = show(optional, { opacity: 0.5 })
+            const row = field(view, "Opacity")
+            shown(row, "clearField")[0].forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            settle()
+            compare(optionOf(view).value, {})
+            verify(shown(row, "spin")[0].contentItem.activeFocus, "the focus stays in the row")
+        }
+
+        // One that the group needs, or that has a default, is never without a value.
+        function test_onlyOptionalFieldsCanBeCleared() {
+            const node = { type: "object", title: "Rule", default: { name: "a" }, "x-order": ["name", "after", "note"], required: ["name"],
+                           properties: { name: { type: "string", title: "Name" }, after: { type: "integer", title: "After", default: 1 }, note: { type: "string", title: "Note" } } }
+            const view = show(node, { name: "a", after: 2, note: "b" })
+            compare(shown(view, "clearField").length, 1)
+            press(field(view, "Note"), "clearField")
+            compare(save(view), { value: { name: "a", after: 2 }, other: 1 })
+        }
+
+        // An item is in the list or not.
+        function test_itemsAlwaysHaveAValue() {
+            const view = show({ type: "array", title: "Sides", default: ["l"], maxItems: 3,
+                                items: { type: "string", title: "Side", enum: ["l", "r"], "x-enumLabels": ["Left", "Right"] } })
+            verify(shown(view, "choice0")[0].checked)
+            compare(shown(view, "combo"), [], "nothing to pick for not set")
+        }
+
+        // ---- Defaults inside a field ---------------------------------------------------------
+
+        readonly property var curve: ({
+            type: "object", title: "Animation", default: {},
+            properties: {
+                points: { type: "array", title: "Points", items: { type: "number", minimum: -1, maximum: 2, "x-step": 0.05 },
+                          minItems: 4, maxItems: 4, default: [0.25, 0.1, 0.25, 1] },
+                names: { type: "array", title: "Names", items: { type: "string", title: "Name" }, maxItems: 4, "x-ordered": true, default: ["one", "two"] },
+                sizes: { type: "object", title: "Sizes", additionalProperties: { type: "integer", title: "Size", default: 1 }, maxProperties: 3, default: { big: 7 } },
+            },
+            "x-order": ["points", "names", "sizes"],
+        })
+
+        function test_numbersOfADefault() {
+            const view = show(curve)
+            const option = optionOf(view)
+            const row = field(view, "Points")
+            compare(numbersIn(row), [0.25, 0.1, 0.25, 1].map(n => n.toLocaleString(Qt.locale(), "f", 2)))
+            compare(shown(row, "clearField"), [], "it always has a value")
+            type(shown(row, "spin")[1].contentItem, "0.6")
+            compare(option.value, { points: [0.25, 0.6, 0.25, 1] }, "the others are the ones that the user saw")
+            type(shown(row, "spin")[3].contentItem, "2")
+            compare(option.value, { points: [0.25, 0.6, 0.25, 2] })
+        }
+
+        // The user sees the list of the default, so every change starts from it.
+        function test_listOfADefault_data() {
+            return [
+                { tag: "remove", press: "remove", names: ["two"] },
+                { tag: "move", press: "moveDown", names: ["two", "one"] },
+                { tag: "add", press: "addItem", type: "three", names: ["one", "two", "three"] },
+            ]
+        }
+        function test_listOfADefault(data) {
+            const view = show(curve)
+            const row = field(view, "Names")
+            compare(shown(row, "listRow").length, 2)
+            press(row, data.press)
+            if (data.type)
+                type(shown(row, "answer")[0], data.type)
+            compare(optionOf(view).value, { names: data.names })
+        }
+        function test_itemOfADefault() {
+            const view = show(curve)
+            type(shown(shown(field(view, "Names"), "listRow")[1], "field")[0], "three")
+            compare(optionOf(view).value, { names: ["one", "three"] })
+        }
+        function test_mapOfADefault() {
+            const view = show(curve)
+            const option = optionOf(view)
+            const row = field(view, "Sizes")
+            compare(texts(row, "entryName"), ["big"])
+            press(row, "addEntry")
+            type(shown(row, "answer")[0], "small")
+            compare(option.value, { sizes: { big: 7, small: 1 } })
+            verify(option.revert().ok)
+            settle()
+            type(shown(row, "entryName")[0], "huge")
+            compare(option.value, { sizes: { huge: 7 } })
+            verify(option.revert().ok)
+            settle()
+            press(row, "remove")
+            compare(option.value, { sizes: {} })
+        }
+
+        // ---- The space around something ------------------------------------------------------
 
         // Most people want one number for the space around something.
         function test_sameOnEverySide() {

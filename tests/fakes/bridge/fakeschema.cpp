@@ -477,6 +477,11 @@ FakeValueSchema *FakeValueSchema::field(const QString &name) const
     return nullptr;
 }
 
+QList<FakeValueSchema *> FakeValueSchema::fieldsFor(const QVariant & /*value*/) const
+{
+    return fields();
+}
+
 int FakeValueSchema::enumIndexOf(const QVariant &value) const
 {
     for (qsizetype i = 0; i < m_enumValues.size(); ++i) {

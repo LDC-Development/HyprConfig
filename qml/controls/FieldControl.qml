@@ -27,7 +27,7 @@ Loader {
     signal listRequested()
     readonly property Component picked: {
         switch (kind) {
-        case "switch": return boolComp
+        case "switch": return ControlUtil.canBeUnset(node) ? choiceComp : boolComp
         case "number": return numberComp
         case "choice": return choiceComp
         case "color": return colorComp

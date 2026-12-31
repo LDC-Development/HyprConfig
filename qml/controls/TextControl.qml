@@ -12,7 +12,7 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var currentValue: ControlUtil.partOf(option.effectiveValue, path, node)
+    readonly property var currentValue: ControlUtil.partAt(option, path)
     readonly property string current: currentValue !== undefined ? String(currentValue) : ""
     readonly property string accessibleName: ControlUtil.partName(option, path)
     readonly property alias error: field.error
@@ -34,10 +34,9 @@ ColumnLayout {
             current: control.current
             modified: control.option.isModified
             masked: control.option.sensitive && !reveal.revealed
-            placeholderText: control.option.effectiveSource === Option.FromTarget ? qsTr("Automatic") : qsTr("Not set")
+            placeholderText: ControlUtil.placeholder(control.option, control.path)
             Accessible.name: control.accessibleName
-            onSubmitted: draft => finish(control.path.length > 0 ? control.option.setAt(control.path, draft)
-                                                                 : control.option.set(draft))
+            onSubmitted: draft => finish(ControlUtil.storeText(control.option, control.path, draft))
         }
 
         RevealButton {
