@@ -2,4 +2,7 @@
 /hyprconfig/
 /pkg/
 /src/
+/release/pkg/
+/release/src/
 *.pkg.tar.*
+*.tar.gz

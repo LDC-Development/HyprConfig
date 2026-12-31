@@ -237,6 +237,7 @@ void ModuleTest::ids()
     }
     module.id = "caelestia";
     QCOMPARE(mistakesOf(module, caelestiaLike()), (Mistakes{BadId, BadId}));
+    QCOMPARE(nameOf(BadId), "BadId");
 }
 
 void ModuleTest::paths()

@@ -243,6 +243,10 @@ class FakeValueSchema : public QObject
 
     Q_INVOKABLE [[nodiscard]] hyprconfig::testing::FakeValueSchema *
     field(const QString &name) const;
+    // All of them: the fake knows no conditions on fields. The tests of the window use the real
+    // bridge.
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::testing::FakeValueSchema *>
+    fieldsFor(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] int enumIndexOf(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] QString typeOf(const QVariant &value) const;
     Q_INVOKABLE [[nodiscard]] QStringList itemLabels(const QVariant &list) const;

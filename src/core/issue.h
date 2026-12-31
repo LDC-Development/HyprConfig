@@ -62,6 +62,8 @@ enum class IssueCode : std::uint8_t
     ParseFailed,
     FileTooLarge,
     OwnFileNotLoaded,
+    NewFileAtRisk,
+    FileReadOnly,
 
     // Operations
     NothingToSave,

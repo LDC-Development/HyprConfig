@@ -24,6 +24,39 @@ Item {
     readonly property Target currentTarget: tabTargets.includes(pickedTarget) ? pickedTarget
                                           : tabTargets.length > 0 ? tabTargets[0] : null
 
+    // The window can close now, after mayClose() said that it could not yet.
+    signal closeAgreed()
+
+    readonly property bool busy: targets.some(t => t.busy)
+    property bool waitingToClose: false // for an operation that runs
+    property bool closing: false        // the user agreed to lose the changes
+
+    onBusyChanged: {
+        if (busy || !waitingToClose)
+            return
+        waitingToClose = false
+        // Not before the tab of that program has shown how the operation ended.
+        Qt.callLater(() => {
+            if (mayClose())
+                closeAgreed()
+        })
+    }
+
+    // Whether the window can close now. When it can't, this asks the user about the unsaved changes,
+    // or waits for a save to end: closing in the middle of one could lose it without a word.
+    function mayClose(): bool {
+        if (closing)
+            return true
+        WindowUtil.takeWhatIsTyped(mainView)
+        waitingToClose = busy
+        if (busy)
+            return false
+        if (!targets.some(t => t.hasUnsavedChanges))
+            return true
+        closeDialog.open()
+        return false
+    }
+
     // While the core is still looking, a program counts as installed.
     function isInstalled(target: Target): bool {
         return target.status !== Target.Unsupported
@@ -125,9 +158,24 @@ Item {
                     objectName: "targetView"
                     anchors.fill: parent
                     target: modelData
+                    others: mainView.tabTargets.filter(t => t !== modelData)
                     visible: modelData === mainView.currentTarget
                 }
             }
+        }
+    }
+
+    ConfirmDialog {
+        id: closeDialog
+        objectName: "closeDialog"
+        title: qsTr("Quit without saving?")
+        message: qsTr("These programs have unsaved changes: %1.")
+                 .arg(mainView.targets.filter(t => t.hasUnsavedChanges)
+                              .map(t => t.title + " (" + WindowUtil.changeCount(t) + ")").join(", "))
+        confirmText: qsTr("Quit without saving")
+        onConfirmed: {
+            mainView.closing = true
+            mainView.closeAgreed()
         }
     }
 }
