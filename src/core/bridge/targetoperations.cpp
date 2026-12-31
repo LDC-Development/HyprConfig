@@ -202,7 +202,58 @@ EditResultValue TargetBridge::save()
     if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
         return EditResultValue::refused(core::IssueCode::UntestedVersion);
     }
+    if (!commandsToConfirm().isEmpty()) {
+        return EditResultValue::refused(core::IssueCode::CommandNotConfirmed);
+    }
     start(Operations::Save, [this] { return m_files->store.save(unsavedChanges()); });
+    return {};
+}
+
+QList<ChosenCommandValue> TargetBridge::commandsToConfirm() const
+{
+    QList<ChosenCommandValue> commands;
+    if (m_files == nullptr || m_state.status != Ready) {
+        return commands;
+    }
+    for (const core::ChosenCommand &one : m_files->store.commandsToConfirm(unsavedChanges())) {
+        commands.append({
+            .command = toQString(one.command),
+            .option = optionAt(one.option),
+            .item = static_cast<int>(one.item),
+            .onLockScreen = one.onLockScreen,
+        });
+    }
+    return commands;
+}
+
+EditResultValue TargetBridge::confirmCommands(const QVariantList &commands)
+{
+    if (m_files == nullptr || m_state.status != Ready) {
+        return EditResultValue::refused(core::IssueCode::TargetNotReady);
+    }
+    if (const auto code = refuseWhileBusy()) {
+        return EditResultValue::refused(*code);
+    }
+    const std::vector<core::ChosenCommand> waiting =
+        m_files->store.commandsToConfirm(unsavedChanges());
+    std::vector<core::ChosenCommand> confirmed;
+    for (const QVariant &entry : commands) {
+        const auto shown = entry.value<ChosenCommandValue>();
+        const auto found =
+            std::ranges::find_if(waiting, [this, &shown](const core::ChosenCommand &one) {
+                return optionAt(one.option) == shown.option &&
+                       std::cmp_equal(one.item, shown.item) &&
+                       toQString(one.command) == shown.command &&
+                       one.onLockScreen == shown.onLockScreen;
+            });
+        if (found == waiting.end()) {
+            return EditResultValue::refused(core::IssueCode::CommandNotConfirmed);
+        }
+        confirmed.push_back(*found);
+    }
+    for (core::ChosenCommand &one : confirmed) {
+        m_files->store.confirm(std::move(one));
+    }
     return {};
 }
 
@@ -257,6 +308,9 @@ EditResultValue TargetBridge::applyMigrations(const QVariantList &choices)
     // It writes, so as with a save.
     if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
         return EditResultValue::refused(core::IssueCode::UntestedVersion);
+    }
+    if (!commandsToConfirm().isEmpty()) {
+        return EditResultValue::refused(core::IssueCode::CommandNotConfirmed);
     }
     std::vector<core::MigrationAnswer> answers;
     std::set<QString> ids;

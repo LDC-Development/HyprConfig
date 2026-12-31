@@ -22,6 +22,8 @@ qt_add_library(hyprconfig_core STATIC
     groupfields.h
     issue.cpp
     issue.h
+    itemcommands.cpp
+    itemcommands.h
     json.cpp
     json.h
     jsonwriter.cpp

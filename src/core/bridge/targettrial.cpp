@@ -45,6 +45,9 @@ EditResultValue TargetBridge::tryChanges()
     if (m_state.versionState == VersionUntested && !m_state.untestedConfirmed) {
         return EditResultValue::refused(core::IssueCode::UntestedVersion);
     }
+    if (!commandsToConfirm().isEmpty()) { // keepTried() saves everything
+        return EditResultValue::refused(core::IssueCode::CommandNotConfirmed);
+    }
     m_files->outside.cancel(); // endTrial() asks again
     m_files->tryFailed = false;
     m_files->stopTrying = false;

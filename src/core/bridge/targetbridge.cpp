@@ -287,6 +287,9 @@ EditResultValue TargetBridge::discardChanges()
     }
     if (m_loaded != nullptr) {
         m_loaded->values.discard();
+        if (m_files != nullptr) {
+            m_files->store.forgetConfirmed();
+        }
         refresh(allOptions());
         lookAgain();
         takeBackDropped();

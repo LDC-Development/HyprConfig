@@ -10,6 +10,7 @@ qt_add_qml_module(hyprconfig_bridge
     # Next to the app's own module, where the build finds the types this one has.
     OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/HyprConfig/Core"
     SOURCES
+        chosencommandbridge.h
         conflictbridge.cpp
         conflictbridge.h
         corebridge.cpp

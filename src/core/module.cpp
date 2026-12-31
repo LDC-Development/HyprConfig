@@ -35,6 +35,12 @@ bool Module::isListed(std::span<const std::string> /*path*/, const json::Value &
     return true;
 }
 
+bool Module::worksOnLockScreen(std::span<const std::string> /*path*/,
+                               const json::Value & /*item*/) const
+{
+    return false;
+}
+
 void Module::askOutside(const OutsideQuestion & /*question*/) {}
 
 void Module::tryValues(const Trial &trial)
