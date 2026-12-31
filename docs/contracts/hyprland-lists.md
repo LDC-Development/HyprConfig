@@ -70,8 +70,9 @@ What the module writes:
 - **A command is only ever in two places:** `hl.dsp.exec_cmd("…")` for a shortcut (§4), and
   `hl.exec_cmd("…")` for a program to start (§9.2). It is the only argument, as one escaped string. The
   user chose and confirmed it (`CLAUDE.md`, "Commands chosen by the user"; bridge contract §8.5). The
-  module checks again that the text can be a command (`format: command`), and does not write an item
-  whose text can't.
+  module takes it only from the field that the core asks about (`StoredValue::commandField`), so a schema
+  that is wrong can't bring one in. It also checks again that the text can be a command, and does not
+  write an item whose text can't.
 - **It never writes any other command, code or anything that loads some.** No `exec_raw`, `plugin`,
   `permission`, `timer`, `define_submap`, `event` or `dispatch`, no `on_created_empty` in a workspace
   rule, no Lua function but the one in §9.2, and never the third argument of `hl.env`.

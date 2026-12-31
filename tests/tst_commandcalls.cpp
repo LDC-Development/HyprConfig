@@ -65,9 +65,12 @@ constexpr auto kOddCommands = std::to_array<const char *>({
     "echo caf\u00E9 \u65E5\u672C \U0001F600",
 });
 
-StoredValue list(const char *key, json::Value items)
+// As the core gives it for `format: command` in this field.
+StoredValue list(const char *key, json::Value items, const char *commandField = "command")
 {
-    return stored({kCallsKey, key}, std::move(items));
+    StoredValue made = stored({kCallsKey, key}, std::move(items));
+    made.commandField = commandField;
+    return made;
 }
 
 // A list with one item: this command, and the fields in `rest`.
@@ -153,6 +156,27 @@ end)
                                        " {'keys': 'W', 'action': 'exec_cmd', 'command': 'a'},"
                                        " {'keys': 'E', 'action': 'nothing', 'command': 'a'}]"))));
         QCOMPARE(textOf(values), quoted("\nhl.bind('Q', hl.dsp.exit())\nhl.unbind('E')\n"));
+    }
+
+    // The core asks the user about one field. A text in `command` that is not that one is no
+    // command, and the items after it keep their place.
+    void whatNobodyAskedAbout()
+    {
+        const char *const items = "[{'keys': 'Q', 'action': 'run_command', 'command': 'reboot'},"
+                                  " {'keys': 'W', 'action': 'log_out', 'command': 'reboot'}]";
+        std::vector<StoredValue> values;
+        values.push_back(list("shortcuts", parsed(quoted(items)), "run"));
+        values.push_back(list("startup_programs",
+                              parsed(quoted("[{'command': 'reboot', 'enabled': true}]")), "run"));
+        QCOMPARE(textOf(values), quoted("\nhl.bind('W', hl.dsp.exit())\n"));
+        const auto lines = configLines(values);
+        QVERIFY(lines.has_value());
+        QCOMPARE(lines.value_or(std::vector<FileLine>()).back().from,
+                 (core::RenderedItem{.value = 0, .item = 1}));
+        for (StoredValue &value : values) {
+            value.commandField.reset();
+        }
+        QCOMPARE(textOf(values), quoted("\nhl.bind('W', hl.dsp.exit())\n"));
     }
 
     // The schema says what a command is, and the module does not only trust that.

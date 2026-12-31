@@ -2,7 +2,6 @@
 
 #include "core/module.h"
 #include "core/ownstate.h"
-#include "core/schemacatalog.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -46,8 +45,7 @@ struct WrittenCommand
 // One that the module leaves out, such as that of an item that is turned off, is not among them.
 [[nodiscard]] std::vector<WrittenCommand> writtenCommands(const Module &module,
                                                           const std::filesystem::path &path,
-                                                          const RenderedValues &values,
-                                                          const schema::Catalog &catalog);
+                                                          const RenderedValues &values);
 
 // Those of the commands that `text`, a text of the same file, has too: all of their lines are in
 // it, and one of these holds the command itself.

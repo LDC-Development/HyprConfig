@@ -15,7 +15,7 @@ using core::LuaText;
 // this does not.
 const json::Value *commandOf(const json::Value &item)
 {
-    const json::Value *command = item.find("command");
+    const json::Value *command = item.find(kCommandField);
     return command != nullptr && core::schema::isCommand(command->string()) ? command : nullptr;
 }
 

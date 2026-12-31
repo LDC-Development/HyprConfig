@@ -28,6 +28,10 @@ struct StoredValue
     std::vector<std::string> path;        // at least one key
     std::optional<std::size_t> monitorAt; // which key of `path` is the name of a monitor
     json::Value value;
+    // In a list whose items have a command that the user chooses (`format: command`), the field
+    // with it. The core asks the user about this one and about nothing else in the value, so a
+    // module never takes a command from anywhere else (docs/contracts/module-interface.md §4).
+    std::optional<std::string> commandField = std::nullopt;
 };
 
 // The deepest nesting of tables written. Lua refuses a file at almost 200, and one that Lua refuses
