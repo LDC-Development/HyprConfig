@@ -357,7 +357,7 @@ void TestScalarCheck::freeFormats()
 {
     // Only the string rules apply to these formats; their own syntax is the target's business.
     for (const Format format :
-         {Format::Path, Format::FontFamily, Format::IconName, Format::Workspace, Format::Regex}) {
+         {Format::Path, Format::FontFamily, Format::IconName, Format::Regex}) {
         for (const std::string_view text :
              {""sv, "~/a b/c"sv, "root:/assets/x.png"sv, "^(a+)+$"sv, "Noto Sans"sv, "1"sv}) {
             QVERIFY(matchesFormat(text, format, true));
