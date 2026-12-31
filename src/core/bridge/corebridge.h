@@ -1,10 +1,13 @@
 #pragma once
 
+#include "core/bridge/keyboardbridge.h"
 #include "core/bridge/targetbridge.h"
+#include "core/keyboardnames.h"
 #include "core/monitors.h"
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <QColor>
 #include <QList>
 #include <QObject>
@@ -35,6 +38,10 @@ class CoreBridge : public QObject
     Q_PROPERTY(QStringList connectedMonitors READ connectedMonitors NOTIFY connectedMonitorsChanged)
     Q_PROPERTY(bool monitorsKnown READ monitorsKnown NOTIFY monitorsKnownChanged)
     Q_PROPERTY(QString language READ language CONSTANT)
+    Q_PROPERTY(QList<hyprconfig::bridge::KeyboardLayoutValue> keyboardLayouts READ keyboardLayouts
+                   CONSTANT)
+    Q_PROPERTY(QList<hyprconfig::bridge::KeyboardOptionGroupValue> keyboardOptions READ
+                   keyboardOptions CONSTANT)
 
   public:
     // The one Core that QML gets while it exists (§2.1). It must be made before any QML is loaded,
@@ -67,6 +74,8 @@ class CoreBridge : public QObject
     [[nodiscard]] QStringList connectedMonitors() const { return m_connectedMonitors; }
     [[nodiscard]] bool monitorsKnown() const { return m_monitorsKnown; }
     [[nodiscard]] QString language() const { return m_language; }
+    [[nodiscard]] QList<KeyboardLayoutValue> keyboardLayouts();
+    [[nodiscard]] QList<KeyboardOptionGroupValue> keyboardOptions();
 
     Q_INVOKABLE [[nodiscard]] hyprconfig::bridge::TargetBridge *target(const QString &id) const;
     Q_INVOKABLE [[nodiscard]] static QVariant valueAt(const QVariant &value,
@@ -86,6 +95,8 @@ class CoreBridge : public QObject
 
     void tellUnsavedChanges();
     void tellBusy();
+    // The keyboard layouts of the system, read the first time that they are asked for (§4.1).
+    const core::KeyboardNames &keyboardNames();
 
     std::vector<std::unique_ptr<TargetBridge>> m_targets;
     QTimer *m_comeBack = nullptr; // child of this object
@@ -93,6 +104,7 @@ class CoreBridge : public QObject
     QString m_language;
     QStringList m_connectedMonitors;
     bool m_monitorsKnown = false;
+    std::optional<core::KeyboardNames> m_keyboard;
     // When QML was last told.
     bool m_hadUnsavedChanges = false;
     bool m_wasBusy = false;

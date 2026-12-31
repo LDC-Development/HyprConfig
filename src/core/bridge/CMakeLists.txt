@@ -26,6 +26,7 @@ qt_add_qml_module(hyprconfig_bridge
         optionbridge.h
         pagebridge.cpp
         pagebridge.h
+        keyboardbridge.h
         qmlvalue.cpp
         qmlvalue.h
         targetbridge.cpp

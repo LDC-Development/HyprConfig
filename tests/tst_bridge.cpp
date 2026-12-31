@@ -462,6 +462,14 @@ void TestBridge::expressions_data()
         "[Core.busy, Core.hasUnsavedChanges, Core.monitorsKnown, Core.language]",
         R"([false,false,false,""])");
     row("no monitors", "Core.connectedMonitors.length", "0");
+    row("the keyboard layouts of the system",
+        "[Core.keyboardLayouts.find(l => l.code === 'br')]"
+        ".map(l => [l.name, l.variants.some(v => v.code === 'nodeadkeys' && v.name !== v.code)])",
+        R"j([["Portuguese (Brazil)",true]])j");
+    row("the keyboard options of the system",
+        "Core.keyboardOptions.filter(g => g.options.some(o => o.code === 'grp:alt_shift_toggle'))"
+        ".map(g => [g.name !== '', g.several])",
+        "[[true,true]]");
     row("valueAt", "Core.valueAt([{a: [5, 6]}], [0, 'a', 1])", "6");
     row("valueAt, whole", "Core.valueAt({a: 1}, [])", R"({"a":1})");
     row("valueAt, no such key", "Core.valueAt({a: 1}, ['b'])", "undefined");

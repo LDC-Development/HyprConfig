@@ -3384,6 +3384,7 @@
     },
     "input.kb_layout": {
       "type": "string",
+      "format": "xkb-layouts",
       "default": "us",
       "title": "Layout",
       "description": "XKB layout code, such as us or br. Separate several with commas.",
@@ -3391,6 +3392,7 @@
     },
     "input.kb_variant": {
       "type": "string",
+      "format": "xkb-variants",
       "default": "",
       "title": "Variant",
       "description": "XKB variant of the layout, such as intl or dvorak. With several layouts, one for each, separated by commas.",
@@ -3398,6 +3400,7 @@
     },
     "input.kb_options": {
       "type": "string",
+      "format": "xkb-options",
       "default": "",
       "title": "Options",
       "description": "XKB options separated by commas, such as grp:alt_shift_toggle to switch layouts.",
