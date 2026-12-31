@@ -864,6 +864,15 @@ void TestBridge::editing_data()
         "(o => [o.set(50).ok, on('DP-1').ok, o.set(60).ok, o.revert().ok, o.value, "
         "Array.from(o.modifiedScopes)])(ex('panel.height'))",
         R"([true,true,true,true,24,[""]])");
+    row("revertIn, another scope",
+        "(o => [o.set(50).ok, on('DP-1').ok, o.set(60).ok, o.revertIn('').ok, o.value, "
+        "Array.from(o.modifiedScopes), o.revertIn('DP-1').ok, o.value, o.isModified, "
+        "Core.targets[0].scopeMonitor])(ex('panel.height'))",
+        R"([true,true,true,true,60,["DP-1"],true,24,false,"DP-1"])");
+    row("revertIn, without changes",
+        "(o => [o.set(50).ok, o.revertIn('DP-1').ok, o.revertIn('a/b').ok, o.value])"
+        "(ex('panel.height'))",
+        "[true,true,true,50]");
     row("discardChanges",
         "[ex('panel.height').set(50).ok, on('DP-1').ok, ex('panel.height').reset().ok, "
         "Core.targets[0].discardChanges().ok, ex('panel.height').value, "
@@ -1105,10 +1114,12 @@ void TestBridge::signalsTellEveryChange()
         const QString wrong = watch.check();
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     }
-    // All that can change without a save is among them. `hidden` waits for the files.
+    // All that can change without a save is among them. `hidden` waits for the files, and what is
+    // set outside for the running program.
     QSet<QByteArray> expected{
         "hasUnsavedChangesChanged",
         "modifiedOptionsChanged",
+        "monitorsChanged",
         "scopeMonitorChanged",
     };
     const QMetaObject &meta = OptionBridge::staticMetaObject;
@@ -1118,6 +1129,8 @@ void TestBridge::signalsTellEveryChange()
         }
     }
     expected.remove("hiddenChanged");
+    expected.remove("outsideChanged");
+    expected.remove("outsideValueChanged");
     QCOMPARE(watch.seen(), expected);
 }
 
@@ -1376,7 +1389,8 @@ QString stateOfSmall(QQmlEngine &engine)
                    "(named => (t => [named(t.status, 'Detecting Loading Ready Unsupported Failed'),"
                    " named(t.versionState,"
                    "       'VersionUnknown VersionExact VersionUntested VersionUnsupported'),"
-                   " named(t.unsupportedReason, 'None NotInstalled NotDetected TooOld NoSchema'),"
+                   " named(t.unsupportedReason,"
+                   "       'None NotInstalled NotDetected TooOld NoSchema OldConfigFormat'),"
                    " t.detectedVersion, t.reportedVersion, t.schemaMin, t.schemaMax, t.title,"
                    " ids(t.pages), t.problems.map(p => p.message)])(Core.target('small')))"
                    "((value, names) => names.split(' ').find(name => Target[name] === value))"));
@@ -1442,6 +1456,12 @@ void TestBridge::detectedVersions_data()
         R"(["Unsupported","VersionUnsupported","TooOld","1.3.0","as reported","","",)"
         R"("The program","",)"
         R"(["The program 1.3.0 is older than the versions that HyprConfig knows."]])");
+    row("the old configuration", Failure::None, 4, "old",
+        R"(["Unsupported","VersionUnsupported","OldConfigFormat","1.4.0","as reported","","",)"
+        R"("The program","",["The program is using the old format of its configuration, )"
+        R"(hyprland.conf, and HyprConfig only works with the new one. Move your configuration to )"
+        R"(hyprland.lua and log in again. Move all of it: once there is a hyprland.lua, )"
+        R"(The program ignores hyprland.conf."]])");
     row("a bad schema", Failure::None, 1, "bad",
         R"(["Failed","VersionUnknown","None","1.1.0","as reported","","","The program","",)"
         R"(["HyprConfig's own file small/1.0.json is not valid."]])");
@@ -1471,10 +1491,11 @@ void TestBridge::detectedVersions()
     if (result.failure == core::version::Failure::NotInstalled) {
         result.reported.clear();
     }
+    result.oldConfigFormat = files == u"old";
     std::variant<std::vector<core::schema::SchemaFile>, core::schema::LoadError> schemas;
     if (files == u"bad") {
         schemas = core::schema::LoadError{.file = "1.0.json", .error = {}};
-    } else if (files == u"two") {
+    } else if (files == u"two" || files == u"old") {
         schemas = smallSchemas({kOldRange, kNewRange});
     } else if (files == u"new") {
         schemas = smallSchemas({kNewRange});
@@ -1643,6 +1664,8 @@ void TestBridge::translated_data()
         R"(["barra","barra de tarefas","bar","taskbar"])");
     row("search", "['POSICAO', 'taskbar'].map(text => ids(Core.targets[0].findOptions(text)))",
         R"(["panel.position","panel.enabled"])");
+    row("a hint", "ex('panel.height').disabledHint",
+        "\"Só vale para um painel em cima ou embaixo.\"");
     row("deprecated", "ex('panel.autohide').deprecationMessage",
         R"("Substituída por Visibilidade. Por enquanto, o shell ainda lê esta opção.")");
     row("enum",
@@ -1717,7 +1740,7 @@ void TestBridge::everyTranslationIsShown()
         for (const OptionSectionBridge *section : page->sections()) {
             shown << section->title() << section->description();
             for (OptionBridge *option : section->options()) {
-                shown << option->deprecationMessage();
+                shown << option->deprecationMessage() << option->disabledHint();
                 for (const QString &word : option->keywords()) {
                     shown << word;
                 }
@@ -1726,7 +1749,7 @@ void TestBridge::everyTranslationIsShown()
         }
     }
     missing.subtract(shown);
-    // Migrations are not on the bridge yet.
+    // Migrations are only there with the user's files: see tst_targetoperations.cpp.
     QCOMPARE(missing, QSet<QString>{QStringLiteral("migration/weather_token_moved:note")});
 }
 

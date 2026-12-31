@@ -43,6 +43,12 @@ SchemaChoice chooseSchema(const Result &detected, std::span<const schema::Versio
         }
     }
 
+    if (!newestNotAbove) {
+        return unsupported(UnsupportedReason::TooOld);
+    }
+    if (detected.oldConfigFormat) {
+        return unsupported(UnsupportedReason::OldConfigFormat);
+    }
     if (containing) {
         return SchemaChoice{
             .state = VersionState::Exact,
@@ -50,14 +56,11 @@ SchemaChoice chooseSchema(const Result &detected, std::span<const schema::Versio
             .index = containing,
         };
     }
-    if (newestNotAbove) {
-        return SchemaChoice{
-            .state = VersionState::Untested,
-            .reason = UnsupportedReason::None,
-            .index = newestNotAbove,
-        };
-    }
-    return unsupported(UnsupportedReason::TooOld);
+    return SchemaChoice{
+        .state = VersionState::Untested,
+        .reason = UnsupportedReason::None,
+        .index = newestNotAbove,
+    };
 }
 
 } // namespace hyprconfig::core::version

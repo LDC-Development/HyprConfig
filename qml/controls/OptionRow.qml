@@ -24,20 +24,9 @@ Item {
     readonly property bool showDefault: showChanges && scopeMonitor === "" && option.resettable
                                         && differsFromDefault && !option.defaultFromTarget
     readonly property bool showBackToGlobal: scopeMonitor !== "" && option.inScope && option.resettable
-    readonly property string beforeText: {
-        if (!showChanges || !option.isModified)
-            return ""
-        let before
-        if (option.savedValue !== undefined)
-            before = ControlUtil.formatValue(option, option.savedValue, null)
-        else if (scopeMonitor !== "" && option.scopes.indexOf("global") >= 0)
-            before = qsTr("the global value")
-        else if (option.defaultFromTarget)
-            before = qsTr("automatic")
-        else
-            before = qsTr("the default, %1").arg(ControlUtil.formatValue(option, option.defaultValue, null))
-        return qsTr("Before: %1").arg(before)
-    }
+    readonly property string beforeText: showChanges && option.isModified
+                                         ? qsTr("Before: %1").arg(ControlUtil.valueText(option, scopeMonitor, option.savedValue))
+                                         : ""
     // Short notes under the explanation. `own` marks the note that says this monitor has its own
     // value, which stands out.
     readonly property var notes: {
@@ -79,6 +68,11 @@ Item {
     // Controls taller than one line (radio buttons) line up with the title instead of the middle.
     readonly property bool tallControl: inlineControl.implicitHeight > metrics.height * 2.5
     readonly property int rowAlignment: tallControl ? Qt.AlignTop : Qt.AlignVCenter
+    // Groups, maps and lists of short values go under the option (docs/ui-design.md §4.5).
+    readonly property bool wide: ControlUtil.isWide(option.schema)
+
+    // The user wants to edit the items of this list, which have a page of their own.
+    signal listRequested()
 
     implicitHeight: body.implicitHeight + metrics.height
     Accessible.role: Accessible.Grouping
@@ -224,13 +218,25 @@ Item {
             FieldControl {
                 id: inlineControl
                 objectName: "control"
-                active: !row.wrongTypeAtRoot
+                active: !row.wrongTypeAtRoot && !row.wide
                 visible: active
                 enabled: !row.automatic
                 opacity: row.option.disabled ? 0.55 : 1
                 Layout.alignment: Qt.AlignRight | row.rowAlignment
                 option: row.option
+                onListRequested: row.listRequested()
             }
+        }
+
+        FieldControl {
+            objectName: "wideControl"
+            Layout.fillWidth: true
+            Layout.leftMargin: metrics.averageCharacterWidth * 5
+            // The value that a program picks by itself is not there to be edited.
+            active: !row.wrongTypeAtRoot && row.wide && !row.automatic
+            visible: active
+            opacity: row.option.disabled ? 0.55 : 1
+            option: row.option
         }
     }
 }

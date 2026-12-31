@@ -31,6 +31,8 @@ OptionBridge::LockReason toLockReason(std::optional<core::IssueCode> lock)
         return OptionBridge::Command;
     case core::IssueCode::ReadOnly:
         return OptionBridge::ReadOnly;
+    case core::IssueCode::FileReadOnly:
+        return OptionBridge::FileReadOnly;
     default: // the target never takes the name of an unsupported monitor as its scope
         return OptionBridge::NotInScope;
     }
@@ -42,7 +44,9 @@ OptionBridge::OptionBridge(std::size_t index, const schema::Option &option,
                            const schema::Translation &translation, TargetBridge *target)
     : QObject(target), m_index(index), m_option(option),
       m_schema(option.value, {.at = option.id, .name = {}}, translation, this),
-      m_keywords(toQStringList(schema::searchWords(option, translation))), m_target(target)
+      m_keywords(toQStringList(schema::searchWords(option, translation))),
+      m_disabledHint(toQString(translation.text(option.id, "whenHint", option.whenHint))),
+      m_target(target)
 {
     if (option.deprecation) {
         m_deprecationMessage =
@@ -59,6 +63,7 @@ OptionBridge::State OptionBridge::update()
         .value = values.value(m_index, scope),
         .saved = values.saved(m_index, scope),
         .effective = values.effective(m_index, scope),
+        .outside = values.outside(m_index),
         .overriddenOn = toQStringList(values.monitorsWithValue(m_index)),
         .modifiedScopes = toQStringList(values.modifiedScopes(m_index)),
         .problems = {},
@@ -91,6 +96,9 @@ void OptionBridge::tellChanges(const State &before, const State &now)
     tell(!schema::sameValue(before.effective.value, now.effective.value),
          &OptionBridge::effectiveValueChanged);
     tell(before.effective.source != now.effective.source, &OptionBridge::effectiveSourceChanged);
+    tell(before.outside.state != now.outside.state, &OptionBridge::outsideChanged);
+    tell(!schema::sameValue(before.outside.value, now.outside.value),
+         &OptionBridge::outsideValueChanged);
     tell(before.overriddenOn != now.overriddenOn, &OptionBridge::overriddenOnChanged);
     tell(!schema::sameValue(before.saved, now.saved), &OptionBridge::savedValueChanged);
     tell(before.isModified != now.isModified, &OptionBridge::isModifiedChanged);
@@ -163,12 +171,29 @@ OptionBridge::Source OptionBridge::effectiveSource() const
         return FromScope;
     case schema::ValueSource::Global:
         return FromGlobal;
+    case schema::ValueSource::Outside:
+        return FromOutside;
     case schema::ValueSource::Default:
         return FromDefault;
     case schema::ValueSource::Target:
+        return FromTarget;
+    case schema::ValueSource::Unknown:
         break;
     }
-    return FromTarget;
+    return NotSetHere;
+}
+
+OptionBridge::Outside OptionBridge::outside() const
+{
+    switch (m_state.outside.state) {
+    case schema::OutsideValue::State::NotSet:
+        return NotSetOutside;
+    case schema::OutsideValue::State::Set:
+        return SetOutside;
+    case schema::OutsideValue::State::Unknown:
+        break;
+    }
+    return OutsideUnknown;
 }
 
 QVariant OptionBridge::valueIn(const QString &monitor) const
@@ -308,6 +333,14 @@ EditResultValue OptionBridge::revert()
 {
     return change([this](schema::OptionValues &values, std::string_view scope) {
         values.revert(m_index, scope);
+        return std::vector<core::Issue>{};
+    });
+}
+
+EditResultValue OptionBridge::revertIn(const QString &monitor)
+{
+    return change([this, &monitor](schema::OptionValues &values, std::string_view /*scope*/) {
+        values.revert(m_index, toText(monitor));
         return std::vector<core::Issue>{};
     });
 }

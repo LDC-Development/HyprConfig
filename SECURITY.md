@@ -5,9 +5,8 @@ packages with root privileges. Security problems are taken seriously.
 
 ## Reporting a vulnerability
 
-Please **do not open a public issue**. Use GitHub's private vulnerability reporting
-("Security" tab → "Report a vulnerability") or contact the maintainers privately on GitHub:
-@nullzeiger507, @Cmos1155.
+Please **do not open a public issue**. Use GitHub's private vulnerability reporting:
+"Security" tab → "Report a vulnerability". Only the maintainers can read the report.
 
 Include what you found, how to reproduce it, and which version or commit is affected.
 We will confirm receipt and keep you updated while it is fixed.

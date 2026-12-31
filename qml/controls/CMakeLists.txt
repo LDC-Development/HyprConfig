@@ -19,18 +19,30 @@ qt_add_qml_module(${HYPRCONFIG_CONTROLS_TARGET}
     VERSION 1.0
     DEPENDENCIES HyprConfig.Core
     QML_FILES
+        AnyControl.qml
         BoolControl.qml
+        ChoiceBox.qml
         ColorControl.qml
         CommandControl.qml
-        CompositeSummary.qml
         ControlUtil.qml
         DraftField.qml
         EnumControl.qml
         FieldControl.qml
         FieldError.qml
         FontControl.qml
+        GroupControl.qml
+        ItemButtons.qml
+        ListControl.qml
+        ListRow.qml
+        MapControl.qml
+        MapRow.qml
+        NewPartForm.qml
+        NewPartQuestion.qml
         NumberControl.qml
+        NumberRow.qml
+        NumberText.qml
         OptionRow.qml
+        PartLoader.qml
         PathControl.qml
         PlainButton.qml
         PlainLabel.qml

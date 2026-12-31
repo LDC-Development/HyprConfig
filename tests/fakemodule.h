@@ -35,6 +35,11 @@ class FakeModule : public hyprconfig::core::Module
         }
     }
 
+    void askOutside(const hyprconfig::core::OutsideQuestion &question) override
+    {
+        questions.push_back(question);
+    }
+
     void answer(std::uint64_t number,
                 hyprconfig::core::ReloadResult reload = hyprconfig::core::ReloadResult::Done)
     {
@@ -42,6 +47,7 @@ class FakeModule : public hyprconfig::core::Module
     }
 
     std::vector<hyprconfig::core::SaveReport> reports;
+    std::vector<hyprconfig::core::OutsideQuestion> questions;
     bool answersAtOnce = false; // from inside apply(), which the contract forbids
 
   private:

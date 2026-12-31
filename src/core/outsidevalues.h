@@ -1,0 +1,53 @@
+#pragma once
+
+#include "core/module.h"
+#include "core/optionvalues.h"
+#include "core/schemaloader.h"
+#include "core/schemasyntax.h"
+
+#include <cstddef>
+#include <vector>
+
+// The values that are set outside HyprConfig, between the options of a schema and the module that
+// asks the target for them (docs/contracts/module-interface.md §5.3, docs/contracts/ui-bridge.md
+// §6.8).
+namespace hyprconfig::core {
+
+struct AskedOption
+{
+    std::size_t index = 0; // in Catalog::options
+    // At the time of the question:
+    bool wasSaved = false;  // whether HyprConfig had a value for it
+    bool wasInFile = false; // and wrote it: a value that is not valid stays out of the file
+};
+
+// The options to ask about: those that `version` has and that can be set for the global scope.
+struct OutsideOptions
+{
+    std::vector<AskedOption> asked;
+    std::vector<OutsideQuestion::Option> question; // the same ones. They point into the schema
+};
+
+[[nodiscard]] OutsideOptions outsideOptions(const schema::SchemaFile &schema,
+                                            const schema::OptionValues &values,
+                                            schema::Version version);
+OutsideOptions outsideOptions(const schema::SchemaFile &&schema, const schema::OptionValues &values,
+                              schema::Version version) = delete;
+
+struct OutsideReading
+{
+    std::vector<schema::OutsideValue> values; // one for each option of the catalog
+    // The target knows none of the options that HyprConfig's file sets as set, so the user's config
+    // does not load that file.
+    bool ownFileNotLoaded = false;
+};
+
+// What an answer says, with every value checked against the schema: one that is not valid is
+// unknown, like everything that the answer leaves out. `values` has what the files set now. Another
+// program can change them after the question, so an option that they set then or now is unknown.
+[[nodiscard]] OutsideReading readOutside(const schema::SchemaFile &schema,
+                                         const schema::OptionValues &values,
+                                         const std::vector<AskedOption> &asked,
+                                         const OutsideAnswer &answer);
+
+} // namespace hyprconfig::core
