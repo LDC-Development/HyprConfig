@@ -94,6 +94,30 @@ constexpr auto kLists = std::to_array<List>({
     },
 });
 
+// The list without the commands that nobody asked the user about, or nothing when it has none of
+// these. So a schema that is wrong can't bring one in: with another format, a command would only be
+// a text to the core.
+std::optional<json::Value> withoutUnasked(const StoredValue &list)
+{
+    const auto items = list.value.items();
+    const auto hasOne = [](const json::Value &item) { return item.find(kCommandField) != nullptr; };
+    if (list.commandField == kCommandField || std::ranges::none_of(items, hasOne)) {
+        return std::nullopt;
+    }
+    std::vector<json::Value> others;
+    for (const json::Value &item : items) {
+        std::vector<json::Member> members;
+        for (const json::Member &member : item.members()) {
+            if (member.key != kCommandField) {
+                members.push_back({.key = member.key, .value = member.value.clone()});
+            }
+        }
+        others.push_back(
+            json::Value::fromMembers(std::move(members)).value_or(json::Value::fromItems({})));
+    }
+    return json::Value::fromItems(std::move(others));
+}
+
 // The place of its list in kLists, or nothing.
 std::optional<std::size_t> listAt(std::span<const std::string> path)
 {
@@ -130,7 +154,9 @@ std::optional<std::vector<ListCalls>> listCalls(std::span<const core::StoredValu
         own.beforeOptions = kLists.at(i).beforeOptions;
         own.opening = kLists.at(i).opening.text();
         own.closing = kLists.at(i).closing.text();
-        for (const auto &[call, item] : kLists.at(i).calls(values[*at].value)) {
+        const std::optional<json::Value> asked = withoutUnasked(values[*at]);
+        for (const auto &[call, item] :
+             kLists.at(i).calls(asked.has_value() ? *asked : values[*at].value)) {
             const std::optional<std::string> &text = call.text();
             if (!text.has_value()) {
                 return std::nullopt;

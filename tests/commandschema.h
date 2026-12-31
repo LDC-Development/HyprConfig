@@ -4,6 +4,7 @@
 #include "modules/hyprland/hyprland.h"
 
 #include <QByteArray>
+#include <QByteArrayList>
 #include <QFile>
 #include <QString>
 #include <QtGlobal>
@@ -64,7 +65,9 @@ inline constexpr SchemaPatch kCommandPatches[] = {
 )j"},
 };
 
-inline std::vector<core::schema::SchemaFile> schemasWithCommands()
+// `changes` makes other entries of these, for a schema with a mistake. It has pairs: a text that is
+// there once, and what takes its place.
+inline std::vector<core::schema::SchemaFile> schemasWithCommands(const QByteArrayList &changes = {})
 {
     std::vector<core::schema::SchemaFile> schemas;
     for (const char *name : {"0.56.json", "0.57.json"}) {
@@ -78,6 +81,12 @@ inline std::vector<core::schema::SchemaFile> schemasWithCommands()
                 qFatal("not once in the schema: %s", before);
             }
             text.insert(text.indexOf(before) + qstrlen(before), added);
+        }
+        for (qsizetype i = 0; i + 1 < changes.size(); i += 2) {
+            if (text.count(changes[i]) != 1) {
+                qFatal("not once in the schema: %s", changes[i].constData());
+            }
+            text.replace(changes[i], changes[i + 1]);
         }
         auto read = core::schema::parseSchemaFile(text.toStdString(), modules::hyprland::kId,
                                                   modules::hyprland::locations());

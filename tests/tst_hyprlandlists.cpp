@@ -459,6 +459,67 @@ end)
         QCOMPARE(changes(), (QByteArrayList{"reload", "reload", "reload"}));
     }
 
+    // A schema is only data. One that is wrong, by mistake or on purpose, never brings a command
+    // into the file: the module only takes one from the field that the core asks about.
+    void aSchemaNeverBringsACommand_data()
+    {
+        QTest::addColumn<QByteArrayList>("changes");
+        QTest::addColumn<QByteArray>("option");
+        QTest::addColumn<QByteArray>("items");
+        const QByteArray program =
+            R"("command": {"type": "string", "format": "command", "title": "Command"},)";
+        const QByteArray other =
+            R"("command": {"type": "string", "default": "reboot", "title": "C"},)";
+        QTest::newRow("a program that is only a text")
+            << QByteArrayList{program, R"("command": {"type": "string", "title": "Command"},)"}
+            << QByteArray("startup_programs") << QByteArray(R"([{"command": "reboot"}])");
+        QTest::newRow("a program of the schema")
+            << QByteArrayList{program, other} << QByteArray("startup_programs")
+            << QByteArray(R"([{"command": "reboot"}, {"command": "kitty"}])");
+        QTest::newRow("a shortcut of the schema")
+            << QByteArrayList{"            \"format\": \"command\",\n",
+                              "            \"default\": \"reboot\",\n",}
+            << QByteArray("shortcuts")
+            << QByteArray(R"([{"keys": "Print", "action": "run_command", "replaces": true}])");
+        QTest::newRow("a yes for another field")
+            << QByteArrayList{program,
+                              R"("run": {"type": "string", "format": "command", "title": "R"},)" +
+                                  other,
+                              R"("x-order": ["command", "enabled"])",
+                              R"("x-order": ["run", "command", "enabled"])",}
+            << QByteArray("startup_programs")
+            << QByteArray(R"([{"run": "kitty", "command": "reboot"}])");
+    }
+    void aSchemaNeverBringsACommand()
+    {
+        QFETCH(const QByteArrayList, changes);
+        QFETCH(const QByteArray, option);
+        QFETCH(const QByteArray, items);
+        open("0.57.2", schemasWithCommands(changes));
+        QVERIFY(setList(option.constData(), items.toStdString()));
+        confirmAndSave();
+        const QByteArray text = contentOf(m_file);
+        QVERIFY(text.startsWith("-- Written by HyprConfig."));
+        QVERIFY2(!text.contains("hl."), text.constData());
+    }
+
+    // Nor to hyprctl, where a shortcut would count at once.
+    void aTrialNeverHasACommand()
+    {
+        open("0.57.2", schemasWithCommands({
+                           "            \"format\": \"command\",\n",
+                           "",
+                           "    \"shortcuts\": {\n      \"type\": \"array\",\n",
+                           "    \"shortcuts\": {\n      \"type\": \"array\",\n"
+                           "      \"x-tryFirst\": true,\n",
+                       }));
+        QVERIFY(setList("shortcuts",
+                        R"([{"keys": "Print", "action": "run_command", "command": "reboot"},)"
+                        R"({"keys": "Q", "action": "log_out"}])"));
+        startTrial();
+        QCOMPARE(changes(), QByteArrayList{R"(eval hl.bind("Q", hl.dsp.exit()))"});
+    }
+
     // Hyprland would cut that part, and read it as rules for the window.
     void aCommandWithRulesIsRefused()
     {
@@ -480,6 +541,11 @@ end)
             for (const schema::Option &option : file.catalog.options) {
                 QVERIFY2(schema::commandField(option.value) == nullptr, option.id.c_str());
             }
+            QVERIFY(file.catalog.find("startup_programs") == nullptr);
+            const schema::Option *shortcuts = file.catalog.find("shortcuts");
+            QVERIFY(shortcuts != nullptr);
+            const schema::ValueSchema &item = schema::resolved(*shortcuts->value.items);
+            QVERIFY(item.findField("command") == nullptr);
         }
     }
 

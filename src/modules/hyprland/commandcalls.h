@@ -5,6 +5,7 @@
 #include "modules/hyprland/callfields.h"
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 // The only calls that run a command (docs/contracts/hyprland-lists.md §2, §4 and §9.2). It is one
@@ -12,6 +13,10 @@
 // one escaped string between fixed text. Hyprland gives it to a shell, so there is no other
 // argument and nothing around it.
 namespace hyprconfig::modules::hyprland {
+
+// The field of an item that has its command. listCalls() only leaves it there when it is the one
+// that the core asks the user about (core::StoredValue::commandField).
+inline constexpr std::string_view kCommandField = "command";
 
 // For the action `run_command` of a shortcut: `hl.dsp.exec_cmd("…")`. Nothing without a command, or
 // with a text that can't be one (core::schema::isCommand()).
