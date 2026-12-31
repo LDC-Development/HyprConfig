@@ -1,17 +1,24 @@
 #include "core/bridge/targetbridge.h"
 
 #include "core/bridge/conflictbridge.h"
+#include "core/bridge/migrationbridge.h"
+#include "core/bridge/monitorbridge.h"
 #include "core/bridge/optionbridge.h"
 #include "core/bridge/pagebridge.h"
 #include "core/bridge/qmlvalue.h"
 #include "core/bridge/targetfiles.h"
 #include "core/issue.h"
 #include "core/optionrules.h"
+#include "core/outsidevalues.h"
 #include "core/scalarcheck.h"
 #include "core/schemachoice.h"
 
 #include <algorithm>
+#include <optional>
+#include <set>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace hyprconfig::bridge {
 
@@ -44,6 +51,14 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
         return problem(core::IssueCode::TooOld,
                        TargetBridge::tr("%1 %2 is older than the versions that HyprConfig knows.")
                            .arg(title, version));
+    case version::UnsupportedReason::OldConfigFormat:
+        return problem(
+            core::IssueCode::OldConfigFormat,
+            TargetBridge::tr("%1 is using the old format of its configuration, hyprland.conf, and "
+                             "HyprConfig only works with the new one. Move your configuration to "
+                             "hyprland.lua and log in again. Move all of it: once there is a "
+                             "hyprland.lua, %1 ignores hyprland.conf.")
+                .arg(title));
     default:
         return problem(core::IssueCode::NoSchema,
                        TargetBridge::tr("HyprConfig has no options for %1.").arg(title));
@@ -52,11 +67,11 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
 
 } // namespace
 
-TargetBridge::Loaded::Loaded(schema::SchemaFile file, schema::Version installed,
-                             schema::Translation texts)
-    : schema(std::move(file)), translation(std::move(texts)), search(schema.catalog, translation),
-      version(installed), values(schema.catalog, installed, {}),
-      dependents(schema.catalog.options.size())
+TargetBridge::Loaded::Loaded(std::vector<schema::SchemaFile> files, std::size_t chosen,
+                             schema::Version installed, schema::Translation texts)
+    : schemas(std::move(files)), schema(schemas[chosen]), translation(std::move(texts)),
+      search(schema.catalog, translation), version(installed),
+      values(schema.catalog, installed, {}), dependents(schema.catalog.options.size())
 {
 }
 
@@ -88,6 +103,13 @@ TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
 
 TargetBridge::~TargetBridge() = default;
 
+void TargetBridge::setHasOutsideConfig(bool has)
+{
+    Q_ASSERT(m_state.status == Detecting);
+    m_hasOutsideConfig = has;
+    m_state.outsideConfigKnown = !has;
+}
+
 void TargetBridge::setDetected(
     const version::Result &detected,
     std::variant<std::vector<schema::SchemaFile>, schema::LoadError> files,
@@ -109,7 +131,7 @@ void TargetBridge::setDetected(
     const version::SchemaChoice choice = version::chooseSchema(detected, ranges);
     if (schemas != nullptr && choice.index && detected.version) {
         const schema::VersionRange range = ranges[*choice.index];
-        load(std::move((*schemas)[*choice.index]), *detected.version, std::move(translation));
+        load(std::move(*schemas), *choice.index, *detected.version, std::move(translation));
         next.status = Loading;
         next.title = toQString(m_loaded->translation.text(schema::kTargetPlace, "title",
                                                           m_loaded->schema.catalog.title));
@@ -167,10 +189,17 @@ void TargetBridge::setUnreadable(const std::vector<UnreadableFile> &files)
     become(std::move(next));
 }
 
-void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
-                        schema::Translation translation)
+void TargetBridge::setConnectedMonitors(core::ConnectedMonitors monitors)
 {
-    m_loaded = std::make_unique<Loaded>(std::move(schema), version, std::move(translation));
+    m_connected = std::move(monitors);
+    refresh({});
+}
+
+void TargetBridge::load(std::vector<schema::SchemaFile> schemas, std::size_t chosen,
+                        schema::Version version, schema::Translation translation)
+{
+    m_loaded =
+        std::make_unique<Loaded>(std::move(schemas), chosen, version, std::move(translation));
     const schema::Catalog &catalog = m_loaded->schema.catalog;
     const schema::Translation &texts = m_loaded->translation;
     m_loaded->options.reserve(catalog.options.size());
@@ -182,6 +211,9 @@ void TargetBridge::load(schema::SchemaFile schema, schema::Version version,
                 m_loaded->dependents[other].push_back(m_loaded->options.back().get());
             }
         }
+    }
+    if (m_hasOutsideConfig) {
+        m_loaded->values.setOutside(core::outsideBeforeAnswer(m_loaded->schema));
     }
     for (const schema::Page &page : catalog.pages) {
         m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
@@ -257,6 +289,7 @@ EditResultValue TargetBridge::discardChanges()
         m_loaded->values.discard();
         refresh(allOptions());
         lookAgain();
+        takeBackDropped();
     }
     return {};
 }
@@ -310,6 +343,7 @@ void TargetBridge::valueChanged(std::size_t index)
     options.insert(options.end(), dependents.begin(), dependents.end());
     refresh(options);
     lookAgain();
+    takeBackDropped();
 }
 
 void TargetBridge::become(State next, const std::function<void()> &tellLast)
@@ -329,6 +363,11 @@ void TargetBridge::become(State next, const std::function<void()> &tellLast)
         for (BackupBridge *backup : before.backups) {
             if (!now.backups.contains(backup)) {
                 backup->deleteLater();
+            }
+        }
+        for (MigrationBridge *migration : before.migrations) {
+            if (!now.migrations.contains(migration)) {
+                migration->deleteLater();
             }
         }
     });
@@ -351,13 +390,18 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::outsideConfigKnown, &TargetBridge::outsideConfigKnownChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
+    tell(&State::readOnlyFiles, &TargetBridge::readOnlyFilesChanged);
     tell(&State::generatedFiles, &TargetBridge::generatedFilesChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);
+    tell(&State::migrations, &TargetBridge::migrationsChanged);
     tell(&State::restartOptions, &TargetBridge::restartOptionsChanged);
     if (before.restartOptions.isEmpty() != now.restartOptions.isEmpty()) {
         emit restartNeededChanged();
     }
+    tell(&State::trying, &TargetBridge::tryingChanged);
+    tell(&State::trySecondsLeft, &TargetBridge::trySecondsLeftChanged);
     tell(&State::busy, &TargetBridge::busyChanged);
     tell(&State::status, &TargetBridge::statusChanged);
 }
@@ -389,11 +433,12 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
     }
 
     const std::function<void()> tellConflicts = updateConflicts();
+    const std::function<void()> tellMonitors = updateMonitors();
     const bool undo = canUndo();
     const bool undoChanged = undo != std::exchange(m_couldUndo, undo);
 
     tell([this, changes = std::move(changes), modifiedBefore, modified = m_modifiedOptions,
-          undoChanged, tellConflicts, tellMore] {
+          undoChanged, tellConflicts, tellMonitors, tellMore] {
         // First, so that Core has told its own before a handler of an option makes another change.
         if (modified.isEmpty() != modifiedBefore.isEmpty()) {
             emit hasUnsavedChangesChanged();
@@ -402,6 +447,7 @@ void TargetBridge::refresh(const std::vector<OptionBridge *> &options,
             emit modifiedOptionsChanged();
         }
         tellConflicts();
+        tellMonitors();
         if (undoChanged) {
             emit canUndoChanged();
         }
@@ -453,6 +499,77 @@ std::function<void()> TargetBridge::updateConflicts()
         for (ConflictBridge *conflict : listed) {
             if (!now.contains(conflict)) {
                 conflict->deleteLater();
+            }
+        }
+    };
+}
+
+std::set<std::string> TargetBridge::monitorsWithValues() const
+{
+    std::set<std::string> names(m_unsupportedMonitors.begin(), m_unsupportedMonitors.end());
+    if (m_loaded == nullptr) {
+        return names;
+    }
+    const std::vector<schema::Option> &options = m_loaded->schema.catalog.options;
+    for (std::size_t i = 0; i < options.size(); ++i) {
+        if (!options[i].monitor) {
+            continue;
+        }
+        for (std::string &name : m_loaded->values.monitorsWithValue(i)) {
+            names.insert(std::move(name));
+        }
+        // A value that the user removed is in the files until the save.
+        for (std::string &name : m_loaded->values.modifiedScopes(i)) {
+            names.insert(std::move(name));
+        }
+    }
+    names.erase(std::string()); // the global scope
+    return names;
+}
+
+std::function<void()> TargetBridge::updateMonitors()
+{
+    struct Change
+    {
+        MonitorBridge *monitor;
+        MonitorBridge::State before;
+        MonitorBridge::State now;
+    };
+    std::vector<Change> changes;
+    const QList<MonitorBridge *> listed = std::exchange(m_monitors, {});
+    const auto add = [&](const std::string &name, MonitorBridge::State state) {
+        const auto same = std::ranges::find(listed, name, &MonitorBridge::key);
+        if (same == listed.end()) {
+            // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): this object is its parent.
+            m_monitors.append(new MonitorBridge(name, std::move(state), this));
+            return;
+        }
+        m_monitors.append(*same);
+        MonitorBridge::State before = (*same)->update(std::move(state));
+        changes.push_back({.monitor = *same, .before = std::move(before), .now = (*same)->state()});
+    };
+    std::set<std::string> withValues = monitorsWithValues();
+    if (m_connected.has_value()) {
+        for (const core::ConnectedMonitor &monitor : *m_connected) {
+            const bool hasValues = withValues.erase(monitor.name) != 0;
+            add(monitor.name, {.connected = monitor, .hasOverrides = hasValues});
+        }
+    }
+    for (const std::string &name : withValues) {
+        add(name, {.connected = std::nullopt, .hasOverrides = true});
+    }
+    return [changes = std::move(changes), listed, now = m_monitors, this] {
+        for (const Change &change : changes) {
+            change.monitor->tellChanges(change.before, change.now);
+        }
+        if (now == listed) {
+            return;
+        }
+        emit monitorsChanged();
+        // As in become().
+        for (MonitorBridge *monitor : listed) {
+            if (!now.contains(monitor)) {
+                monitor->deleteLater();
             }
         }
     };

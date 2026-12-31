@@ -1,6 +1,7 @@
 #include "core/valuecheck.h"
 
 #include "core/duplicates.h"
+#include "core/groupfields.h"
 #include "core/scalarcheck.h"
 #include "core/scalarschema.h"
 
@@ -209,10 +210,12 @@ class Validator
         for (std::size_t i = 0; i < items.size() && !full(); ++i) {
             checkAt(i, *schema.items, items[i]);
         }
-        if (schema.uniqueItems && !full()) {
-            for (const std::size_t index : duplicateItems(items)) {
-                reportAt(index, {.code = IssueCode::DuplicateItem, .value = &items[index]});
-            }
+        if (full()) {
+            return;
+        }
+        for (const std::size_t index :
+             schema.uniqueItems ? duplicateItems(items) : repeatedItems(schema, items)) {
+            reportAt(index, {.code = IssueCode::DuplicateItem, .value = &items[index]});
         }
     }
 

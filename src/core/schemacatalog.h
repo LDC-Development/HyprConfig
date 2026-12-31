@@ -84,7 +84,10 @@ struct Option
     bool monitor = false;
 
     ApplyMode apply = ApplyMode::Live;
+    bool tryFirst = false; // `x-tryFirst`, only with the global scope: a change is tried before it
+                           // is saved (§8)
     std::optional<Condition> when;
+    std::string whenHint; // `x-whenHint`; empty when absent, as it is without `when`
     std::vector<std::string> searchWords; // `x-keywords`
     bool advanced = false;
     bool sensitive = false;         // never in logs, diagnostics or exports (§8)

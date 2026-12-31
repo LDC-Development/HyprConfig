@@ -84,6 +84,10 @@ std::string_view issueCodeName(IssueCode code)
         return "FileTooLarge";
     case IssueCode::OwnFileNotLoaded:
         return "OwnFileNotLoaded";
+    case IssueCode::NewFileAtRisk:
+        return "NewFileAtRisk";
+    case IssueCode::FileReadOnly:
+        return "FileReadOnly";
     case IssueCode::NothingToSave:
         return "NothingToSave";
     case IssueCode::UnsavedChanges:
@@ -110,6 +114,14 @@ std::string_view issueCodeName(IssueCode code)
         return "NoSuchConflict";
     case IssueCode::BadChoice:
         return "BadChoice";
+    case IssueCode::OldConfigFormat:
+        return "OldConfigFormat";
+    case IssueCode::NotTried:
+        return "NotTried";
+    case IssueCode::NothingToTry:
+        return "NothingToTry";
+    case IssueCode::TryFailed:
+        return "TryFailed";
     }
     return {}; // Only reached for a value outside the enum.
 }

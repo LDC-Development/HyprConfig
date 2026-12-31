@@ -8,6 +8,7 @@
       },
       "secrets": { "format": "json", "scope": "global", "pathRoot": "secrets" },
       "extras": { "format": "lua", "scope": "global", "pathRoot": "extras" },
+      "joined": { "format": "lua", "scope": "global", "pathRoot": "joined", "joins": true },
       "extras_monitor": {
         "format": "lua", "scope": "monitor", "pathRoot": "extras", "monitorsIn": "keys"
       }

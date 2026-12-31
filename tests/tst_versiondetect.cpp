@@ -136,9 +136,39 @@ class TestVersionDetect : public QObject
         QCOMPARE(result->version->minor, 56U);
         QCOMPARE(result->version->patch, 2U);
         QCOMPARE(QByteArray::fromStdString(result->reported), QByteArray("0.56.2"));
-        // Exactly one call, with exactly the fixed arguments.
-        QCOMPARE(calls(QStringLiteral("fake_hyprctl")), QByteArray("-j\tversion\n"));
+        // Exactly these calls, with exactly the fixed arguments. Hyprland does not know the second
+        // one here, and that says nothing against it.
+        QCOMPARE(calls(QStringLiteral("fake_hyprctl")), QByteArray("-j\tversion\n-j\tstatus\n"));
+        QVERIFY(!result->oldConfigFormat);
         QVERIFY(!detector.isRunning());
+    }
+
+    void whichConfigurationHyprlandUses_data()
+    {
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<bool>("old");
+        QTest::newRow("hyprland.lua") << QByteArray(R"({"configProvider": "lua"})") << false;
+        QTest::newRow("hyprland.conf") << QByteArray(R"({"configProvider": "hyprlang"})") << true;
+        QTest::newRow("no request like it") << QByteArray("unknown request\n") << false;
+        QTest::newRow("no answer") << QByteArray("hang") << false;
+    }
+
+    // Whatever it says, the version is known.
+    void whichConfigurationHyprlandUses()
+    {
+        QFETCH(const QByteArray, status);
+        QFETCH(const bool, old);
+        writeHomeFile(QStringLiteral("fake_hyprctl.reply"), R"({"version": "0.56.2"})");
+        writeHomeFile(QStringLiteral("fake_hyprctl.status"), status);
+        Detector detector(Kind::Hyprland, fakePath("HYPRCONFIG_TEST_HYPRCTL"));
+        detector.setTimeout(500ms);
+        const auto result = run(detector);
+        if (!result) {
+            QFAIL("no single finished()");
+        }
+        QCOMPARE(result->failure, Failure::None);
+        QVERIFY(result->version.has_value());
+        QCOMPARE(result->oldConfigFormat, old);
     }
 
     void caelestiaVersionIsDetected()

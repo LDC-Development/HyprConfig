@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <optional>
 #include <QJSEngine>
+#include <QTimer>
 #include <QVariantMap>
 #include <string>
 #include <utility>
@@ -17,8 +18,15 @@ namespace hyprconfig::bridge {
 CoreBridge *CoreBridge::s_instance = nullptr;
 
 CoreBridge::CoreBridge(std::vector<std::unique_ptr<TargetBridge>> targets, QString language)
-    : m_targets(std::move(targets)), m_language(std::move(language))
+    : m_targets(std::move(targets)), m_comeBack(new QTimer(this)), m_language(std::move(language))
 {
+    m_comeBack->setSingleShot(true);
+    m_comeBack->setInterval(kComeBackTime);
+    connect(m_comeBack, &QTimer::timeout, this, [this] {
+        for (const auto &target : m_targets) {
+            target->askOutsideAgain();
+        }
+    });
     // With a parent, an object that a method returns still belongs to C++ (§1, principle 7).
     for (const auto &target : m_targets) {
         target->setParent(this);
@@ -34,6 +42,16 @@ CoreBridge::~CoreBridge()
     if (s_instance == this) {
         s_instance = nullptr;
     }
+}
+
+void CoreBridge::setWindowActive(bool active)
+{
+    if (active && m_wasLeft) { // the first time, the targets have just asked
+        m_comeBack->start();
+    } else {
+        m_comeBack->stop();
+    }
+    m_wasLeft = m_wasLeft || !active;
 }
 
 CoreBridge *CoreBridge::create(QQmlEngine * /*engine*/, QJSEngine * /*scriptEngine*/)
@@ -54,6 +72,32 @@ QList<TargetBridge *> CoreBridge::targets() const
     return targets;
 }
 
+const core::KeyboardNames &CoreBridge::keyboardNames()
+{
+    if (!m_keyboard) {
+        m_keyboard = core::readKeyboardNames(core::keyboardFolders(), toText(m_language));
+    }
+    return *m_keyboard;
+}
+
+QList<KeyboardLayoutValue> CoreBridge::keyboardLayouts()
+{
+    QList<KeyboardLayoutValue> all;
+    for (const core::KeyboardLayout &layout : keyboardNames().layouts) {
+        all.append(KeyboardLayoutValue::from(layout));
+    }
+    return all;
+}
+
+QList<KeyboardOptionGroupValue> CoreBridge::keyboardOptions()
+{
+    QList<KeyboardOptionGroupValue> all;
+    for (const core::KeyboardOptionGroup &group : keyboardNames().options) {
+        all.append(KeyboardOptionGroupValue::from(group));
+    }
+    return all;
+}
+
 TargetBridge *CoreBridge::target(const QString &id) const
 {
     const auto found = std::ranges::find(m_targets, id, &TargetBridge::id);
@@ -69,6 +113,29 @@ bool CoreBridge::hasUnsavedChanges() const
 bool CoreBridge::busy() const
 {
     return std::ranges::any_of(m_targets, [](const auto &target) { return target->busy(); });
+}
+
+void CoreBridge::setConnectedMonitors(const core::ConnectedMonitors &monitors)
+{
+    QStringList names;
+    if (monitors.has_value()) {
+        for (const core::ConnectedMonitor &monitor : *monitors) {
+            names.append(toQString(monitor.name));
+        }
+    }
+    const bool knownChanged =
+        monitors.has_value() != std::exchange(m_monitorsKnown, monitors.has_value());
+    const bool namesChanged = names != std::exchange(m_connectedMonitors, names);
+    // The targets first, so that a handler of either finds the same monitors in both.
+    for (const auto &target : m_targets) {
+        target->setConnectedMonitors(monitors);
+    }
+    if (knownChanged) {
+        emit monitorsKnownChanged();
+    }
+    if (namesChanged) {
+        emit connectedMonitorsChanged();
+    }
 }
 
 void CoreBridge::tellBusy()

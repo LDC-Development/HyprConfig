@@ -23,8 +23,7 @@ Row {
         font.family: "monospace"
         text: ControlUtil.commandText(Core.valueAt(control.option.effectiveValue, control.path))
         echoMode: control.option.sensitive && !reveal.revealed ? TextInput.Password : TextInput.Normal
-        Accessible.name: control.path.length > 0 && control.node ? control.option.title + ", " + control.node.title
-                                                                 : control.option.title
+        Accessible.name: ControlUtil.partName(control.option, control.path)
         Accessible.description: qsTr("Read only: a command.")
     }
 

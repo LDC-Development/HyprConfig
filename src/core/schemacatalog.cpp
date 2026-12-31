@@ -21,6 +21,7 @@ using detail::error;
 using detail::FieldRule;
 using detail::inChild;
 using detail::memberIndex;
+using detail::readComparedValues;
 using detail::readName;
 using detail::readSearchWords;
 using detail::readText;
@@ -138,12 +139,16 @@ Failure readRootKeywords(const json::Value &node, const VersionRange &versions, 
     }
     for (const auto &[name, out] : {
              std::pair{"x-advanced", &option.advanced},
+             std::pair{"x-tryFirst", &option.tryFirst},
              std::pair{"x-sensitive", &option.sensitive},
              std::pair{"x-defaultFromTarget", &option.defaultFromTarget},
          }) {
         if (auto failure = readFlag(node, name, *out)) {
             return failure;
         }
+    }
+    if (option.tryFirst && option.monitor) {
+        return error(SchemaErrorCode::ConflictingKeywords, memberIndex(node, "x-tryFirst"));
     }
     return readAvailability(node, versions, option);
 }
@@ -195,54 +200,6 @@ Failure readDeprecation(const json::Value &node, const Catalog &catalog, Option 
 
 // Conditions (§8).
 
-bool hasType(const json::Value &value, ScalarType type)
-{
-    switch (type) {
-    case ScalarType::Boolean:
-        return value.kind() == json::Kind::Boolean;
-    case ScalarType::Integer:
-        return value.isWholeNumber();
-    case ScalarType::Number:
-        return detail::isNumber(value);
-    case ScalarType::String:
-        return value.kind() == json::Kind::String;
-    }
-    return false; // Only reached for a value outside the enum.
-}
-
-// Reads the value or values a leaf compares with, from its member `at`. They must have the type
-// `type` and, when `allowed` (the option's `enum`) is not empty, be in it.
-Failure readComparedValues(const json::Value &node, std::size_t at, ScalarType type,
-                           std::span<const json::Value> allowed, Condition &condition)
-{
-    const json::Value &operand = node.members()[at].value;
-    std::span<const json::Value> values(&operand, 1);
-    if (condition.kind == Condition::Kind::In) {
-        if (operand.kind() != json::Kind::Array) {
-            return error(SchemaErrorCode::WrongKeywordType, at);
-        }
-        values = operand.items();
-        if (values.empty()) {
-            return error(SchemaErrorCode::BadKeywordValue, at);
-        }
-        // More values than the `enum` has: one is not in it, or is repeated. Said before comparing
-        // each one with the whole `enum`, so a long list costs nothing.
-        if (!allowed.empty() && values.size() > allowed.size()) {
-            return error(SchemaErrorCode::BadConditionValue, at);
-        }
-    }
-    for (const json::Value &value : values) {
-        if (!hasType(value, type) || (!allowed.empty() && !isEnumMember(allowed, value, false))) {
-            return error(SchemaErrorCode::BadConditionValue, at);
-        }
-        condition.values.push_back(value.clone());
-    }
-    if (!duplicateItems(values).empty()) {
-        return error(SchemaErrorCode::Repeated, at);
-    }
-    return std::nullopt;
-}
-
 using ParsedCondition = std::variant<Condition, SchemaError>;
 
 // A condition without `all` or `any`. Its fields are already checked.
@@ -282,7 +239,8 @@ ParsedCondition parseLeaf(const json::Value &node, const Catalog &catalog)
     Condition condition;
     condition.kind = *kind;
     condition.option = *index;
-    if (auto failure = readComparedValues(node, at, *type, shape.scalar.enumValues, condition)) {
+    if (auto failure = readComparedValues(node, at, *kind == Condition::Kind::In, *type,
+                                          shape.scalar.enumValues, condition.values)) {
         return std::move(*failure);
     }
     return condition;
@@ -397,6 +355,19 @@ Failure readReferences(const json::Value &options, Catalog &catalog)
             }
             catalog.options[i].when = std::move(std::get<Condition>(parsed));
         }
+        if (const json::Value *hint = node.find("x-whenHint")) {
+            const std::size_t at = memberIndex(node, "x-whenHint");
+            if (hint->kind() != json::Kind::String) {
+                return inChild(error(SchemaErrorCode::WrongKeywordType, at), i);
+            }
+            if (!catalog.options[i].when) {
+                return inChild(error(SchemaErrorCode::ConflictingKeywords, at), i);
+            }
+        }
+        if (auto failure =
+                readText(node, "x-whenHint", TextKind::Description, catalog.options[i].whenHint)) {
+            return inChild(std::move(*failure), i);
+        }
     }
     if (const std::optional<std::size_t> stuck = firstInCycle(catalog.options)) {
         return inChild(
@@ -489,6 +460,14 @@ ParsedSection parseSection(const json::Value &node, const Catalog &catalog,
         }
         placed[*index] = true;
         section.options.push_back(*index);
+    }
+    std::vector<const ValueSchema *> values;
+    values.reserve(section.options.size());
+    for (const std::size_t option : section.options) {
+        values.push_back(&catalog.options[option].value);
+    }
+    if (const std::optional<WrongXkbFormat> wrong = checkXkbFormats(values)) {
+        return inChild(error(wrong->code, wrong->node), at);
     }
     return section;
 }

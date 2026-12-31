@@ -13,6 +13,13 @@ core::schema::Locations locations()
             .scope = core::schema::Scope::Global,
             .pathRoot = "config",
         },
+        {
+            .id = "calls",
+            .format = core::schema::FileFormat::Lua,
+            .scope = core::schema::Scope::Global,
+            .pathRoot = "config",
+            .joins = true,
+        },
     });
     if (!locations) {
         qFatal("the locations of Hyprland are not valid"); // a mistake in the list above

@@ -1,9 +1,11 @@
 #include "core/migrate.h"
 
 #include "core/optionrules.h"
+#include "core/scalarcheck.h"
 #include "core/scalarschema.h"
 #include "core/schemachoice.h"
 #include "core/schemamigrations.h"
+#include "core/schemastorage.h"
 #include "core/storedcolor.h"
 #include "core/valuecheck.h"
 #include "core/valueschema.h"
@@ -187,6 +189,47 @@ bool isValid(const schema::ValueSchema &shape, const json::Value &value,
     return validateValue(shape, readColors(shape, value, colors)).empty();
 }
 
+// Whether `value` is valid for `node`, or some part of it is: an item of a list, a field of a group
+// or an entry of a map. A deprecated field does not count.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by the schema's nesting limit.
+bool hasValidPart(const schema::ValueSchema &node, const json::Value &value,
+                  schema::ColorEncoding colors)
+{
+    using Kind = schema::ValueSchema::Kind;
+    const schema::ValueSchema &shape = resolved(node);
+    if (isValid(shape, value, colors)) {
+        return true;
+    }
+    switch (shape.kind) {
+    case Kind::Scalar:
+        return listsArrayOfString(shape.scalar) &&
+               std::ranges::any_of(value.items(), [&shape](const json::Value &item) {
+                   return item.kind() == json::Kind::String &&
+                          !checkString(item.string(), shape.scalar.string).has_value();
+               });
+    case Kind::List:
+        // NOLINTNEXTLINE(misc-no-recursion): as above.
+        return std::ranges::any_of(value.items(), [&shape, colors](const json::Value &item) {
+            return hasValidPart(*shape.items, item, colors);
+        });
+    case Kind::Group:
+        // NOLINTNEXTLINE(misc-no-recursion): as above.
+        return std::ranges::any_of(value.members(), [&shape, colors](const json::Member &member) {
+            const schema::Field *field = shape.findField(member.key);
+            return field != nullptr && !annotations(*field->schema).deprecated &&
+                   hasValidPart(*field->schema, member.value, colors);
+        });
+    case Kind::Map:
+        // NOLINTNEXTLINE(misc-no-recursion): as above.
+        return std::ranges::any_of(value.members(), [&shape, colors](const json::Member &member) {
+            return hasValidPart(*shape.entries, member.value, colors);
+        });
+    case Kind::Ref:
+        break; // resolved() never returns one
+    }
+    return false;
+}
+
 // The schema of what is at `path` in a value of `shape`, or null when the schema has nothing there
 // or it is deprecated.
 const schema::ValueSchema *partAt(const schema::ValueSchema &shape, Path path)
@@ -246,7 +289,13 @@ bool usesValue(const schema::ValueSchema &shape, schema::ColorEncoding colors, c
         monitorAt = *bound.monitorAt - shared;
     }
     return hasValue(value, Path(bound.path).subspan(shared), monitorAt,
-                    [&](const json::Value &one) { return isValid(resolved(*part), one, colors); });
+                    [&](const json::Value &one) { return hasValidPart(*part, one, colors); });
+}
+
+// Whether `path` leads to something inside what `outer` leads to.
+bool isInside(Path path, Path outer)
+{
+    return path.size() > outer.size() && std::ranges::equal(path.first(outer.size()), outer);
 }
 
 // The files of a target while migrations run on them.
@@ -255,7 +304,8 @@ class Files
   public:
     Files(std::span<const SchemaFile> schemas, const schema::Locations &locations,
           schema::Version installed, std::span<const FileTree> files)
-        : m_locations(locations), m_version(installed), m_installed(schemaOf(schemas, installed))
+        : m_schemas(schemas), m_locations(locations), m_version(installed),
+          m_installed(schemaOf(schemas, installed))
     {
         for (const FileTree &file : files) {
             m_files.push_back({
@@ -277,6 +327,17 @@ class Files
     // Nothing when the migration does not apply to the file.
     [[nodiscard]] std::optional<Effect> effect(const SchemaFile &schema, const Migration &migration,
                                                std::size_t file) const
+    {
+        auto effect = effectAlone(schema, migration, file);
+        if (effect.has_value() && mustWait(migration, file)) {
+            effect.reset();
+        }
+        return effect;
+    }
+
+    // As effect(), if there were no other migration.
+    [[nodiscard]] std::optional<Effect>
+    effectAlone(const SchemaFile &schema, const Migration &migration, std::size_t file) const
     {
         if (m_files[file].pathRoot != rootOf(migration.from)) {
             return std::nullopt;
@@ -360,6 +421,29 @@ class Files
     }
 
   private:
+    // Whether another migration has something to move or convert inside the old key of this one, or
+    // at the key that this one removes. That one goes first: after this one, it would not find the
+    // value.
+    //
+    // It is always deeper than this one, or no Remove at the key of one. So they never wait for
+    // each other.
+    [[nodiscard]] bool mustWait(const Migration &migration, std::size_t file) const
+    {
+        const Path key = migration.from.path;
+        const auto goesFirst = [&](const SchemaFile &schema, const Migration &other) {
+            const bool isHere =
+                isInside(other.from.path, key) ||
+                (migration.op == Op::Remove && std::ranges::equal(other.from.path, key));
+            return isHere && other.op != Op::Remove && other.in <= m_version &&
+                   effectAlone(schema, other, file).has_value();
+        };
+        return std::ranges::any_of(m_schemas, [&goesFirst](const SchemaFile &schema) {
+            return std::ranges::any_of(schema.migrations, [&](const Migration &other) {
+                return goesFirst(schema, other);
+            });
+        });
+    }
+
     [[nodiscard]] const std::string &rootOf(const Place &place) const
     {
         return m_locations.all()[place.location].pathRoot;
@@ -467,6 +551,7 @@ class Files
         m_changed[file] = true;
     }
 
+    std::span<const SchemaFile> m_schemas;
     const schema::Locations &m_locations;
     schema::Version m_version;
     const SchemaFile *m_installed; // null when no file is for the installed version
@@ -548,6 +633,51 @@ applyMigrations(std::span<const SchemaFile> schemas, const schema::Locations &lo
         }
     }
     return state.changed();
+}
+
+bool deletesCommand(std::span<const SchemaFile> schemas, const schema::Locations &locations,
+                    std::span<const FileTree> files, const FoundMigration &found)
+{
+    const Migration &migration = schemas[found.schema].migrations[found.migration];
+    if (migration.op != Op::Remove) {
+        return false;
+    }
+    const auto rootOf = [&locations](const Place &place) -> const std::string & {
+        return locations.all()[place.location].pathRoot;
+    };
+    const Path key = migration.from.path;
+    const auto isDeleted = [&](const std::optional<Place> &bound) {
+        if (!bound.has_value() || rootOf(*bound) != rootOf(migration.from)) {
+            return false;
+        }
+        const std::size_t shared = std::min(bound->path.size(), key.size());
+        for (std::size_t i = 0; i < shared; ++i) {
+            if (bound->monitorAt != i && bound->path[i] != key[i]) {
+                return false;
+            }
+        }
+        std::optional<std::size_t> monitorAt;
+        if (bound->monitorAt.has_value() && *bound->monitorAt >= shared) {
+            monitorAt = *bound->monitorAt - shared;
+        }
+        return std::ranges::any_of(found.files, [&](std::size_t file) {
+            const json::Value *value = valueAt(files[file].tree, key);
+            return value != nullptr &&
+                   hasValue(*value, Path(bound->path).subspan(shared), monitorAt,
+                            [](const json::Value &) { return true; });
+        });
+    };
+    schema::detail::ContentsReader contents;
+    for (const SchemaFile &schema : schemas) {
+        for (std::size_t i = 0; i < schema.bindings.size(); ++i) {
+            const schema::Binding &binding = schema.bindings[i];
+            if ((isDeleted(binding.global) || isDeleted(binding.monitor)) &&
+                contents.read(schema.catalog.options[i].value).hasCommand) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 } // namespace hyprconfig::core

@@ -300,6 +300,17 @@ class TestTargetStore : public QObject
         return store.save(changes);
     }
 
+    // The same, and when it asks about a file of HyprConfig, the user says yes.
+    static StoreResult saveWithYes(TargetStore &store, const std::vector<ValueChange> &changes)
+    {
+        StoreResult asked = store.save(changes);
+        if (asked.outcome != StoreOutcome::NeedsConfirmation) {
+            return asked;
+        }
+        store.acceptChangedOwnFile();
+        return store.save(changes);
+    }
+
     // Every file under the test's folder, with its content.
     [[nodiscard]] std::map<std::string, std::string> everything() const
     {
@@ -571,19 +582,23 @@ class TestTargetStore : public QObject
                 parsed(R"({"size": 4, "monitors": {"DP-1": {"size": 5}}})"));
     }
 
-    // Only the files of the target. The app's own are not read, so nothing about them is told.
+    // Also the app's own file, only for whether it can be written.
     void placesToWatch()
     {
         const TargetStore files = store();
         const fs::path monitors = m_config / "monitors";
-        const fs::path own = m_config / "own";
-        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors, m_own, own}));
+        std::vector<fs::path> places = files.placesToWatch();
+        const auto isThere = [&places](const fs::path &place) {
+            return std::ranges::find(places, place) != places.end();
+        };
+        QCOMPARE(places.size(), std::size_t{4});
+        QVERIFY(isThere(m_main) && isThere(monitors) && isThere(m_own));
+        QVERIFY(!isThere(m_monitor));
         fs::create_directories(monitors / "DP-1");
         fs::create_directories(monitors / "bad name");
-        QCOMPARE(files.placesToWatch(), (std::vector{m_main, monitors, m_monitor, m_own, own}));
-        fs::create_directories(own / "DP-1");
-        QCOMPARE(files.placesToWatch(),
-                 (std::vector{m_main, monitors, m_monitor, m_own, own, m_ownMonitor}));
+        places = files.placesToWatch();
+        QCOMPARE(places.size(), std::size_t{5});
+        QVERIFY(isThere(m_monitor));
     }
 
     // Only for looking at: whatever is in them, nothing of it is used.
@@ -762,6 +777,39 @@ class TestTargetStore : public QObject
         QCOMPARE(result.needRestart, std::vector<std::size_t>{indexOf("slow")});
     }
 
+    void whatChangedInEachFile()
+    {
+        put(m_main, R"({"old": true, "panel": {"size": 3}})");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        using Changed = std::vector<ChangedOption>;
+        const std::size_t size = indexOf("size");
+        const std::size_t gap = indexOf("gap");
+        StoreResult result = save(files, {
+                                             change("gap", "2"),
+                                             change("size", "5", "DP-1"),
+                                             change("size", ""),
+                                             change("old", "true"), // as it was
+                                         });
+        QVERIFY(result.changed == (Changed{{size, m_main}, {size, m_monitor}, {gap, m_own}}));
+        // The paths are those of the report.
+        for (const ChangedOption &changed : result.changed) {
+            QVERIFY(std::ranges::find(result.report.files, changed.file, &WrittenFile::path) !=
+                    result.report.files.end());
+        }
+
+        // An undo, and the undo of it.
+        result = files.restore(result.backupId);
+        QCOMPARE(result.outcome, StoreOutcome::Done);
+        QVERIFY(result.changed == (Changed{{size, m_main}, {size, m_monitor}, {gap, m_own}}));
+        result = files.restore(result.backupId);
+        QCOMPARE(result.changed.size(), std::size_t{3});
+
+        // Nothing changes when nothing is written, or when it can't be.
+        QVERIFY(save(files, {change("gap", "2")}).changed.empty());
+        QVERIFY(save(files, {change("gap", "100")}).changed.empty());
+    }
+
     void aRefusedChangeStopsTheWholeSave()
     {
         TargetStore files = store();
@@ -909,11 +957,72 @@ class TestTargetStore : public QObject
         fs::permissions(m_config, fs::perms::owner_read | fs::perms::owner_exec);
         const StoreResult result = save(files, {change("size", "5"), change("gap", "2")});
         fs::permissions(m_config, fs::perms::owner_all);
-        QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
+        QCOMPARE(codesOf(result), Codes{IssueCode::FileReadOnly});
         QVERIFY(result.file == m_main);
         QVERIFY(!result.rollbackFailed);
         QVERIFY(files.backups().empty());
         QCOMPARE(contentOf(m_main), std::string("{}"));
+    }
+
+    void readOnlyFiles()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        const std::size_t size = indexOf("size");
+        const std::size_t gap = indexOf("gap");
+        // The file is a link to one that no program may change, as with NixOS.
+        const fs::path real = m_state.parent_path() / "nix" / "shell.json";
+        put(real, R"({"size": 3})");
+        fs::create_directories(m_config);
+        fs::create_symlink(real, m_main);
+        fs::permissions(real, fs::perms::owner_read);
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QVERIFY(files.isReadOnly(size, ""));
+        QVERIFY(!files.isReadOnly(size, "DP-1") && !files.isReadOnly(gap, ""));
+        QVERIFY(files.readOnlyFiles() == std::vector<fs::path>{m_main});
+        // Not the other file either.
+        const StoreResult result = save(files, {change("size", "5"), change("gap", "2")});
+        QCOMPARE(codesOf(result), Codes{IssueCode::FileReadOnly});
+        QVERIFY(result.file == m_main);
+        QVERIFY(files.backups().empty() && !fs::exists(m_own));
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        // It can change at any time, and the next look at the files finds it.
+        fs::permissions(real, fs::perms::owner_all);
+        QVERIFY(files.isReadOnly(size, ""));
+        QVERIFY(files.readChanged({}).read.empty());
+        QVERIFY(!files.isReadOnly(size, "") && files.readOnlyFiles().empty());
+        QCOMPARE(save(files, {change("size", "5")}).outcome, StoreOutcome::Done);
+
+        // An undo would write it too.
+        const std::string backup = files.backups().front().id;
+        fs::permissions(real.parent_path(), fs::perms::owner_read | fs::perms::owner_exec);
+        const StoreResult undone = files.restore(backup);
+        const std::string after = contentOf(real);
+        fs::permissions(real.parent_path(), fs::perms::owner_all);
+        QCOMPARE(codesOf(undone), Codes{IssueCode::FileReadOnly});
+        QCOMPARE(after, contentOf(m_main));
+        QCOMPARE(files.restore(backup).outcome, StoreOutcome::Done);
+    }
+
+    // The folder counts for a file that is not there.
+    void aFolderThatTakesNoNewFile()
+    {
+        if (geteuid() == 0) {
+            QSKIP("root can write everywhere");
+        }
+        fs::create_directories(m_config);
+        fs::permissions(m_config, fs::perms::owner_read | fs::perms::owner_exec);
+        TargetStore files = store();
+        const bool problem = files.load().has_value();
+        const std::size_t size = indexOf("size");
+        const bool all = files.isReadOnly(size, "") && files.isReadOnly(size, "DP-1");
+        const std::vector<fs::path> listed = files.readOnlyFiles();
+        fs::permissions(m_config, fs::perms::owner_all);
+        QVERIFY(!problem && all);
+        QVERIFY(std::ranges::find(listed, m_main) != listed.end());
     }
 
     void aFileThatCannotBePutBackIsSaid()
@@ -993,8 +1102,7 @@ class TestTargetStore : public QObject
         // Then it works, and the oldest one goes.
         m_module->padding = 0;
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
-        const StoreResult result = undo ? files.restore(oldest) : save(files, small);
+        const StoreResult result = undo ? files.restore(oldest) : saveWithYes(files, small);
         QCOMPARE(result.outcome, StoreOutcome::Done);
         const std::vector<std::string> after = idsOf(files.backups());
         QCOMPARE(after.size(), kDefaultBackupsKept + 1);
@@ -1051,7 +1159,6 @@ class TestTargetStore : public QObject
         fs::create_symlink(mine, m_ownState);
 
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
         const StoreResult result = save(files, {change("gap", "3")});
         QCOMPARE(codesOf(result), Codes{IssueCode::WriteFailed});
         QVERIFY(result.file == m_ownState);
@@ -1067,13 +1174,12 @@ class TestTargetStore : public QObject
         put(m_ownState, R"({"format": 1, "sha256": "", "values": {"rule": {"on": 5}}})");
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
         const StoreResult result = save(files, {change("rule", R"({"on": 5, "level": 2})")});
         QCOMPARE(result.outcome, StoreOutcome::Failed);
         QCOMPARE(codesOf(result), Codes{IssueCode::WrongType});
         QCOMPARE(result.issues.front().optionId, std::string("rule"));
         QVERIFY(!fs::exists(m_own));
-        QCOMPARE(save(files, {change("rule", R"({"on": true, "level": 2})")}).outcome,
+        QCOMPARE(saveWithYes(files, {change("rule", R"({"on": true, "level": 2})")}).outcome,
                  StoreOutcome::Done);
         QVERIFY(has(contentOf(m_own), R"(["level"] = 2)"));
     }
@@ -1172,6 +1278,98 @@ class TestTargetStore : public QObject
         }
     }
 
+    void aYesIsForOneVersionOfTheFile_data()
+    {
+        // What the user is asked about, and what is there later. <none> is no file.
+        QTest::addColumn<QByteArray>("asked");
+        QTest::addColumn<QByteArray>("later");
+        const QByteArray large(static_cast<qsizetype>(configFileLimits.maxBytes + 1), ' ');
+        QTest::newRow("edited again") << QByteArray("-- mine") << QByteArray("-- more");
+        QTest::newRow("then deleted") << QByteArray("-- mine") << QByteArray("<none>");
+        QTest::newRow("deleted, then made") << QByteArray("<none>") << QByteArray("-- mine");
+        QTest::newRow("then too large") << QByteArray("-- mine") << large;
+        QTest::newRow("too large, then larger") << large << (large + ' ');
+        QTest::newRow("too large, then not") << large << QByteArray("-- mine");
+    }
+
+    // The user can agree, drop the changes, and edit the file by hand again.
+    void aYesIsForOneVersionOfTheFile()
+    {
+        QFETCH(const QByteArray, asked);
+        QFETCH(const QByteArray, later);
+        const auto become = [this](const QByteArray &text) {
+            fs::remove(m_own);
+            if (text != "<none>") {
+                put(m_own, text.toStdString());
+            }
+        };
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        become(asked);
+        files.acceptChangedOwnFile(); // nobody was asked
+        QCOMPARE(save(files, {change("gap", "3")}).outcome, StoreOutcome::NeedsConfirmation);
+        files.acceptChangedOwnFile();
+
+        become(later);
+        const auto before = everything();
+        QCOMPARE(save(files, {change("gap", "4")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(everything(), before);
+
+        // Saying yes to the new one is enough, also for other changes.
+        files.acceptChangedOwnFile();
+        const StoreResult saved = save(files, {change("gap", "3")});
+        QCOMPARE(saved.outcome, StoreOutcome::Done);
+        QVERIFY(has(contentOf(m_own), "gap = 3"));
+        // It was for that save only, even when the same version comes back.
+        become(later);
+        QCOMPARE(save(files, {change("gap", "4")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(files.restore(saved.backupId).outcome, StoreOutcome::Done);
+        if (later != "<none>") { // an undo leaves a file that the user's config can load
+            QCOMPARE(contentOf(m_own), later.toStdString());
+        }
+    }
+
+    void aYesForOneFileLeavesThatForAnother()
+    {
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        const std::vector both{change("gap", "2"), change("gap", "3", "DP-1")};
+        const std::vector later{change("gap", "4"), change("gap", "5", "DP-1")};
+        QCOMPARE(save(files, both).outcome, StoreOutcome::Done);
+
+        // One question for the two of them.
+        put(m_own, "-- mine");
+        put(m_ownMonitor, "-- mine");
+        QCOMPARE(save(files, later).outcome, StoreOutcome::NeedsConfirmation);
+        files.acceptChangedOwnFile();
+        // One changes again, and the yes for the other one stays.
+        put(m_own, "-- more");
+        const StoreResult asked = save(files, later);
+        QCOMPARE(asked.outcome, StoreOutcome::NeedsConfirmation);
+        QVERIFY(asked.file == m_own);
+        files.acceptChangedOwnFile();
+        QCOMPARE(save(files, later).outcome, StoreOutcome::Done);
+    }
+
+    // A save that stops for another reason asks nothing, so there is nothing to agree to.
+    void aYesNeedsAQuestion()
+    {
+        put(m_main, R"({ "panel": {"size": 3} })");
+        TargetStore files = store();
+        QVERIFY(!files.load().has_value());
+        QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
+
+        put(m_own, "-- mine");
+        put(m_main, R"({ "panel": {"size": 4} })");
+        const StoreResult result = save(files, {change("gap", "3"), change("size", "5")});
+        QCOMPARE(result.outcome, StoreOutcome::ChangedOnDisk);
+        files.acceptChangedOwnFile();
+        QCOMPARE(save(files, {change("gap", "3")}).outcome, StoreOutcome::NeedsConfirmation);
+        QCOMPARE(contentOf(m_own), std::string("-- mine"));
+    }
+
     // It counts as changed, not as an error, and before that the other files are looked at.
     void theOrderOfTheQuestions()
     {
@@ -1200,8 +1398,7 @@ class TestTargetStore : public QObject
 })j");
         TargetStore files = store();
         QVERIFY(!files.load().has_value());
-        files.acceptChangedOwnFile();
-        QCOMPARE(save(files, {change("size", "2"), change("tint", kOtherTint)}).outcome,
+        QCOMPARE(saveWithYes(files, {change("size", "2"), change("tint", kOtherTint)}).outcome,
                  StoreOutcome::Done);
         QCOMPARE(contentOf(m_own), std::string("-- test\nset({\n"
                                                "    general = {\n"
@@ -1228,7 +1425,7 @@ class TestTargetStore : public QObject
     {
         const auto rendered = [](std::string_view values) {
             return valuesToRender(testSchema(), testLocations(), kFirst, "own", parsed(values), {})
-                .size();
+                .values.size();
         };
         QCOMPARE(rendered(R"({"rule": {"on": true}})"), std::size_t{1});
         QCOMPARE(rendered(R"({"rule": {"on": true, "exec": "x"}})"), std::size_t{0});
@@ -1338,8 +1535,7 @@ class TestTargetStore : public QObject
         QVERIFY(!files.load().has_value());
         QCOMPARE(save(files, {change("gap", "2")}).outcome, StoreOutcome::Done);
         put(m_own, "-- mine");
-        files.acceptChangedOwnFile();
-        const StoreResult saved = save(files, {change("gap", "3")});
+        const StoreResult saved = saveWithYes(files, {change("gap", "3")});
         QCOMPARE(saved.outcome, StoreOutcome::Done);
 
         QCOMPARE(files.restore(saved.backupId).outcome, StoreOutcome::Done);

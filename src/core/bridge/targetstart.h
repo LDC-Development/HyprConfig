@@ -5,6 +5,7 @@
 #include "core/versiondetect.h"
 
 #include <memory>
+#include <QString>
 #include <vector>
 
 namespace hyprconfig::bridge {
@@ -26,6 +27,10 @@ struct StartingTarget
 // in `places.schemas`, and opens the user's files with the one for that version
 // (TargetBridge::openFiles()). `places.schemas` is an absolute path; with any other, there are no
 // schema files. This returns at once, and the target changes later, from the event loop.
-void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places);
+//
+// The texts of the schemas are in `language`, that of core::chooseLanguage(). A target that has no
+// translation to it, or one that is not valid, keeps the English ones.
+void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &places,
+                  const QString &language = {});
 
 } // namespace hyprconfig::bridge

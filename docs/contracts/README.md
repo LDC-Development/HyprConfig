@@ -12,11 +12,15 @@ Approved:
 - [`ui-bridge.md`](ui-bridge.md) — objects, properties, signals and methods the C++ core
   exposes to QML, bridge version 1 (approved in
   [PR #30](https://github.com/LDC-Development/HyprConfig/pull/30)).
-
-Draft, in review:
-
 - [`module-interface.md`](module-interface.md) — what each module (Hyprland, a shell) tells the
-  core, and what the core does for it, interface version 1.
+  core, and what the core does for it, interface version 1 (approved in
+  [PR #127](https://github.com/LDC-Development/HyprConfig/pull/127)).
+
+Waiting for approval:
+
+- [`hyprland-lists.md`](hyprland-lists.md) — monitors, shortcuts, gestures, rules and the other lists
+  of Hyprland: their fields, and the call that each one becomes
+  ([#188](https://github.com/LDC-Development/HyprConfig/issues/188)).
 
 Planned:
 

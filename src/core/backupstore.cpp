@@ -10,7 +10,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
-#include <QtEnvironmentVariables>
 #include <QUtf8StringView>
 #include <set>
 #include <system_error>
@@ -196,6 +195,20 @@ bool isGoodFilePath(const fs::path &path)
            QUtf8StringView(text.data(), static_cast<qsizetype>(text.size())).isValidUtf8();
 }
 
+// The time that a manifest has. Nothing when the system's clock can't hold it, as in a damaged
+// file.
+std::optional<system_clock::time_point> timeOf(std::int64_t milliseconds)
+{
+    using std::chrono::duration_cast;
+    using Milliseconds = std::chrono::milliseconds;
+    const Milliseconds time(milliseconds);
+    if (time < duration_cast<Milliseconds>(system_clock::duration::min()) ||
+        time > duration_cast<Milliseconds>(system_clock::duration::max())) {
+        return std::nullopt;
+    }
+    return system_clock::time_point(time);
+}
+
 std::optional<BackupInfo> readManifest(const fs::path &backupDir, std::string id)
 {
     auto read = json::readFile(backupDir / kManifestName, kManifestLimits.maxBytes);
@@ -219,13 +232,14 @@ std::optional<BackupInfo> readManifest(const fs::path &backupDir, std::string id
     }
     const auto parsedReason = parseReason(reason->string());
     const auto ms = time->integer();
-    if (!parsedReason || !ms) {
+    const auto madeAt = ms ? timeOf(*ms) : std::nullopt;
+    if (!parsedReason || !madeAt) {
         return std::nullopt;
     }
 
     BackupInfo info{
         .id = std::move(id),
-        .time = system_clock::time_point(std::chrono::milliseconds(*ms)),
+        .time = *madeAt,
         .reason = *parsedReason,
         .files = {},
     };
@@ -294,28 +308,6 @@ struct BackupStore::Loaded
     };
     std::vector<Entry> entries;
 };
-
-std::optional<fs::path> defaultBackupDir(std::string_view target)
-{
-    const auto goodChar = [](char c) {
-        return (c >= 'a' && c <= 'z') || isDigit(c) || c == '_' || c == '-';
-    };
-    if (target.empty() || target.size() > 32 || target.front() == '_' || target.front() == '-' ||
-        !std::ranges::all_of(target, goodChar)) {
-        return std::nullopt;
-    }
-
-    // The XDG spec says to ignore a relative XDG_STATE_HOME.
-    fs::path state{qEnvironmentVariable("XDG_STATE_HOME").toStdString()};
-    if (!state.is_absolute()) {
-        const fs::path home{qEnvironmentVariable("HOME").toStdString()};
-        if (!home.is_absolute()) {
-            return std::nullopt;
-        }
-        state = home / ".local" / "state";
-    }
-    return (state / "hyprconfig" / "backups" / std::string(target)).lexically_normal();
-}
 
 BackupStore::BackupStore(fs::path dir, std::size_t keep, Clock clock)
     : dir_(std::move(dir)), keep_(std::max<std::size_t>(keep, 1)), clock_(std::move(clock))
