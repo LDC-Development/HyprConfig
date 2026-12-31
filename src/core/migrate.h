@@ -49,8 +49,11 @@ struct FoundMigration
 // have a migration with the same id, only the first that applies is found.
 //
 // So that nothing is lost or guessed, a migration does not apply (§11.3):
-// - when the installed version still uses the old key: the schema for it has an option there, not
-//   deprecated, that the value is valid for;
+// - when the installed version still uses the old key: the schema for it has an option at that key,
+//   inside it or around it, not deprecated, and what the file has there is valid for the option, or
+//   some part of it is;
+// - while another one that applies, and is no Remove, has its old key inside the old key of this
+//   one, or at the same key when this one is a Remove. The other one goes first;
 // - when it converts a value that is not of the converter's input type;
 // - when the converted value is a number that a JSON file cannot hold exactly, or is not valid for
 //   the option that the same schema stores at the new key;
@@ -89,5 +92,12 @@ struct ChosenMigration
 applyMigrations(std::span<const schema::SchemaFile> schemas, const schema::Locations &locations,
                 schema::Version installed, std::span<const FileTree> files,
                 std::span<const ChosenMigration> chosen);
+
+// Whether running a migration deletes a command: a Remove whose key holds one in one of its files,
+// going by the options with `x-executes` of all the schemas (§11.3). The other arguments are those
+// that findMigrations() got. Of an option that is only partly removed, any part counts.
+[[nodiscard]] bool deletesCommand(std::span<const schema::SchemaFile> schemas,
+                                  const schema::Locations &locations,
+                                  std::span<const FileTree> files, const FoundMigration &found);
 
 } // namespace hyprconfig::core

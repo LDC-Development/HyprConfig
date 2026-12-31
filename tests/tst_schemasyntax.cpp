@@ -379,7 +379,7 @@ void TestSchemaSyntax::issueCodeNames()
         seen.insert(bytes);
     }
     // Of those that ui-bridge §9.4 lists, the ones that the core has so far.
-    QCOMPARE(kIssueCodeCount, std::size_t{56});
+    QCOMPARE(kIssueCodeCount, std::size_t{58});
     QCOMPARE(issueCodeName(IssueCode::WrongType), "WrongType"sv);
     QCOMPARE(issueCodeName(IssueCode::OwnFileNotLoaded), "OwnFileNotLoaded"sv);
     QCOMPARE(issueCodeName(IssueCode::BadChoice), "BadChoice"sv);

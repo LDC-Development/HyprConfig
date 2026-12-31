@@ -14,10 +14,10 @@ ColumnLayout {
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: Core.valueAt(option.effectiveValue, path)
+    readonly property var current: ControlUtil.partOf(option.effectiveValue, path, node)
     readonly property bool alpha: node !== null && node.alpha
     readonly property string shown: ControlUtil.colorText(current, alpha)
-    readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
+    readonly property string accessibleName: ControlUtil.partName(option, path)
     readonly property alias error: field.error
 
     function submit(color: string): void {

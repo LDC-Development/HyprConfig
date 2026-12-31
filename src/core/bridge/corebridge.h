@@ -3,6 +3,7 @@
 #include "core/bridge/keyboardbridge.h"
 #include "core/bridge/targetbridge.h"
 #include "core/keyboardnames.h"
+#include "core/monitors.h"
 
 #include <chrono>
 #include <memory>
@@ -53,6 +54,10 @@ class CoreBridge : public QObject
     CoreBridge(CoreBridge &&) = delete;
     CoreBridge &operator=(CoreBridge &&) = delete;
 
+    // The monitors that Hyprland has now, for this object and for every target. Until the first
+    // call, they are not known.
+    void setConnectedMonitors(const core::ConnectedMonitors &monitors);
+
     // Whether the user is using the app's window. Each time they come back to it, every target asks
     // again what is set outside HyprConfig (§6.8), once they have stayed for kComeBackTime: with
     // the focus following the pointer, they can also just pass by.
@@ -66,9 +71,8 @@ class CoreBridge : public QObject
     [[nodiscard]] QList<TargetBridge *> targets() const;
     [[nodiscard]] bool hasUnsavedChanges() const;
     [[nodiscard]] bool busy() const;
-    // The core does not ask Hyprland anything yet.
-    [[nodiscard]] static QStringList connectedMonitors() { return {}; }
-    [[nodiscard]] static bool monitorsKnown() { return false; }
+    [[nodiscard]] QStringList connectedMonitors() const { return m_connectedMonitors; }
+    [[nodiscard]] bool monitorsKnown() const { return m_monitorsKnown; }
     [[nodiscard]] QString language() const { return m_language; }
     [[nodiscard]] QList<KeyboardLayoutValue> keyboardLayouts();
     [[nodiscard]] QList<KeyboardOptionGroupValue> keyboardOptions();
@@ -98,6 +102,8 @@ class CoreBridge : public QObject
     QTimer *m_comeBack = nullptr; // child of this object
     bool m_wasLeft = false;
     QString m_language;
+    QStringList m_connectedMonitors;
+    bool m_monitorsKnown = false;
     std::optional<core::KeyboardNames> m_keyboard;
     // When QML was last told.
     bool m_hadUnsavedChanges = false;

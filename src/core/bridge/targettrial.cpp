@@ -128,7 +128,7 @@ EditResultValue TargetBridge::keepTried()
     next.trying = false;
     next.trySecondsLeft = 0;
     become(std::move(next));
-    start(Operations::Save);
+    start(Operations::Save, [this] { return m_files->store.save(unsavedChanges()); });
     tell([this] { emit tryEnded(true, {}); });
     return {};
 }

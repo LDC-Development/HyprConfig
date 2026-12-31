@@ -11,13 +11,20 @@ Loader {
 
     required property Option option
     property var path: []
-    // Inside a group (#19): numbers get a spin box only, so the group stays small.
+    // Inside a group or a list: numbers get a spin box only, so they stay small.
     property bool compact: false
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property string kind: ControlUtil.controlKind(node)
-    // Text, path, font, command and the summary hide a sensitive value themselves. The others
-    // are covered whole until the user reveals them (ui-bridge.md §6.6).
-    readonly property bool covered: option.sensitive && ["switch", "number", "choice", "color"].includes(kind)
+    // A part of the user's file can have another type than its place needs. It is shown as it is and
+    // never edited, as a whole value of the wrong type is (ui-bridge.md §6.6).
+    readonly property var part: path.length > 0 ? Core.valueAt(option.effectiveValue, path) : undefined
+    readonly property bool wrongType: node !== null && part !== undefined && !ControlUtil.fitsType(part, node)
+    readonly property string kind: wrongType ? "wrong" : ControlUtil.controlKind(node)
+    // Text, path, font and command hide a sensitive value themselves. The others are covered whole
+    // until the user reveals them (ui-bridge.md §6.6).
+    readonly property bool covered: option.sensitive && !["text", "path", "font", "command"].includes(kind)
+
+    // The user wants to edit the items of this list, which have a page of their own.
+    signal listRequested()
     readonly property Component picked: {
         switch (kind) {
         case "switch": return boolComp
@@ -28,7 +35,12 @@ Loader {
         case "font": return fontComp
         case "command": return commandComp
         case "text": return textComp
-        case "composite": return compositeComp
+        case "numbers": return numbersComp
+        case "list": return path.length === 0 && ControlUtil.isComposite(node.items) ? listButtonComp : listComp
+        case "group": return groupComp
+        case "map": return mapComp
+        case "any": return anyComp
+        case "wrong": return wrongComp
         default: return null // a path that does not fit the schema draws nothing
         }
     }
@@ -45,5 +57,32 @@ Loader {
     Component { id: fontComp; FontControl { option: loader.option; path: loader.path } }
     Component { id: commandComp; CommandControl { option: loader.option; path: loader.path } }
     Component { id: textComp; TextControl { option: loader.option; path: loader.path } }
-    Component { id: compositeComp; CompositeSummary { option: loader.option; path: loader.path } }
+    Component { id: numbersComp; NumberRow { option: loader.option; path: loader.path } }
+    Component { id: listComp; ListControl { option: loader.option; path: loader.path } }
+    Component { id: groupComp; GroupControl { option: loader.option; path: loader.path } }
+    Component { id: mapComp; MapControl { option: loader.option; path: loader.path } }
+    Component { id: anyComp; AnyControl { option: loader.option; path: loader.path } }
+    Component {
+        id: listButtonComp
+
+        PlainButton {
+            objectName: "openList"
+            text: loader.node.containsExecutes && !loader.option.isSet
+                  ? qsTr("Show %n item(s) ›", "", count) : qsTr("Edit %n item(s) ›", "", count)
+            Accessible.name: qsTr("Edit the items of %1").arg(loader.option.title)
+            onClicked: loader.listRequested()
+
+            readonly property int count: ControlUtil.isList(loader.option.effectiveValue)
+                                         ? loader.option.effectiveValue.length : 0
+        }
+    }
+    Component {
+        id: wrongComp
+
+        PlainLabel {
+            objectName: "wrongTypeValue"
+            text: loader.option.sensitive ? ControlUtil.hiddenText : JSON.stringify(loader.part)
+            font.family: "monospace"
+        }
+    }
 }
