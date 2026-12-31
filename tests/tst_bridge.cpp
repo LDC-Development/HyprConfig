@@ -30,6 +30,7 @@
 #include <optional>
 #include <QColor>
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -435,6 +436,7 @@ class TestBridge : public QObject
     void everyTranslationIsShown();
     void binding();
     void colors();
+    void installedPrograms();
     void objectsBelongToCpp();
     void issueCodes();
     void locksAsInTheCore();
@@ -470,6 +472,7 @@ void TestBridge::expressions_data()
         "Core.keyboardOptions.filter(g => g.options.some(o => o.code === 'grp:alt_shift_toggle'))"
         ".map(g => [g.name !== '', g.several])",
         "[[true,true]]");
+    row("no folder with programs", "Core.installedPrograms().length", "0");
     row("valueAt", "Core.valueAt([{a: [5, 6]}], [0, 'a', 1])", "6");
     row("valueAt, whole", "Core.valueAt({a: 1}, [])", R"({"a":1})");
     row("valueAt, no such key", "Core.valueAt({a: 1}, ['b'])", "undefined");
@@ -732,6 +735,31 @@ void TestBridge::expressions()
     const std::unique_ptr<CoreBridge> core = makeCore();
     QQmlEngine engine;
     QCOMPARE(run(engine, expression), expected);
+}
+
+// §4.2, in the language of the app. What is in the files is up to tst_installedprograms.
+void TestBridge::installedPrograms()
+{
+    const QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const auto put = [&folder](const char *name, const QByteArray &text) {
+        QFile file(folder.filePath(QString::fromLatin1(name)));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(text), text.size());
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+    };
+    put("dolphin", "");
+    put("x.desktop", "[Desktop Entry]\nType=Application\nName=Files\nName[pt]=Arquivos\n"
+                     "Exec=dolphin %u\n");
+    const std::filesystem::path path = folder.path().toStdString();
+    const CoreBridge core({}, QStringLiteral("pt_BR"),
+                          {.entries = {path}, .programs = {path}, .desktops = {}});
+    QQmlEngine engine;
+    QCOMPARE(run(engine, QStringLiteral("Core.installedPrograms().map(p => [p.name, p.command])")),
+             QStringLiteral(R"([["Arquivos","dolphin"]])"));
+    // One that is installed later is there the next time.
+    put("y.desktop", "[Desktop Entry]\nType=Application\nName=Zoo\nExec=dolphin zoo\n");
+    QCOMPARE(run(engine, QStringLiteral("Core.installedPrograms().length")), QStringLiteral("2"));
 }
 
 // The installed version hides options that it does not have.

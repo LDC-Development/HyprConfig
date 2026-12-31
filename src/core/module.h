@@ -7,6 +7,7 @@
 #include "core/valueschema.h"
 #include "core/versiondetect.h"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -70,6 +71,16 @@ struct ModuleInfo
     // The options can also be set where HyprConfig does not read, so the module implements
     // askOutside().
     bool hasOutsideConfig = false;
+};
+
+// A command that the user can pick instead of typing one (§7). All of it is fixed text in the
+// module's own code (CLAUDE.md, "Commands chosen by the user").
+struct ReadyCommand
+{
+    const char *name;    // in English, marked with QT_TRANSLATE_NOOP("ReadyCommand", …)
+    const char *command; // as a shell takes it
+    // What it needs, or null. It is only offered when all of them are installed.
+    std::array<const char *, 3> programs;
 };
 
 enum class FileChange : std::uint8_t
@@ -276,6 +287,9 @@ class Module : public QObject
     // default it does not.
     [[nodiscard]] virtual bool worksOnLockScreen(std::span<const std::string> path,
                                                  const json::Value &item) const;
+
+    // Commands to pick from. By default there are none.
+    [[nodiscard]] virtual std::span<const ReadyCommand> readyCommands() const { return {}; }
 
     // Tells the target what was written, when it needs that. The answer is one applied(), later
     // and never from in here. Only ModuleCall (core/modulecall.h) calls this.

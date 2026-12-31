@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/installedprograms.h"
+
 #include <filesystem>
 
 // The places the app needs. Which ones depends only on where the program is and on the folders of
@@ -24,6 +26,8 @@ struct AppPlaces
     // when no program can open it. Empty when `state` is: without backups, nothing may be saved. In
     // both cases checkModules() refuses the modules.
     std::filesystem::path config;
+    // For picking a command. Not installed: only the programs of the system.
+    ProgramPlaces programs;
 };
 
 // For the program at `executable`, an absolute path without links.

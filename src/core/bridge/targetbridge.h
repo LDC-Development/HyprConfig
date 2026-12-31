@@ -2,6 +2,7 @@
 
 #include "core/backupstore.h"
 #include "core/bridge/chosencommandbridge.h"
+#include "core/bridge/commandchoicebridge.h"
 #include "core/bridge/generatedfilebridge.h"
 #include "core/bridge/issuebridge.h"
 #include "core/bridge/offersbridge.h"
@@ -274,6 +275,11 @@ class TargetBridge : public QObject
     Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::ChosenCommandValue>
     commandsToConfirm() const;
 
+    // The ready-made commands of the module whose programs are installed (§5.6).
+    Q_INVOKABLE [[nodiscard]] QList<hyprconfig::bridge::CommandChoiceValue> readyCommands() const;
+    // Where to look for those programs. The Core that has this target calls it.
+    void setProgramFolders(std::vector<std::filesystem::path> folders);
+
     // Trying the unsaved changes of the options with Option.tryFirst before they are saved (§8.4),
     // in targettrial.cpp. The target is busy until tryEnded().
     Q_INVOKABLE hyprconfig::bridge::EditResultValue tryChanges();
@@ -465,6 +471,7 @@ class TargetBridge : public QObject
     State m_state;
     std::unique_ptr<Loaded> m_loaded;     // null until setDetected() finds a schema
     std::unique_ptr<TargetFiles> m_files; // null until openFiles(). It reads from m_loaded
+    std::vector<std::filesystem::path> m_programFolders;
     bool m_wasReady = false;
     bool m_hasOutsideConfig = false;
     QString m_scopeMonitor;

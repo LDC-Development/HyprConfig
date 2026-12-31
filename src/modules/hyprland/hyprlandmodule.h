@@ -68,6 +68,7 @@ class HyprlandModule : public core::Module
                                 const core::json::Value &item) const override;
     [[nodiscard]] bool worksOnLockScreen(std::span<const std::string> path,
                                          const core::json::Value &item) const override;
+    [[nodiscard]] std::span<const core::ReadyCommand> readyCommands() const override;
 
     // Asks Hyprland to reload when a file was written, whatever changed in it: Hyprland does not
     // always notice by itself (docs/hyprland-module.md §3).

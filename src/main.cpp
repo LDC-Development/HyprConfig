@@ -82,7 +82,7 @@ int main(int argc, char *argv[])
     targets.push_back(std::make_unique<bridge::TargetBridge>(
         QString::fromStdString(hyprlandModule.info().id),
         QString::fromStdString(hyprlandModule.info().name), &confirmed));
-    bridge::CoreBridge bridgeCore(std::move(targets), language);
+    bridge::CoreBridge bridgeCore(std::move(targets), language, places.programs);
     std::vector<bridge::StartingTarget> starting;
     starting.push_back({
         .target = bridgeCore.targets().constFirst(),
