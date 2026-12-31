@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <QTest>
 #include <random>
@@ -202,6 +203,7 @@ class TestOptionValues : public QObject
     void oldCommandsAreNotWrittenBack_data();
     void oldCommandsAreNotWrittenBack();
     void randomMerges();
+    void setOutside();
 };
 
 void TestOptionValues::inheritance()
@@ -831,6 +833,57 @@ void TestOptionValues::randomMerges()
         conflictsSeen += static_cast<int>(found.size());
     }
     QVERIFY(conflictsSeen > 1000);
+}
+
+// Between what the user's files set and the default (ui-bridge §6.8).
+void TestOptionValues::setOutside()
+{
+    using State = OutsideValue::State;
+    const auto from = [](const OptionValues &values, std::string_view id,
+                         const char *monitor = "") {
+        return values.effective(indexOf(id), monitor).source;
+    };
+    OptionValues values = valuesOf({{"margins", "", R"({"a": 5})"}});
+    QCOMPARE(values.outside(indexOf("size")).state, State::NotSet);
+    QCOMPARE(from(values, "size"), ValueSource::Default);
+
+    // Unknown: the default is only an example, but `x-when` and an edit still start from it.
+    values.setOutside(std::vector<OutsideValue>(catalog().options.size()));
+    QCOMPARE(from(values, "size"), ValueSource::Unknown);
+    QVERIFY(holds(values.effective(indexOf("size"), "").value, "1"));
+    QCOMPARE(from(values, "auto"), ValueSource::Unknown);
+    QVERIFY(values.effective(indexOf("auto"), "").value == nullptr);
+    QCOMPARE(from(values, "margins"), ValueSource::Scope);
+    QVERIFY(!values.hasEffect(indexOf("when"), ""));
+
+    std::vector<OutsideValue> outside(catalog().options.size(),
+                                      {.state = State::NotSet, .value = {}});
+    const auto put = [&outside](std::string_view id, std::string_view value) {
+        outside[indexOf(id)] = {
+            .state = State::Set,
+            .value = std::make_shared<const json::Value>(parsed(value)),
+        };
+    };
+    put("size", "2");
+    put("auto", R"({"a": 8, "b": 9})");
+    put("margins", R"({"a": 7, "b": 7})");
+    values.setOutside(std::move(outside));
+    QCOMPARE(from(values, "side"), ValueSource::Default);
+    QCOMPARE(from(values, "size"), ValueSource::Outside);
+    QCOMPARE(from(values, "size", "DP-1"), ValueSource::Outside);
+    QVERIFY(values.hasEffect(indexOf("when"), ""));
+    QVERIFY(!values.canReset(indexOf("size"), ""));
+
+    // An edit of a part keeps the others as they are outside.
+    QVERIFY(values.edit(indexOf("auto"), "", SetPart{.path = {"a"}, .value = parsed("1")}).empty());
+    QVERIFY(holds(values.value(indexOf("auto"), ""), R"({"a": 1, "b": 9})"));
+    // Unsaved, so what is outside is still known.
+    QCOMPARE(values.outside(indexOf("auto")).state, State::Set);
+
+    // Nobody can tell what is outside while the file sets it, also after a reset that is not saved.
+    QCOMPARE(values.outside(indexOf("margins")).state, State::Unknown);
+    QVERIFY(values.reset(indexOf("margins"), "").empty());
+    QCOMPARE(from(values, "margins"), ValueSource::Unknown);
 }
 
 } // namespace

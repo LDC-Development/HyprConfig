@@ -99,6 +99,7 @@ void startTargets(std::vector<StartingTarget> targets, const core::AppPlaces &pl
             starting.target->setModuleInvalid();
             continue;
         }
+        starting.target->setHasOutsideConfig(starting.module->info().hasOutsideConfig);
         start(*starting.target, std::move(starting.detector), *starting.module, places, language);
     }
 }

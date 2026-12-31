@@ -50,6 +50,14 @@ IssueValue whyUnsupported(version::UnsupportedReason reason, const QString &titl
         return problem(core::IssueCode::TooOld,
                        TargetBridge::tr("%1 %2 is older than the versions that HyprConfig knows.")
                            .arg(title, version));
+    case version::UnsupportedReason::OldConfigFormat:
+        return problem(
+            core::IssueCode::OldConfigFormat,
+            TargetBridge::tr("%1 is using the old format of its configuration, hyprland.conf, and "
+                             "HyprConfig only works with the new one. Move your configuration to "
+                             "hyprland.lua and log in again. Move all of it: once there is a "
+                             "hyprland.lua, %1 ignores hyprland.conf.")
+                .arg(title));
     default:
         return problem(core::IssueCode::NoSchema,
                        TargetBridge::tr("HyprConfig has no options for %1.").arg(title));
@@ -93,6 +101,13 @@ TargetBridge::TargetBridge(schema::SchemaFile schema, schema::Version version,
 }
 
 TargetBridge::~TargetBridge() = default;
+
+void TargetBridge::setHasOutsideConfig(bool has)
+{
+    Q_ASSERT(m_state.status == Detecting);
+    m_hasOutsideConfig = has;
+    m_state.outsideConfigKnown = !has;
+}
 
 void TargetBridge::setDetected(
     const version::Result &detected,
@@ -195,6 +210,10 @@ void TargetBridge::load(std::vector<schema::SchemaFile> schemas, std::size_t cho
                 m_loaded->dependents[other].push_back(m_loaded->options.back().get());
             }
         }
+    }
+    if (m_hasOutsideConfig) {
+        // Unknown, until the target answers.
+        m_loaded->values.setOutside(std::vector<schema::OutsideValue>(catalog.options.size()));
     }
     for (const schema::Page &page : catalog.pages) {
         m_loaded->pages.push_back(std::make_unique<OptionPageBridge>(page, texts, this));
@@ -369,6 +388,7 @@ void TargetBridge::tellChanges(const State &before, const State &now)
     tell(&State::untestedConfirmed, &TargetBridge::untestedConfirmedChanged);
     tell(&State::problems, &TargetBridge::problemsChanged);
     tell(&State::notices, &TargetBridge::noticesChanged);
+    tell(&State::outsideConfigKnown, &TargetBridge::outsideConfigKnownChanged);
     tell(&State::changedOnDisk, &TargetBridge::changedOnDiskChanged);
     tell(&State::readOnlyFiles, &TargetBridge::readOnlyFilesChanged);
     tell(&State::backups, &TargetBridge::backupsChanged);

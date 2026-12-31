@@ -117,5 +117,11 @@ int main(int argc, char *argv[])
 
     engine.loadFromModule(QStringLiteral("HyprConfig"), QStringLiteral("Main"));
 
+    // The user may have changed their own files elsewhere before they come back to the window.
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &bridgeCore,
+                     [&bridgeCore](Qt::ApplicationState state) {
+                         bridgeCore.setWindowActive(state == Qt::ApplicationActive);
+                     });
+
     return QGuiApplication::exec();
 }

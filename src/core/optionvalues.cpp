@@ -60,15 +60,33 @@ EffectiveValue OptionValues::effective(std::size_t option, std::string_view moni
     if (SharedValue global = value(option, {})) {
         return {.value = std::move(global), .source = ValueSource::Global};
     }
+    OutsideValue other = outside(option);
+    if (other.state == OutsideValue::State::Set) {
+        return {.value = std::move(other.value), .source = ValueSource::Outside};
+    }
+    const bool unknown = other.state == OutsideValue::State::Unknown;
     const Option &schema = m_catalog.options[option];
     if (schema.defaultFromTarget) {
-        return {.value = nullptr, .source = ValueSource::Target};
+        return {.value = nullptr, .source = unknown ? ValueSource::Unknown : ValueSource::Target};
     }
     // A pointer that owns nothing: the default belongs to the catalog.
     return {
         .value = SharedValue(SharedValue(), annotations(schema.value).defaultValue),
-        .source = ValueSource::Default,
+        .source = unknown ? ValueSource::Unknown : ValueSource::Default,
     };
+}
+
+OutsideValue OptionValues::outside(std::size_t option) const
+{
+    if (m_outside.empty()) {
+        return {.state = OutsideValue::State::NotSet, .value = nullptr};
+    }
+    return isSaved(option) ? OutsideValue{} : m_outside[option];
+}
+
+void OptionValues::setOutside(std::vector<OutsideValue> values)
+{
+    m_outside = std::move(values);
 }
 
 std::vector<std::string> OptionValues::monitorsWithValue(std::size_t option) const

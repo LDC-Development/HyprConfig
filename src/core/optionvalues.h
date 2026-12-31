@@ -41,8 +41,10 @@ enum class ValueSource : std::uint8_t
 {
     Scope,   // set in the scope itself
     Global,  // a monitor inherits the global value
+    Outside, // set outside HyprConfig (ui-bridge §6.8)
     Default, // the schema's `default`
     Target,  // the target works it out (`x-defaultFromTarget`)
+    Unknown, // not set here, and nobody can tell whether it is set outside
 };
 
 // Whether both are the same value, or both none.
@@ -50,8 +52,24 @@ enum class ValueSource : std::uint8_t
 
 struct EffectiveValue
 {
-    SharedValue value; // null only for ValueSource::Target
+    // Null only for ValueSource::Target, and for Unknown when the target works the default out.
+    // With Unknown, any other value is only the schema's `default`.
+    SharedValue value;
     ValueSource source = ValueSource::Default;
+};
+
+// What sets an option outside HyprConfig (ui-bridge §6.8).
+struct OutsideValue
+{
+    enum class State : std::uint8_t
+    {
+        Unknown,
+        NotSet,
+        Set,
+    };
+
+    State state = State::Unknown;
+    SharedValue value; // valid; null unless it is Set
 };
 
 // An option that the user and another program both changed, in one scope and to something else. The
@@ -80,6 +98,9 @@ class OptionValues
     [[nodiscard]] bool isSaved(std::size_t option) const;
     // What applies in a scope, with the user's changes.
     [[nodiscard]] EffectiveValue effective(std::size_t option, std::string_view monitor) const;
+    // What sets the option outside HyprConfig, whatever the scope and the user's changes. Unknown
+    // while the files set it: the target then can't tell whose value it has.
+    [[nodiscard]] OutsideValue outside(std::size_t option) const;
     // The monitors that have a value of their own, sorted.
     [[nodiscard]] std::vector<std::string> monitorsWithValue(std::size_t option) const;
 
@@ -137,6 +158,10 @@ class OptionValues
     [[nodiscard]] std::vector<Issue> resolve(std::size_t option, std::string_view monitor,
                                              bool keepMine);
 
+    // What is set outside HyprConfig: one for each option of the catalog. Without this call,
+    // nothing is.
+    void setOutside(std::vector<OutsideValue> values);
+
   private:
     // The values of an option in one scope. Both are the same object while nothing is modified, and
     // never both null.
@@ -158,6 +183,7 @@ class OptionValues
     Version m_version;
     std::vector<Scopes> m_options;                                   // as in Catalog::options
     std::function<bool(std::size_t, std::string_view)> m_isReadOnly; // may be empty
+    std::vector<OutsideValue> m_outside; // the same, or empty when nothing is set outside
 };
 
 } // namespace hyprconfig::core::schema

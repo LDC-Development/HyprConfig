@@ -86,6 +86,24 @@ IssueValue IssueValue::aboutHalfWritten(IssueCode code, const QString &file)
     return issue;
 }
 
+IssueValue IssueValue::aboutNotLoaded(core::OutsideAnswer::UserConfig userConfig)
+{
+    // Not translated: it is code.
+    const auto line = QStringLiteral("require(\"hyprconfig\")");
+    IssueValue issue = about(IssueCode::OwnFileNotLoaded);
+    issue.message =
+        userConfig == core::OutsideAnswer::UserConfig::CaelestiaDotfiles
+            ? tr("Hyprland does not load what is saved here yet. Add this line at the end of "
+                 "hypr-user.lua, in the folder of Caelestia's configuration: %1. From then on, "
+                 "what you save here wins over hypr-vars.lua, and colors saved here stop following "
+                 "Caelestia's theme until you reset them.")
+                  .arg(line)
+            : tr("Hyprland does not load what is saved here yet. Add this line at the end of your "
+                 "hyprland.lua: %1")
+                  .arg(line);
+    return issue;
+}
+
 QString IssueValue::messageOf(IssueCode code, const QString &file)
 {
     switch (code) {

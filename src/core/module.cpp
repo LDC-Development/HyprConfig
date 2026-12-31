@@ -23,4 +23,6 @@ std::optional<std::string> Module::render(const std::filesystem::path & /*path*/
     return std::nullopt;
 }
 
+void Module::askOutside(const OutsideQuestion & /*question*/) {}
+
 } // namespace hyprconfig::core

@@ -84,6 +84,7 @@ class TestVersionParse : public QObject
     void caelestiaVersionFile();
     void caelestiaVersionFileDistributor();
     void chooseReasonsComeFirst();
+    void hyprctlStatus();
     void chooseByRange();
     void newerThanEveryRangeIsUntested();
     void overlappingRangesDoNotDependOnOrder();
@@ -467,6 +468,43 @@ void TestVersionParse::chooseReasonsComeFirst()
     QCOMPARE(choice.state, VersionState::Unsupported);
     QCOMPARE(choice.reason, UnsupportedReason::NoSchema);
     QVERIFY(!choice.index);
+
+    // The old configuration format comes after everything about the version.
+    Result old = detected(v(0, 56, 2));
+    old.oldConfigFormat = true;
+    choice = chooseSchema(old, ranges);
+    QCOMPARE(choice.state, VersionState::Unsupported);
+    QCOMPARE(choice.reason, UnsupportedReason::OldConfigFormat);
+    QVERIFY(!choice.index);
+    QCOMPARE(chooseSchema(old, {}).reason, UnsupportedReason::NoSchema);
+    old.version = v(0, 57, 0); // untested
+    QCOMPARE(chooseSchema(old, ranges).reason, UnsupportedReason::OldConfigFormat);
+    old.version = v(0, 55, 0);
+    QCOMPARE(chooseSchema(old, ranges).reason, UnsupportedReason::TooOld);
+}
+
+void TestVersionParse::hyprctlStatus()
+{
+    const auto says = [](std::string_view provider) {
+        return "\n{\n    \"configProvider\": \"" + std::string(provider) +
+               "\",\n    \"backend\": \"drm\"\n}\n\n";
+    };
+    QVERIFY(saysOldConfigFormat(says("hyprlang")));
+    QVERIFY(!saysOldConfigFormat(says("lua")));
+    for (const char *other : {
+             "",
+             "unknown request\n",
+             "configProvider: hyprlang",
+             "{}",
+             R"(["hyprlang"])",
+             R"({"configProvider": ["hyprlang"]})",
+             R"({"provider": "hyprlang"})",
+             R"({"configProvider": "hyprlang", "configProvider": "lua"})",
+             R"({"configProvider": "Hyprlang"})",
+             R"({"configProvider": "hyprlang")",
+         }) {
+        QVERIFY2(!saysOldConfigFormat(other), other);
+    }
 }
 
 void TestVersionParse::chooseByRange()
