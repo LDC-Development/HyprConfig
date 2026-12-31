@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Approved, format version 1. Both maintainers (Nullzeiger, Cmos) approved it in [PR #5](https://github.com/LDC-Development/HyprConfig/pull/5). |
-| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. `x-whenHint`, a sentence that says when an option has an effect (§4, §8, §10; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)). It is optional, and schemas ship with the app, so the format version stays 1. 8. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. 9. A migration waits while another one still needs something inside its old key, and one bad item no longer makes a whole list count as unused (§11.3; issue [#156](https://github.com/LDC-Development/HyprConfig/issues/156)). No migration in the repository changes. 10. Lists of things such as monitors and shortcuts, each as one option: conditions between the fields of a group, `x-uniqueBy`, `x-tryFirst`, locations that join, and new formats, also for the keyboard layout (§4, §5.3, §5.5 to §5.7, §7, §8, §9.1, §12, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). All of it is optional, and schemas ship with the app, so the format version stays 1. 11. Small points from the security review of the lists: two words that are no key, the largest number of a workspace (§5.3), and a default that holds a command (§12, rule 9). Every schema in the repository stays valid. |
+| **Amendments** | 1. Path roots, so the overlap rule also covers locations that share one file (§9.1, §9.2; issue [#32](https://github.com/LDC-Development/HyprConfig/issues/32)). Schema files do not change. Approved by both maintainers in [PR #35](https://github.com/LDC-Development/HyprConfig/pull/35). 2. Clarifications for the loader and the checker: points that version 1 left vague are pinned down, with no new feature (§2, §5, §6, §8, §9.3, §10, §11, §13, §17; issue [#11](https://github.com/LDC-Development/HyprConfig/issues/11)). The example schema stays valid. 3. Rules for where values are stored and moved, after the security reviews of PRs [#79](https://github.com/LDC-Development/HyprConfig/pull/79) and [#80](https://github.com/LDC-Development/HyprConfig/pull/80): migrations no longer touch commands, and four smaller gaps are closed (§9.1, §9.2, §11.3, §13, §17). Of the schemas in the repository, only one migration of the test example is no longer allowed. 4. Small points from reviews (§1, §3, §5.1 to §5.3, §5.5, §8, §12, §13; issue [#92](https://github.com/LDC-Development/HyprConfig/issues/92)): two option ids are reserved, and a part of a `hyprland-option` cannot end in `.` or `-`. The other points only write down how the core works. Every schema in the repository stays valid. 5. Values set outside HyprConfig come before the `default` (§7, §12; issue [#75](https://github.com/LDC-Development/HyprConfig/issues/75)). Schema files do not change. 6. When a `rename` does not apply, migrations with the same `id`, and when a file HyprConfig owns counts as changed (§11.3, §12). They write down how the core works. Schema files do not change. 7. `x-whenHint`, a sentence that says when an option has an effect (§4, §8, §10; issue [#94](https://github.com/LDC-Development/HyprConfig/issues/94)). It is optional, and schemas ship with the app, so the format version stays 1. 8. A migration does not apply where the installed version still uses the old key, something inside it or the option around it, and one with `convert` needs an option at the new key (§11.3). No migration in the repository changes. 9. A migration waits while another one still needs something inside its old key, and one bad item no longer makes a whole list count as unused (§11.3; issue [#156](https://github.com/LDC-Development/HyprConfig/issues/156)). No migration in the repository changes. 10. Lists of things such as monitors and shortcuts, each as one option: conditions between the fields of a group, `x-uniqueBy`, `x-tryFirst`, locations that join, and new formats, also for the keyboard layout (§4, §5.3, §5.5 to §5.7, §7, §8, §9.1, §12, §17; issues [#188](https://github.com/LDC-Development/HyprConfig/issues/188) and [#208](https://github.com/LDC-Development/HyprConfig/issues/208)). All of it is optional, and schemas ship with the app, so the format version stays 1. 11. Small points from the security review of the lists: two words that are no key, the largest number of a workspace (§5.3), and a default that holds a command (§12, rule 9). Every schema in the repository stays valid. 12. Commands that the user chooses: the format `command` (§5.3, §13; issues [#198](https://github.com/LDC-Development/HyprConfig/issues/198) and [#199](https://github.com/LDC-Development/HyprConfig/issues/199)). It is optional, and schemas ship with the app, so the format version stays 1. |
 | **Format version** | 1 |
 | **Connects** | Core (loads, validates, writes) ↔ UI (renders controls) ↔ modules (bind options to files) |
 | **Replaces** | The draft in `schemas/README.md` |
@@ -259,6 +259,7 @@ are allowed:
 | `xkb-layouts` | Codes of keyboard layouts, e.g. `br` or `us,br` | List of layouts by name (below). |
 | `xkb-variants` | A variant for each of those layouts, e.g. `,dvorak` | Part of the same list. |
 | `xkb-options` | Options of the keyboard, e.g. `grp:alt_shift_toggle` | List of options by name. |
+| `command` | A command that the user chose in HyprConfig (rules below) | A field that shows all of it, with ways to pick a program. |
 
 `x-alpha` (boolean, default `true`) MAY be used next to `"format": "color"`. When `false`,
 the color has no alpha channel and the UI MUST NOT offer one.
@@ -333,6 +334,27 @@ with a `,` between them and no spaces.
   `dvorak`. So a control needs both. They belong together when they are options of the same section
   (§6) or fields of the same group. A section or a group MUST NOT have two of the same `xkb-` format,
   and one with `xkb-variants` MUST have `xkb-layouts`.
+
+**Commands that the user chooses.** `command` is for one that the user picks or types in HyprConfig,
+and that the target then runs in a shell, such as the program of a shortcut (`CLAUDE.md`, "Commands
+chosen by the user"). It is not for the commands in a target's own files. Those are `x-executes`, and
+nobody changes them here (§13, rule 4).
+
+- It has 1 to 1000 characters, and each of them shows on the screen: no line break or other control
+  character, no space but the normal one, no character without a width, and no mark that changes the
+  direction of the text. In the words of Unicode, that leaves out the categories `Z` (all but U+0020)
+  and `C`, and some letters, marks and symbols that show nothing: U+034F, U+115F, U+1160, U+17B4,
+  U+17B5, U+180B to U+180F, U+2800, U+3164, U+FE00 to U+FE0F, U+FFA0, U+FFFC, U+13441, U+13442,
+  U+16FE4, U+1D159 and U+E0100 to U+E01EF.
+- There is no space at its ends, and no `[` at the start. Hyprland reads what is between that one and
+  the next `]` as rules for the window, and does not run it.
+- **A schema says where a command can be, and never has one.** The node is one field of the groups in
+  the option's own list, and the only one with this format. It has no `default`, no `enum` and no
+  `x-executes`, and no `default` of the list or of its items has a value for it.
+- The option is not `x-sensitive`, has no `x-tryFirst` and only the global scope, and its location
+  joins (§9.1). So the command goes into a file that only HyprConfig writes.
+- Nothing is written before the user has seen the whole command and confirmed it (bridge contract
+  §8.5).
 
 ### 5.4 Enums
 
@@ -1151,13 +1173,15 @@ Rules:
 - `remove` never deletes on its own. The UI shows the key as unused and offers to delete it.
 - **Migrations leave commands alone.** A migration MUST be a `remove` when the path in any of
   its `from`, `to` or `at` overlaps any binding path, global or per-monitor, of an option whose
-  schema has `x-executes` anywhere, after `$ref` is resolved. Overlap is as in §9.2: the same
-  path root, with `{monitor}` matching as described there. The versions in `in` make no
-  difference.
+  schema has `x-executes` or `format: command` anywhere, after `$ref` is resolved. Overlap is as in
+  §9.2: the same path root, with `{monitor}` matching as described there. The versions in `in` make
+  no difference.
   - Why: commands are read-only in format version 1 (§13, rule 4). Converting one could change
     what it runs. Even a plain `rename` to one could carry text from the schema into it: a value
     that a `rename_value` wrote at the old key, or one that the user picked from the `enum` of an
     option stored there.
+  - A command that the user chose (§5.3) is confirmed for the option it is in (bridge contract §8.5).
+    In another one, the core would refuse to write it, and a migration asks nothing.
   - When a target moves a command to another key, the schema describes the old key with a
     `remove`, and its `note` says where the command goes now. The user copies it by hand
     before deleting the old key.
@@ -1283,6 +1307,9 @@ every PR that touches `schemas/` or this contract.
      there, which cannot carry code (§5.8).
    - The core never runs command fields.
    - Making them editable needs a new contract version, approved by both maintainers.
+   - All of this is about the commands in a target's own files. One that the user chooses in
+     HyprConfig is `format: command` (§5.3), and it is no command field. Its option is edited like any
+     other, but nothing of it is written without a yes (bridge contract §8.5).
 5. **Lua output.** For `lua` locations, keys come only from validated path segments
    (§9.2). Strings, placeholder names and map keys go through the core's single escaping
    function; map keys are always written as escaped string keys (`["general:gaps_in"] = …`),

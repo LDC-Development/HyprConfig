@@ -8,6 +8,10 @@ qt_add_library(hyprconfig_core STATIC
     backupstore.cpp
     backupstore.h
     characters.h
+    chosencommand.cpp
+    chosencommand.h
+    commandtext.cpp
+    commandtext.h
     confirmedversions.cpp
     confirmedversions.h
     duplicates.cpp

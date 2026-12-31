@@ -1,5 +1,6 @@
 #include "core/schemastorage.h"
 
+#include "core/chosencommand.h"
 #include "core/scalarcheck.h"
 #include "core/schemakeywords.h"
 #include "core/schemasyntax.h"
@@ -96,7 +97,8 @@ void CommandPlaces::add(const Catalog &catalog, const std::vector<Binding> &bind
 {
     ContentsReader contents;
     for (std::size_t i = 0; i < bindings.size(); ++i) {
-        if (!contents.read(catalog.options[i].value).hasCommand) {
+        const ValueSchema &value = catalog.options[i].value;
+        if (!contents.read(value).hasCommand && commandField(value) == nullptr) {
             continue;
         }
         for (const std::optional<Place> *place : {&bindings[i].global, &bindings[i].monitor}) {

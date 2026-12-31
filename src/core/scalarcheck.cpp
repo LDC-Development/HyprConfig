@@ -1,6 +1,7 @@
 #include "core/scalarcheck.h"
 
 #include "core/characters.h"
+#include "core/commandtext.h"
 
 #include <algorithm>
 #include <array>
@@ -48,6 +49,7 @@ constexpr auto kFormats = std::to_array<FormatEntry>({
     {"xkb-layouts", Format::XkbLayouts},
     {"xkb-variants", Format::XkbVariants},
     {"xkb-options", Format::XkbOptions},
+    {"command", Format::Command},
 });
 
 // The modifiers of a key combination, in the one order they can have.
@@ -407,6 +409,8 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
         return isXkbVariants(text);
     case Format::XkbOptions:
         return isXkbOptions(text);
+    case Format::Command:
+        return isCommandForm(text);
     case Format::Path:
     case Format::FontFamily:
     case Format::IconName:
@@ -419,14 +423,14 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
 std::optional<IssueCode> checkString(std::string_view text, const StringRules &rules)
 {
     std::size_t length = 0;
-    bool control = false;
+    bool allowed = true;
+    const bool isCommand = rules.format == Format::Command;
     const bool utf8 = forEachCodePoint(text, [&](char32_t c) {
         ++length;
-        if (isControl(c) && c != U'\t' && c != U'\n') {
-            control = true;
-        }
+        const bool ok = isCommand ? showsOnScreen(c) : !isControl(c) || c == U'\t' || c == U'\n';
+        allowed = allowed && ok;
     });
-    if (!utf8 || control) {
+    if (!utf8 || !allowed) {
         return IssueCode::BadCharacter;
     }
     if (length < rules.minLength) {

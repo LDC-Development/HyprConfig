@@ -1,5 +1,6 @@
 #include "core/schemacatalog.h"
 
+#include "core/chosencommand.h"
 #include "core/duplicates.h"
 #include "core/schemakeywords.h"
 #include "core/schematext.h"
@@ -149,6 +150,12 @@ Failure readRootKeywords(const json::Value &node, const VersionRange &versions, 
     }
     if (option.tryFirst && option.monitor) {
         return error(SchemaErrorCode::ConflictingKeywords, memberIndex(node, "x-tryFirst"));
+    }
+    // The user has to see a command and confirm it before the target gets it in any way.
+    const bool hasCommand = commandField(option.value) != nullptr;
+    if (!commandIsInPlace(option.value) ||
+        (hasCommand && (option.monitor || option.tryFirst || option.sensitive))) {
+        return error(SchemaErrorCode::MisplacedCommand);
     }
     return readAvailability(node, versions, option);
 }

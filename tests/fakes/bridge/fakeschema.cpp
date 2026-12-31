@@ -115,6 +115,8 @@ FakeValueSchema::Format toFormat(std::optional<schema::Format> format)
         return FakeValueSchema::XkbVariants;
     case schema::Format::XkbOptions:
         return FakeValueSchema::XkbOptions;
+    case schema::Format::Command:
+        return FakeValueSchema::Command;
     }
     return FakeValueSchema::NoFormat;
 }

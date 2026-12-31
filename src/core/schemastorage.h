@@ -67,7 +67,8 @@ class ContentsReader
     std::map<const ValueSchema *, Contents> m_definitions;
 };
 
-// Where the options that hold a command are stored, in one schema file or in all those of a target.
+// Where the options that hold a command are stored, in one schema file or in all those of a target:
+// a command field, or one that the user chooses (core/chosencommand.h).
 class CommandPlaces
 {
   public:

@@ -59,6 +59,8 @@
     {"name": "format font-family", "valid": true, "node": {"type": "string", "format": "font-family"}},
     {"name": "format icon-name", "valid": true, "node": {"type": "string", "format": "icon-name"}},
     {"name": "format monitor", "valid": true, "node": {"type": "string", "format": "monitor"}},
+    {"name": "format command", "valid": true, "node": {"type": "string", "format": "command"}},
+    {"name": "a command of at least 1000 characters", "valid": true, "node": {"type": "string", "format": "command", "minLength": 1000}},
     {"name": "format workspace", "valid": true, "node": {"type": "string", "format": "workspace"}},
     {"name": "format identifier", "valid": true, "node": {"type": "string", "format": "identifier"}},
     {"name": "format hyprland-option", "valid": true, "node": {"type": "string", "format": "hyprland-option"}},

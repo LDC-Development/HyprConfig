@@ -1,5 +1,6 @@
 #include "core/schemabindings.h"
 
+#include "core/chosencommand.h"
 #include "core/schemakeywords.h"
 #include "core/schemastorage.h"
 #include "core/schemasyntax.h"
@@ -52,7 +53,7 @@ class BindingReader
                 return failure;
             }
             const bool joins = binding.global.has_value() && binding.global->joins;
-            if (option.tryFirst && !joins) {
+            if ((option.tryFirst || commandField(option.value) != nullptr) && !joins) {
                 const std::size_t at = memberIndex(node, "global");
                 return inChild(error(SchemaErrorCode::WrongLocationScope,
                                      memberIndex(node.members()[at].value, "location")),
