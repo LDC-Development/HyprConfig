@@ -1,0 +1,47 @@
+# The package of a release. There is none yet, and nothing is on the AUR.
+# How to make one: packaging/arch/README.md
+
+pkgname=hyprconfig
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Graphical configurator for Hyprland and its desktop shells'
+arch=('x86_64')
+url='https://github.com/LDC-Development/HyprConfig'
+license=('GPL-3.0-or-later')
+depends=(
+  'glibc'
+  'libgcc'
+  'libstdc++'
+  'qt6-base'
+  'qt6-declarative'
+)
+makedepends=(
+  'cmake'
+  'ninja'
+  'qt6-tools'
+)
+# Without Lua the tests that read the generated Lua back are skipped.
+checkdepends=('lua')
+optdepends=(
+  'hyprland: the compositor HyprConfig configures'
+  'caelestia-shell: a desktop shell HyprConfig configures'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Never SKIP: makepkg stops until this is the checksum of the release (updpkgsums).
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+
+build() {
+  cmake -B build -S "HyprConfig-$pkgver" -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_SKIP_INSTALL_RPATH=ON
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure --no-tests=error
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

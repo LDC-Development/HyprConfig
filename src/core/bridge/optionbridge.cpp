@@ -31,6 +31,8 @@ OptionBridge::LockReason toLockReason(std::optional<core::IssueCode> lock)
         return OptionBridge::Command;
     case core::IssueCode::ReadOnly:
         return OptionBridge::ReadOnly;
+    case core::IssueCode::FileReadOnly:
+        return OptionBridge::FileReadOnly;
     default: // the target never takes the name of an unsupported monitor as its scope
         return OptionBridge::NotInScope;
     }
@@ -42,7 +44,9 @@ OptionBridge::OptionBridge(std::size_t index, const schema::Option &option,
                            const schema::Translation &translation, TargetBridge *target)
     : QObject(target), m_index(index), m_option(option),
       m_schema(option.value, {.at = option.id, .name = {}}, translation, this),
-      m_keywords(toQStringList(schema::searchWords(option, translation))), m_target(target)
+      m_keywords(toQStringList(schema::searchWords(option, translation))),
+      m_disabledHint(toQString(translation.text(option.id, "whenHint", option.whenHint))),
+      m_target(target)
 {
     if (option.deprecation) {
         m_deprecationMessage =
@@ -329,6 +333,14 @@ EditResultValue OptionBridge::revert()
 {
     return change([this](schema::OptionValues &values, std::string_view scope) {
         values.revert(m_index, scope);
+        return std::vector<core::Issue>{};
+    });
+}
+
+EditResultValue OptionBridge::revertIn(const QString &monitor)
+{
+    return change([this, &monitor](schema::OptionValues &values, std::string_view /*scope*/) {
+        values.revert(m_index, toText(monitor));
         return std::vector<core::Issue>{};
     });
 }

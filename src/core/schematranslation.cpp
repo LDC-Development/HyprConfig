@@ -151,6 +151,11 @@ std::string placeOf(const Page &page, const Section &section)
     return join(placeOf(page), "/", section.id);
 }
 
+std::string placeOf(const Migration &migration)
+{
+    return "migration/" + migration.id;
+}
+
 std::vector<std::string_view> searchWords(const Option &option, const Translation &translation)
 {
     std::vector<std::string_view> words;

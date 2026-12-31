@@ -6,6 +6,8 @@ qt_add_library(hyprconfig_hyprland STATIC
     hyprland.h
     hyprlandmodule.cpp
     hyprlandmodule.h
+    monitorreader.cpp
+    monitorreader.h
     optionanswer.cpp
     optionanswer.h
     optionquery.cpp
