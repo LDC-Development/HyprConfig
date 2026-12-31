@@ -16,12 +16,14 @@ namespace hyprconfig::core {
 // - A symbolic link at `path` is followed: the file it points to is replaced and the link stays.
 // - An existing file keeps its permissions. A new file gets the usual 0666 minus the umask.
 // - `permissions`, when given, replaces both: only the nine rwx bits are used.
+// - `limit`, when given, takes away from what the file would get every bit that it does not have.
 // - The folder must exist: see createParentFolders().
 //
 // Returns false when anything fails; the file at `path` is then unchanged. Never throws (apart
 // from std::bad_alloc).
 [[nodiscard]] bool writeFileAtomically(const std::filesystem::path &path, std::string_view bytes,
-                                       std::optional<std::filesystem::perms> permissions = {});
+                                       std::optional<std::filesystem::perms> permissions = {},
+                                       std::optional<std::filesystem::perms> limit = {});
 
 // Whether the user may write the file at `path` as writeFileAtomically() does: the file itself, and
 // the folder that it is in, both after following links. For a file that does not exist, the folder

@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <string>
+#include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
 #include <variant>
@@ -211,6 +212,22 @@ class TestAtomicFile : public QObject
         const bool hidden = canReplaceFile(folder / "a/b/file");
         fs::permissions(folder, fs::perms::owner_all);
         QVERIFY(!any && !hidden);
+    }
+
+    void aLimitOnlyTakesAway()
+    {
+        constexpr fs::perms kPrivate = fs::perms::owner_read | fs::perms::owner_write;
+        constexpr fs::perms kGroup = kPrivate | fs::perms::group_read;
+        const mode_t old = ::umask(0022);
+        const bool one = writeFileAtomically(home() / "one", "x", {}, kGroup);
+        const bool two = writeFileAtomically(home() / "two", "x", {}, fs::perms::all);
+        ::umask(0077);
+        const bool three = writeFileAtomically(home() / "three", "x", {}, kGroup);
+        ::umask(old);
+        QVERIFY(one && two && three);
+        QVERIFY(modeOf(home() / "one") == kGroup);
+        QVERIFY(modeOf(home() / "two") == (kGroup | fs::perms::others_read));
+        QVERIFY(modeOf(home() / "three") == kPrivate);
     }
 
     void leavesNoTemporaryFiles()
