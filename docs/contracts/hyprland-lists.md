@@ -225,15 +225,15 @@ names under `input`, which are for every device.
 |---|---|---|
 | `device`, required | `format: input-device` | `name` |
 | `kind`, required | `mouse`, `touchpad` or `keyboard` | Not written. It says which fields count. |
-| `enabled` | boolean | `enabled` |
+| `enabled` | boolean, default `true` | `enabled` |
 | `sensitivity`, `accel_profile`, `left_handed`, `natural_scroll`, `scroll_factor` | as the option with that name | the same names; for a mouse or a touchpad |
 | `tap_to_click`, `tap_and_drag`, `disable_while_typing`, `clickfinger_behavior`, `middle_button_emulation` | as the option with that name | the same names; for a touchpad |
 | `kb_layout`, `kb_variant`, `kb_options`, `repeat_rate`, `repeat_delay`, `numlock_by_default` | as the option with that name | the same names; for a keyboard |
 
 - This is a list and not a scope like the one for monitors, because Hyprland takes these settings in a
   call of their own, and only some options have one.
-- No field but the first two has a default. So only what the user sets is written, and the rest
-  follows `input`.
+- Only `enabled` has a default, so that a device never looks turned off when it is not. Of the other
+  fields, only what the user sets is written, and the rest follows `input`.
 - The devices to pick from are in `Target.inputDevices` (bridge contract §5.6). One that is not
   connected keeps its item.
 

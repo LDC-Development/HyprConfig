@@ -45,6 +45,9 @@ constexpr auto kFormats = std::to_array<FormatEntry>({
     {"input-device", Format::InputDevice},
     {"global-shortcut", Format::GlobalShortcut},
     {"environment-value", Format::EnvironmentValue},
+    {"xkb-layouts", Format::XkbLayouts},
+    {"xkb-variants", Format::XkbVariants},
+    {"xkb-options", Format::XkbOptions},
 });
 
 // The modifiers of a key combination, in the one order they can have.
@@ -132,16 +135,28 @@ bool isCoordinate(std::string_view text)
     return !text.empty() && text.size() <= digits && std::ranges::all_of(text, isDigit);
 }
 
-// Whether `text` is strict UTF-8 of 1 to `most` characters, none of them a control character.
-bool isLine(std::string_view text, std::size_t most)
+// The code of a keyboard layout, or of an option, which can also have the characters in `more`.
+bool isXkbCode(std::string_view text, std::string_view more = {})
 {
-    std::size_t length = 0;
-    bool control = false;
-    const bool utf8 = forEachCodePoint(text, [&](char32_t c) {
-        ++length;
-        control = control || isControl(c);
-    });
-    return utf8 && !control && length > 0 && length <= most;
+    return !text.empty() && text.size() <= kMaxXkbCodeLength &&
+           std::ranges::all_of(text, [more](char c) {
+               return isLetter(c) || isDigit(c) || c == '_' || c == '-' ||
+                      more.find(c) != std::string_view::npos;
+           });
+}
+
+// Whether `isPart` is true for each part of `text`, which have a `,` between them.
+template <typename IsPart> bool isListOf(std::string_view text, IsPart isPart)
+{
+    std::optional<std::string_view> rest = text;
+    while (rest.has_value()) {
+        const auto [part, next] = splitAt(*rest, ',');
+        if (!isPart(part)) {
+            return false;
+        }
+        rest = next;
+    }
+    return true;
 }
 
 bool isHyprlandOptionSegment(std::string_view segment)
@@ -298,6 +313,17 @@ bool isMonitorPosition(std::string_view text)
     return y.has_value() && isCoordinate(x) && isCoordinate(*y);
 }
 
+bool isLine(std::string_view text, std::size_t most)
+{
+    std::size_t length = 0;
+    bool control = false;
+    const bool utf8 = forEachCodePoint(text, [&](char32_t c) {
+        ++length;
+        control = control || isControl(c);
+    });
+    return utf8 && !control && length > 0 && length <= most;
+}
+
 bool isInputDevice(std::string_view text)
 {
     return isLine(text, kMaxInputDeviceLength) && std::ranges::none_of(text, [](char c) {
@@ -315,6 +341,22 @@ bool isGlobalShortcut(std::string_view text)
 bool isEnvironmentValue(std::string_view text)
 {
     return isLine(text, kMaxEnvironmentValueLength) && text.find('/') == std::string_view::npos;
+}
+
+bool isXkbLayouts(std::string_view text)
+{
+    return text.empty() || isListOf(text, [](std::string_view code) { return isXkbCode(code); });
+}
+
+bool isXkbVariants(std::string_view text)
+{
+    return isListOf(text, [](std::string_view code) { return code.empty() || isXkbCode(code); });
+}
+
+bool isXkbOptions(std::string_view text)
+{
+    return text.empty() ||
+           isListOf(text, [](std::string_view code) { return isXkbCode(code, ":+."); });
 }
 
 bool matchesFormat(std::string_view text, Format format, bool alpha)
@@ -340,6 +382,12 @@ bool matchesFormat(std::string_view text, Format format, bool alpha)
         return isGlobalShortcut(text);
     case Format::EnvironmentValue:
         return isEnvironmentValue(text);
+    case Format::XkbLayouts:
+        return isXkbLayouts(text);
+    case Format::XkbVariants:
+        return isXkbVariants(text);
+    case Format::XkbOptions:
+        return isXkbOptions(text);
     case Format::Path:
     case Format::FontFamily:
     case Format::IconName:

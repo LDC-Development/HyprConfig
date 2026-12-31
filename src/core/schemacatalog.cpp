@@ -355,6 +355,19 @@ Failure readReferences(const json::Value &options, Catalog &catalog)
             }
             catalog.options[i].when = std::move(std::get<Condition>(parsed));
         }
+        if (const json::Value *hint = node.find("x-whenHint")) {
+            const std::size_t at = memberIndex(node, "x-whenHint");
+            if (hint->kind() != json::Kind::String) {
+                return inChild(error(SchemaErrorCode::WrongKeywordType, at), i);
+            }
+            if (!catalog.options[i].when) {
+                return inChild(error(SchemaErrorCode::ConflictingKeywords, at), i);
+            }
+        }
+        if (auto failure =
+                readText(node, "x-whenHint", TextKind::Description, catalog.options[i].whenHint)) {
+            return inChild(std::move(*failure), i);
+        }
     }
     if (const std::optional<std::size_t> stuck = firstInCycle(catalog.options)) {
         return inChild(
@@ -447,6 +460,14 @@ ParsedSection parseSection(const json::Value &node, const Catalog &catalog,
         }
         placed[*index] = true;
         section.options.push_back(*index);
+    }
+    std::vector<const ValueSchema *> values;
+    values.reserve(section.options.size());
+    for (const std::size_t option : section.options) {
+        values.push_back(&catalog.options[option].value);
+    }
+    if (const std::optional<WrongXkbFormat> wrong = checkXkbFormats(values)) {
+        return inChild(error(wrong->code, wrong->node), at);
     }
     return section;
 }

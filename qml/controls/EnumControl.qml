@@ -7,28 +7,39 @@ import HyprConfig.Core
 
 // Choice between fixed values: radio buttons for up to 3 values, a combo box for more. A value
 // read without regard to case shows its matching entry (ui-bridge.md §6.6).
+//
+// Also for a field that may stay without a value, on or off included: it is a combo box then, and its
+// first entry says "Not set".
 Item {
     id: control
 
     required property Option option
     property var path: []
     readonly property ValueSchema node: path.length > 0 ? option.schemaAt(path) : option.schema
-    readonly property var current: Core.valueAt(option.effectiveValue, path)
-    readonly property var values: node ? node.enumValues : []
-    readonly property var labels: node && node.enumLabels.length === values.length ? node.enumLabels : values.map(String)
-    readonly property int currentIndex: node ? node.enumIndexOf(current) : -1
-    readonly property bool useRadios: values.length <= 3
-    readonly property string accessibleName: path.length > 0 && node ? option.title + ", " + node.title : option.title
+    readonly property var current: ControlUtil.partAt(option, path)
+    readonly property bool canBeUnset: ControlUtil.canBeUnset(node)
+    readonly property bool isBool: node !== null && node.kind === ValueSchema.Boolean
+    // The entries, as values and as texts. `undefined` stands for "not set".
+    readonly property var values: (canBeUnset ? [undefined] : []).concat(isBool ? [true, false] : ownValues)
+    readonly property var labels: (canBeUnset ? [qsTr("Not set")] : []).concat(isBool ? [qsTr("On"), qsTr("Off")] : ownLabels)
+    readonly property var ownValues: node ? Array.from(node.enumValues) : []
+    readonly property var ownLabels: node && node.enumLabels.length === ownValues.length ? Array.from(node.enumLabels)
+                                                                                         : ownValues.map(String)
+    readonly property int currentIndex: {
+        if (current === undefined || isBool)
+            return values.indexOf(current)
+        const own = node ? node.enumIndexOf(current) : -1
+        return own < 0 || !canBeUnset ? own : own + 1
+    }
+    readonly property bool useRadios: values.length <= 3 && !canBeUnset
+    readonly property string accessibleName: ControlUtil.partName(option, path)
 
     function pick(index: int): void {
         // Picking the entry that is already set changes nothing, so a value read as "icons" is
         // not rewritten as "Icons" (schema contract §5.4).
-        if (index === currentIndex && Core.valueAt(option.value, path) !== undefined)
+        if (index === currentIndex && (current === undefined || Core.valueAt(option.value, path) !== undefined))
             return
-        if (path.length > 0)
-            option.setAt(path, values[index])
-        else
-            option.set(values[index])
+        ControlUtil.store(option, path, values[index])
     }
 
     implicitWidth: useRadios ? radios.implicitWidth : combo.implicitWidth
@@ -72,25 +83,14 @@ Item {
         }
     }
 
-    ComboBox {
+    ChoiceBox {
         id: combo
         objectName: "combo"
         visible: !control.useRadios
-        implicitWidth: metrics.averageCharacterWidth * 32
+        implicitWidth: metrics.averageCharacterWidth * (control.isBool ? 14 : 32)
         model: control.useRadios ? [] : control.labels
         currentIndex: control.currentIndex
         Accessible.name: control.accessibleName
-        delegate: ItemDelegate {
-            id: entry
-            required property int index
-            required property string modelData
-            width: ListView.view ? ListView.view.width : implicitWidth
-            highlighted: combo.highlightedIndex === index
-            contentItem: PlainLabel {
-                text: entry.modelData
-                color: entry.highlighted ? entry.palette.highlightedText : entry.palette.text
-            }
-        }
         onActivated: index => {
             control.pick(index)
             currentIndex = Qt.binding(() => control.currentIndex)

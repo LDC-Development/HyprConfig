@@ -14,6 +14,8 @@ qt_add_library(hyprconfig_hyprland STATIC
     listanswer.h
     listcalls.cpp
     listcalls.h
+    monitorreader.cpp
+    monitorreader.h
     optionanswer.cpp
     optionanswer.h
     optionquery.cpp

@@ -123,6 +123,10 @@ item (`PlainLabel`). Dialog titles are fixed UI text, never bridge text.
 | path | A text field and a "Choose…" button that opens the system's folder picker (§15). |
 | font family | An editable combo box with the installed families. |
 | command (`x-executes`) | Shown read-only in a monospace field, with the note "Commands can only be changed in <program>'s own file. HyprConfig never edits them." |
+| group, list, map | §4.5. |
+| several types (`x-anyType`) | A combo box with the types ("Number", "On or off", "Text", "List"), and the control for the one the value has. Whole and other numbers are one entry. |
+
+Where a number is typed, `0,5` and `0.5` are the same in a language that writes the first one.
 
 The mapping from schema node to control lives in one place, so the controls follow the schema
 (`kind`, `format`, `enumValues`, `items`, `executes`) and nothing else.
@@ -148,15 +152,44 @@ shows an **"Automatic"** check box before the control:
 
 ### 4.5 Groups and lists
 
-- **Groups** (e.g. margins) open right under the option: their fields in two columns.
-- **Lists of short texts** open right under the option: one row per item, `↑` `↓` when the list
-  is ordered, `✕` to remove, and "+ Add".
+- **Groups** (e.g. margins) open right under the option: their fields in two columns, or in one when
+  two don't fit, each with its explanation. A field that is not in the file shows its default.
+- **Fields that only count for some values** of another field, such as a direction for a shortcut that
+  moves a window, are hidden the rest of the time. They keep their values and come back with them.
+- **A field without a value** that has no default either says "Not set", because only the program knows
+  what happens then. A number or a text is empty, and `×` next to it clears it again. A choice has an
+  entry for it, and on or off is a choice there. No control may look as if such a field had a value.
+- **The four sides of something** (a group of the numbers `top`, `right`, `bottom` and `left`) are one
+  number while they are equal, with "The same on every side" next to it. Without the check mark, or
+  when they differ, each side has its own.
+- **Lists of short values** open right under the option: one row per item with the control of its
+  type, `↑` `↓` when the list is ordered, `×` to remove, and "+ Add".
+- **A few numbers that belong together** (a list of 2 to 4 numbers that always has all of them, such
+  as an offset) stay in the line of the option, next to each other, without buttons.
+
+  ![Two gradients, each with a list of colors and an angle](images/groups.png)
+
 - **Lists whose items have several fields** (e.g. panel entries) show "Edit 5 items ›", which
   opens a sub-page in the content area with "‹ Back". Each item is a box titled by its
-  `itemKey`, numbered when repeated ("Spacer (2)"). New items start from `newValue()`.
+  `itemKey`, numbered when repeated ("Spacer (2)"), or "Item 2".
+
+  ![The page of a list, with a box for each item](images/list-page.png)
+
+- **Maps** open right under the option: one row per entry, with its name in a field, its value, and
+  `×`. A value with fields goes under the name.
+
+  ![A map with a type and a value for each entry](images/map.png)
+
+- **New items and entries** start from `newValue()`. "+ Add" adds one at once when the schema has a
+  value for everything it needs. If not, it asks for the rest first, under the list.
 - A list that **contains commands** can't gain, lose or reorder items. Its sub-page says why in an
-  information strip; the other fields stay editable.
-- Editing a value never rebuilds the rows, so keyboard focus stays where it was.
+  information strip; the other fields stay editable, once the list is in the program's own file.
+- Editing a value never rebuilds the rows, so keyboard focus stays where it was. It also follows an
+  item that moves, and goes to the next one after a removal.
+- A part of the user's file that has the wrong type is shown as it is, and the parts around it stay
+  editable.
+- As text ("Before: …"), a value names its parts: "Colors: #33CCFFEE, #00FF99EE; Angle: 45 °". The
+  fields that don't count for it are left out.
 
 ### 4.6 Advanced options
 
@@ -181,17 +214,47 @@ the default value"); the mouse also gets a tooltip.
 
 ## 7. Unsaved changes, saving and undo
 
+![Two tabs with unsaved changes, and the bar at the bottom](images/unsaved-changes.png)
+
 - A changed option shows `●` left of its title, the title in bold, a "Before: …" line and `↺`.
-- The **bottom bar** saves only the program of its tab:
+- The **bottom bar** saves only the program of its tab. It keeps its height, so the page never
+  moves:
   - With changes: "Caelestia: 3 unsaved changes", and on a second line "Hyprland also has 1
     unsaved change." when the other tab has some. Buttons: Review, Discard (asks first), Save.
-  - Without changes: "Everything is saved." or "Saved at 14:32.", and "Undo last save".
-  - While the version is untested and not confirmed, Save is disabled and the second line says
-    why.
-- **Review** replaces the content: each changed option as "Page › Option", then one line per
-  monitor scope, "before → after", with `↺` (`revertIn`, §15). Options that need a reload or a
-  restart say so.
-- Quitting with unsaved changes asks first, naming the programs.
+    An option counts once for each monitor scope with a change, as Review lists them.
+  - Without changes: "Everything is saved.", or what happened last, such as "Saved at 14:32.", and
+    "Undo last save". An undo can be undone too, so after one the button says "Redo last save".
+  - While it saves: "Saving…", with the buttons off.
+  - Save is off while the version is untested and not confirmed, or while there is a value to
+    choose (§7.1). The second line says why.
+  - When the files can't be read (§3), it has only what still helps: "Discard" for unsaved changes,
+    or "Restore it" for the newest backup. Without either, there is no bar.
+- **Ctrl+S** saves too. A text that is being typed counts, there and when quitting.
+- **Review** replaces the content: each changed option with its page and section, then one line per
+  monitor scope, "before → after", with `↺` (`revertIn`). Options that need a reload or a restart
+  say so. Of a group, a list or a map, it shows only the parts that changed: "Clock, Shown: On →
+  Off". After a save, the options come back.
+
+  ![The review page with four changes](images/review-page.png)
+
+- **Quitting** with unsaved changes asks first, naming the programs. During a save, the window
+  closes when it ends, or asks when it failed.
+
+### 7.1 Files that another program changes
+
+What the core does is in bridge §10. On the screen:
+
+- **No unsaved changes:** the options show the new values, and the bar says "Another program changed
+  shell.json at 14:32."
+- **Unsaved changes:** a strip says that they stay, and that saving puts them on top.
+- **Both changed the same option:** saving writes nothing and opens Review, which starts with these
+  options: "Your value: 5 px" with "Keep mine", and "In the file: 4 px" with "Use this one". Save is
+  off until the user has chosen for all of them.
+
+  ![The review page with a conflict](images/conflict.png)
+
+- **A file that HyprConfig writes** (`hyprconfig.lua`), changed by hand: saving asks "Replace the
+  changed file?" and says that the backup keeps the version that is there.
 
 ## 8. Per-monitor values
 
@@ -216,7 +279,8 @@ the picture and always show the global values.
 
 Messages that need attention are **strips at the top of the content**, like KDE's inline
 messages: an icon, the text, an optional line to copy, an optional button. They stay until the
-problem is solved and stack when there are several.
+problem is solved and stack when there are several. The ones about a save or an undo that did not work
+can also be closed (`×`). When they need more than 40% of the window, they scroll.
 
 The bridge's issues carry no severity, so the UI derives it from the issue code:
 
@@ -227,12 +291,14 @@ The bridge's issues carry no severity, so the UI derives it from the issue code:
 | Information | strips the UI makes itself, e.g. "Saved. Takes effect after Caelestia restarts: Position." |
 
 - Untested version (from `versionState`): "Caelestia 2.7.0 has not been tested with HyprConfig
-  yet (tested: 2.6.0 to 2.6.4)." with "Use anyway" (`confirmUntestedVersion`).
+  yet (tested: from 2.6.0, before 2.7.0)." with "Use anyway" (`confirmUntestedVersion`). The upper
+  limit of a schema is not part of its range (contract §11.1).
 - `OwnFileNotLoaded`: the message, and under it the line `require("hyprconfig")` in a field that
-  can be selected and copied. The line is fixed text in the UI for this code (bridge §5.1).
+  can be selected, with a "Copy" button. The line is fixed text in the UI for this code (bridge §5.1).
 
 The result of a successful save is plain text in the bottom bar. Dialogs are used only to confirm
-something that loses work (Discard, quit without saving).
+something that loses work (Discard, quit without saving, replace a changed file). The keyboard starts
+on "Cancel".
 
 ## 10. Hyprland's Displays page (after Phase 1)
 
@@ -303,9 +369,9 @@ it. Its README lists every place where it goes beyond bridge v1, so #18 does not
 |---|---|
 | **Folder picker for paths.** QML opens the system folder picker; it only returns a path, which goes through `set()` and the core's validation. | Agreed with Nullzeiger. `CLAUDE.md` needs one sentence allowing it ("QML may open the system file or folder picker; it only returns a path, which the core validates"), in its own PR for both. Until then "Choose…" is not wired. |
 | **Monitor position and size** for the monitor picture, connected or last seen. | The core adds them to `Monitor`, read from Hyprland's monitor list. Additive contract change, own PR for both. |
-| **`revertIn(monitor)`** on `Option`, to undo one scope's edit from the review page. | Requested as an additive change, next to `valueIn()` and `savedValueIn()`. Could go with the monitor change above. |
+| **`revertIn(monitor)`** on `Option`, to undo one scope's edit from the review page. | Done (#160). |
 | **A hint text for `x-when`**, written in the schema and translated, e.g. "Only used for a panel at the top or bottom.", and a bridge property that carries it. | Requested: a schema format change and a bridge change, own PR for both. Until then the UI writes "Depends on …" from `disabledBy`. |
 | **Fusion as the fallback style.** | `QQuickStyle::setStyle("Fusion")` in `src/main.cpp` when `QQuickStyle::name()` is empty. Nullzeiger does it (outside `qml/`). |
 | **Displays page.** | After Phase 1: a Hyprland monitor schema and each monitor's modes from the core. |
 | **Keybind presets and emergency keys** in the welcome flow. | Examples in the prototype. The presets are still to be chosen; the emergency keys come from the setup session. |
-| **States not designed yet:** `busy`, conflicts, files changed on disk (`ChangedOnDisk`, `OwnFileChanged`), migrations. | Later, with #19 and #26. |
+| **States not designed yet:** migrations, and files that can't be written. | Later, with #26. |

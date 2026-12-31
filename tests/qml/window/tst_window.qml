@@ -18,14 +18,10 @@ Item {
     Component { id: mainComp; MainView { anchors.fill: parent } }
     TextField { id: elsewhere }
 
-    TestCase {
-        id: testCase
+    WindowTestCase {
         name: "Window"
-        when: windowShown
+        stage: root
 
-        function init() {
-            failOnWarning(/.?/)
-        }
         function cleanup() {
             root.other.become(Target.Ready)
             root.other.hasUnsavedChanges = false
@@ -35,41 +31,15 @@ Item {
             root.other.become(Target.Unsupported, [{ code: Issue.NotInstalled, message: "Not here." }])
         }
 
-        // Every item below `item` with that name that the user can see, in reading order.
-        function shown(item, name) {
-            const found = []
-            const look = i => {
-                if (!i.visible)
-                    return
-                if (i.objectName === name)
-                    found.push(i)
-                for (const child of i.children)
-                    look(child)
-            }
-            look(item)
-            const place = i => i.mapToItem(root, 0, 0)
-            return found.sort((a, b) => place(a).y - place(b).y || place(a).x - place(b).x)
-        }
         function show(targets) {
             const view = createTemporaryObject(mainComp, root, { targets: targets })
             verify(view !== null)
             settle()
             return view
         }
-        // Lists and layouts place their items on the next polish.
-        function settle() {
-            verify(waitForPolish(root.Window.window))
-        }
-        function texts(item, name) { return shown(item, name).map(i => i.text) }
         function tabs(view) { return texts(view, "tab").join(" | ") }
         function pages(view) { return texts(view, "pageEntry").join(" | ") }
         function openPage(view) { return texts(view, "pageTitle").join(" | ") }
-        function clickOn(view, name, text) {
-            const item = shown(view, name).find(i => i.text === text)
-            verify(item, "there is a " + name + " called " + text)
-            mouseClick(item)
-            settle()
-        }
         function section(view, title) {
             return shown(view, "section").find(s => s.section.title === title)
         }

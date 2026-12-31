@@ -113,6 +113,28 @@ Item {
             compare(findChild(control, "spin").from, -2147483647)
         }
 
+        // With Enter, and by leaving the field.
+        function test_typedNumbers_data() {
+            return [
+                { tag: "whole", node: { type: "integer", minimum: 0, maximum: 99, default: 7 }, typed: "42", value: 42 },
+                { tag: "with a point", node: { type: "number", minimum: 0, maximum: 1, "x-step": 0.05, default: 0.3 }, typed: "0.45", value: 0.45 },
+                { tag: "out of bounds", node: { type: "integer", minimum: 0, maximum: 50, default: 7 }, typed: "80", value: 50 },
+            ]
+        }
+        function test_typedNumbers(data) {
+            for (const key of [Qt.Key_Return, Qt.Key_Tab]) {
+                const option = make("t.num.typed." + data.tag + key, Object.assign({ title: "Typed" }, data.node))
+                const control = createTemporaryObject(numberComp, root, { option: option })
+                const text = findChild(control, "spin").contentItem
+                text.forceActiveFocus()
+                text.selectAll()
+                for (const letter of data.typed)
+                    keyClick(letter)
+                keyClick(key)
+                compare(option.value, data.value)
+            }
+        }
+
         function test_exclusiveBoundsRoundInward() {
             const option = make("t.int.excl", {
                 type: "integer", exclusiveMinimum: 0, exclusiveMaximum: 10, default: 5, title: "Inside"

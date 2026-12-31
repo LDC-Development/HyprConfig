@@ -84,6 +84,10 @@ std::string_view issueCodeName(IssueCode code)
         return "FileTooLarge";
     case IssueCode::OwnFileNotLoaded:
         return "OwnFileNotLoaded";
+    case IssueCode::NewFileAtRisk:
+        return "NewFileAtRisk";
+    case IssueCode::FileReadOnly:
+        return "FileReadOnly";
     case IssueCode::NothingToSave:
         return "NothingToSave";
     case IssueCode::UnsavedChanges:

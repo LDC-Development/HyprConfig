@@ -462,6 +462,14 @@ void TestBridge::expressions_data()
         "[Core.busy, Core.hasUnsavedChanges, Core.monitorsKnown, Core.language]",
         R"([false,false,false,""])");
     row("no monitors", "Core.connectedMonitors.length", "0");
+    row("the keyboard layouts of the system",
+        "[Core.keyboardLayouts.find(l => l.code === 'br')]"
+        ".map(l => [l.name, l.variants.some(v => v.code === 'nodeadkeys' && v.name !== v.code)])",
+        R"j([["Portuguese (Brazil)",true]])j");
+    row("the keyboard options of the system",
+        "Core.keyboardOptions.filter(g => g.options.some(o => o.code === 'grp:alt_shift_toggle'))"
+        ".map(g => [g.name !== '', g.several])",
+        "[[true,true]]");
     row("valueAt", "Core.valueAt([{a: [5, 6]}], [0, 'a', 1])", "6");
     row("valueAt, whole", "Core.valueAt({a: 1}, [])", R"({"a":1})");
     row("valueAt, no such key", "Core.valueAt({a: 1}, ['b'])", "undefined");
@@ -902,6 +910,15 @@ void TestBridge::editing_data()
         "(o => [o.set(50).ok, on('DP-1').ok, o.set(60).ok, o.revert().ok, o.value, "
         "Array.from(o.modifiedScopes)])(ex('panel.height'))",
         R"([true,true,true,true,24,[""]])");
+    row("revertIn, another scope",
+        "(o => [o.set(50).ok, on('DP-1').ok, o.set(60).ok, o.revertIn('').ok, o.value, "
+        "Array.from(o.modifiedScopes), o.revertIn('DP-1').ok, o.value, o.isModified, "
+        "Core.targets[0].scopeMonitor])(ex('panel.height'))",
+        R"([true,true,true,true,60,["DP-1"],true,24,false,"DP-1"])");
+    row("revertIn, without changes",
+        "(o => [o.set(50).ok, o.revertIn('DP-1').ok, o.revertIn('a/b').ok, o.value])"
+        "(ex('panel.height'))",
+        "[true,true,true,50]");
     row("discardChanges",
         "[ex('panel.height').set(50).ok, on('DP-1').ok, ex('panel.height').reset().ok, "
         "Core.targets[0].discardChanges().ok, ex('panel.height').value, "
@@ -1148,6 +1165,7 @@ void TestBridge::signalsTellEveryChange()
     QSet<QByteArray> expected{
         "hasUnsavedChangesChanged",
         "modifiedOptionsChanged",
+        "monitorsChanged",
         "scopeMonitorChanged",
     };
     const QMetaObject &meta = OptionBridge::staticMetaObject;
@@ -1693,6 +1711,8 @@ void TestBridge::translated_data()
         R"(["barra","barra de tarefas","bar","taskbar"])");
     row("search", "['POSICAO', 'taskbar'].map(text => ids(Core.targets[0].findOptions(text)))",
         R"(["panel.position","panel.enabled"])");
+    row("a hint", "ex('panel.height').disabledHint",
+        "\"Só vale para um painel em cima ou embaixo.\"");
     row("deprecated", "ex('panel.autohide').deprecationMessage",
         R"("Substituída por Visibilidade. Por enquanto, o shell ainda lê esta opção.")");
     row("enum",
@@ -1767,7 +1787,7 @@ void TestBridge::everyTranslationIsShown()
         for (const OptionSectionBridge *section : page->sections()) {
             shown << section->title() << section->description();
             for (OptionBridge *option : section->options()) {
-                shown << option->deprecationMessage();
+                shown << option->deprecationMessage() << option->disabledHint();
                 for (const QString &word : option->keywords()) {
                     shown << word;
                 }
@@ -1776,7 +1796,7 @@ void TestBridge::everyTranslationIsShown()
         }
     }
     missing.subtract(shown);
-    // Migrations are not on the bridge yet.
+    // Migrations are only there with the user's files: see tst_targetoperations.cpp.
     QCOMPARE(missing, QSet<QString>{QStringLiteral("migration/weather_token_moved:note")});
 }
 
