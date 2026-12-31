@@ -1251,7 +1251,7 @@
             "maxLength": 100,
             "default": "1",
             "title": "Workspace",
-            "description": "A number, `name:` and a name, `previous`, or `e+1` and `e-1` for the next and the previous one.",
+            "description": "A number, \"name:\" and a name, \"previous\", or \"e+1\" and \"e-1\" for the next and the previous one.",
             "x-when": {"field": "action", "in": ["go_to_workspace", "move_to_workspace"]}
           },
           "special": {
@@ -1612,7 +1612,7 @@
                 "minLength": 1,
                 "maxLength": 500,
                 "title": "Class of the app",
-                "description": "Such as `firefox`. A regular expression, for the whole name: `steam_app_.*` is for all that start like that."
+                "description": "Such as \"firefox\". A regular expression, for the whole name: \"steam_app_.*\" is for all that start like that."
               },
               "title": {
                 "type": "string",
@@ -1774,7 +1774,7 @@
           "allow_tearing": {
             "type": "boolean",
             "title": "Allow tearing",
-            "description": "Less delay in games. `general.allow_tearing` has to be on too."
+            "description": "Less delay in games. \"Allow tearing\" on the page Windows has to be on too."
           },
           "idle_inhibit": {
             "type": "string",
@@ -1861,7 +1861,7 @@
             "minLength": 1,
             "maxLength": 100,
             "title": "Workspace",
-            "description": "A number, `name:` and a name, or `special:` and a name."
+            "description": "A number, \"name:\" and a name, or \"special:\" and a name."
           },
           "monitor": {"type": "string", "format": "monitor", "title": "Monitor"},
           "default": {"type": "boolean", "title": "The first one on its monitor"},
@@ -2310,7 +2310,7 @@
             "type": "string",
             "format": "input-device",
             "title": "Device",
-            "description": "The name that Hyprland gives it, such as `logitech-g502-hero-gaming-mouse`."
+            "description": "The name that Hyprland gives it, such as \"logitech-g502-hero-gaming-mouse\"."
           },
           "kind": {
             "type": "string",
